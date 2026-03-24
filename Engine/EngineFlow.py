@@ -3,6 +3,8 @@ import simpy.rt
 import random
 import threading
 import ipaddress
+from scapy.all import IP, TCP, UDP
+from scapy.utils import PcapWriter
 
 
 PROTOCOLS = ["UDP", "TCP", "QUIC", "HTTP3"]
@@ -14,7 +16,10 @@ running = True
 
 def random_ip():
     return str(ipaddress.IPv4Address(random.randint(0x0B000000, 0xDF000000)))
-    
+
+
+# ---- PCAP ----
+pcap_writer = PcapWriter("flows.pcap", append=True, sync=True)
 
 
 class Flow:
@@ -27,26 +32,12 @@ class Flow:
 
         self.protocol = random.choices(PROTOCOLS, PROTOCOL_WEIGHTS)[0]
 
-        
         self.duration = random.uniform(1, 120)
-
-        
-        self.bytes_per_sec = random.uniform(1e4, 5e6)  # 10 KB/s – 5 MB/s
+        self.bytes_per_sec = random.uniform(1e4, 5e6)
         self.packets_per_sec = random.uniform(10, 1000)
 
-        
         self.flow_iat_mean = random.uniform(1, 100)
         self.flow_iat_std = random.uniform(0.1, 50)
-
-        self.fwd_iat_mean = random.uniform(1, 80)
-        self.bwd_iat_mean = random.uniform(1, 80)
-
-       
-        self.active_mean = random.uniform(0.5, 10)
-        self.active_std = random.uniform(0.1, 5)
-
-        self.idle_mean = random.uniform(0.5, 20)
-        self.idle_std = random.uniform(0.1, 10)
 
     def __repr__(self):
         return (
@@ -55,10 +46,44 @@ class Flow:
             f"  Duration: {self.duration:.2f}s\n"
             f"  Rate: {self.bytes_per_sec/1e6:.2f} MB/s | {self.packets_per_sec:.1f} pkt/s\n"
             f"  IAT: mean={self.flow_iat_mean:.2f}ms std={self.flow_iat_std:.2f}\n"
-            f"  Fwd/Bwd IAT: {self.fwd_iat_mean:.2f} / {self.bwd_iat_mean:.2f}\n"
-            f"  Active: {self.active_mean:.2f}s (±{self.active_std:.2f})\n"
-            f"  Idle: {self.idle_mean:.2f}s (±{self.idle_std:.2f})\n"
         )
+
+    def to_packet(self):
+        ip = IP(src=self.src_ip, dst=self.dst_ip)
+
+        # packet méret közelítés
+        size = int(self.bytes_per_sec / self.packets_per_sec)
+        size = max(60, min(size, 1500))
+
+        payload = b"X" * size
+
+        # ---- PROTOCOL MAPPING ----
+        if self.protocol == "TCP":
+            pkt = ip / TCP(
+                sport=random.randint(1024, 65535),
+                dport=random.choice([80, 443])
+            ) / payload
+
+        elif self.protocol == "UDP":
+            pkt = ip / UDP(
+                sport=random.randint(1024, 65535),
+                dport=random.choice([53, 123, 5000])
+            ) / payload
+
+        elif self.protocol == "QUIC":
+            pkt = ip / UDP(
+                sport=random.randint(1024, 65535),
+                dport=443  # QUIC tipikusan 443
+            ) / payload
+
+        elif self.protocol == "HTTP3":
+            pkt = ip / UDP(
+                sport=random.randint(1024, 65535),
+                dport=443
+            ) / payload
+
+        pkt.time = self.timestamp
+        return pkt
 
 
 def flow_generator(env, rate_per_sec=2):
@@ -69,7 +94,11 @@ def flow_generator(env, rate_per_sec=2):
 
     while running:
         flow = Flow(fid, env.now)
+
         print(flow)
+
+        pkt = flow.to_packet()
+        pcap_writer.write(pkt)
 
         fid += 1
 
@@ -103,3 +132,7 @@ threading.Thread(target=control, daemon=True).start()
 env.process(flow_generator(env, rate_per_sec=2))
 
 env.run()
+
+pcap_writer.close()
+
+print("Saved to flows.pcap")
