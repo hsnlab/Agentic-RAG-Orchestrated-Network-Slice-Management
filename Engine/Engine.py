@@ -2,10 +2,14 @@ import simpy
 import simpy.rt
 import random
 import threading
+
 from scapy.all import IP, TCP, UDP, ICMP
 from scapy.utils import PcapWriter
 
 
+# =========================
+# CONSTANTS
+# =========================
 PROTOCOLS = ["UDP", "TCP", "QUIC", "HTTP3", "ICMP"]
 PROTOCOL_WEIGHTS = [0.35, 0.25, 0.30, 0.08, 0.02]
 
@@ -13,31 +17,27 @@ QOS_CLASSES = ["URLLC", "eMBB", "mMTC"]
 QOS_WEIGHTS = [0.2, 0.5, 0.3]
 
 
-speed_multiplier = 1.0
-running = True
-
-
-
-pcap_writer = PcapWriter("traffic2.pcap", append=True, sync=True)
-
-
+# =========================
+# MODEL
+# =========================
 class Packet:
-    def __init__(self, pid, time):
+    def __init__(
+        self,
+        pid: int,
+        timestamp: float,
+        src_ip: str,
+        dst_ip: str,
+        protocol: str,
+        qos: str,
+        size: int,
+    ):
         self.id = pid
-        self.timestamp = time
-
-        self.src_ip = f"10.0.0.{random.randint(1,254)}"
-        self.dst_ip = f"10.0.1.{random.randint(1,254)}"
-
-        self.protocol = random.choices(PROTOCOLS, PROTOCOL_WEIGHTS)[0]
-        self.qos = random.choices(QOS_CLASSES, QOS_WEIGHTS)[0]
-
-        if self.qos == "URLLC":
-            self.size = random.randint(60, 200)
-        elif self.qos == "eMBB":
-            self.size = random.randint(500, 1500)
-        else:
-            self.size = random.randint(50, 300)
+        self.timestamp = timestamp
+        self.src_ip = src_ip
+        self.dst_ip = dst_ip
+        self.protocol = protocol
+        self.qos = qos
+        self.size = size
 
     def __repr__(self):
         return (
@@ -45,90 +45,153 @@ class Packet:
             f"Packet {self.id:03d} | {self.protocol:5} | {self.qos:5} | {self.size}B"
         )
 
-    def to_scapy(self):
-        ip = IP(src=self.src_ip, dst=self.dst_ip)
-        payload = b"X" * self.size
+
+# =========================
+# GENERATOR
+# =========================
+class RandomPacketGenerator:
+
+    def generate(self, pid: int, time: float) -> Packet:
+        protocol = random.choices(PROTOCOLS, PROTOCOL_WEIGHTS)[0]
+        qos = random.choices(QOS_CLASSES, QOS_WEIGHTS)[0]
+
+        src_ip = f"10.0.0.{random.randint(1,254)}"
+        dst_ip = f"10.0.1.{random.randint(1,254)}"
 
         
-        if self.protocol == "TCP":
+        if qos == "URLLC":
+            size = random.randint(60, 200)
+        elif qos == "eMBB":
+            size = random.randint(500, 1500)
+        else:
+            size = random.randint(50, 300)
+
+        return Packet(
+            pid=pid,
+            timestamp=time,
+            src_ip=src_ip,
+            dst_ip=dst_ip,
+            protocol=protocol,
+            qos=qos,
+            size=size,
+        )
+
+
+# =========================
+# TRANSFORMER
+# =========================
+class PacketBuilder:
+
+    @staticmethod
+    def build(packet: Packet):
+        ip = IP(src=packet.src_ip, dst=packet.dst_ip)
+        payload = b"X" * packet.size
+
+        if packet.protocol == "TCP":
             pkt = ip / TCP(
                 sport=random.randint(1024, 65535),
                 dport=random.choice([80, 443])
             ) / payload
 
-        elif self.protocol == "UDP":
+        elif packet.protocol == "UDP":
             pkt = ip / UDP(
                 sport=random.randint(1024, 65535),
                 dport=random.choice([53, 123, 5000])
             ) / payload
 
-        elif self.protocol == "QUIC":
+        elif packet.protocol in ["QUIC", "HTTP3"]:
             pkt = ip / UDP(
                 sport=random.randint(1024, 65535),
                 dport=443
             ) / payload
 
-        elif self.protocol == "HTTP3":
-            pkt = ip / UDP(
-                sport=random.randint(1024, 65535),
-                dport=443
-            ) / payload
-
-        elif self.protocol == "ICMP":
+        elif packet.protocol == "ICMP":
             pkt = ip / ICMP() / payload
 
-        pkt.time = self.timestamp
+        pkt.time = packet.timestamp
         return pkt
 
 
-def packet_generator(env, rate_per_sec=10):
-    global speed_multiplier, running
+# =========================
+# STATE
+# =========================
+class SimulationState:
+    def __init__(self):
+        self.running = True
+        self.speed_multiplier = 1.0
 
+
+# =========================
+# OUTPUT
+# =========================
+class PcapOutput:
+    def __init__(self, filename="traffic2.pcap"):
+        self.writer = PcapWriter(filename, append=False, sync=True)
+
+    def write(self, packet):
+        self.writer.write(packet)
+
+    def close(self):
+        self.writer.close()
+
+
+# =========================
+# ENGINE
+# =========================
+def packet_process(env, generator, output, state, rate_per_sec=10):
     pid = 0
     base_interval = 1.0 / rate_per_sec
 
-    while running:
-        packet = Packet(pid, env.now)
+    while state.running:
+        packet = generator.generate(pid, env.now)
 
-        
         print(packet)
 
-        
-        pcap_writer.write(packet.to_scapy())
+        scapy_pkt = PacketBuilder.build(packet)
+        output.write(scapy_pkt)
 
         pid += 1
 
-        adjusted_interval = base_interval / speed_multiplier
+        adjusted_interval = base_interval / state.speed_multiplier
         yield env.timeout(adjusted_interval)
 
 
-def control():
-    global speed_multiplier, running
-
-    while running:
+# =========================
+# CONTROL
+# =========================
+def control(state: SimulationState):
+    while state.running:
         cmd = input()
 
         if cmd == "+":
-            speed_multiplier *= 2
-            print(f" Speed: {speed_multiplier}x")
+            state.speed_multiplier *= 2
+            print(f" Speed: {state.speed_multiplier}x")
 
         elif cmd == "-":
-            speed_multiplier /= 2
-            print(f" Speed: {speed_multiplier}x")
+            state.speed_multiplier /= 2
+            print(f" Speed: {state.speed_multiplier}x")
 
         elif cmd == "q":
-            running = False
+            state.running = False
             print(" Stopping simulation...")
 
 
-env = simpy.rt.RealtimeEnvironment(factor=1.0)
+# =========================
+# MAIN
+# =========================
+if __name__ == "__main__":
+    env = simpy.rt.RealtimeEnvironment(factor=1.0)
 
-threading.Thread(target=control, daemon=True).start()
+    state = SimulationState()
+    generator = RandomPacketGenerator()
+    output = PcapOutput()
 
-env.process(packet_generator(env, rate_per_sec=10))
+    threading.Thread(target=control, args=(state,), daemon=True).start()
 
-env.run()
+    env.process(packet_process(env, generator, output, state, rate_per_sec=10))
 
-pcap_writer.close()
+    env.run()
 
-print("Saved to traffic.pcap")
+    output.close()
+
+    print("Saved to traffic2.pcap")

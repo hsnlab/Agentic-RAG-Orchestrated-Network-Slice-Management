@@ -1,3 +1,4 @@
+
 import simpy
 import simpy.rt
 import random
@@ -7,132 +8,183 @@ from scapy.all import IP, TCP, UDP
 from scapy.utils import PcapWriter
 
 
+# =========================
+# UTILS
+# =========================
 PROTOCOLS = ["UDP", "TCP", "QUIC", "HTTP3"]
 PROTOCOL_WEIGHTS = [0.3, 0.3, 0.3, 0.1]
-
-speed_multiplier = 1.0
-running = True
-
-
 def random_ip():
     return str(ipaddress.IPv4Address(random.randint(0x0B000000, 0xDF000000)))
 
 
-# ---- PCAP ----
-pcap_writer = PcapWriter("flows.pcap", append=True, sync=True)
-
-
+# =========================
+# MODEL
+# =========================
 class Flow:
-    def __init__(self, fid, time):
+    def __init__(
+        self,
+        fid: int,
+        timestamp: float,
+        src_ip: str,
+        dst_ip: str,
+        protocol: str,
+        duration: float,
+        bytes_per_sec: float,
+        packets_per_sec: float,
+        flow_iat_mean: float,
+        flow_iat_std: float,
+    ):
         self.id = fid
-        self.timestamp = time
-
-        self.src_ip = random_ip()
-        self.dst_ip = random_ip()
-
-        self.protocol = random.choices(PROTOCOLS, PROTOCOL_WEIGHTS)[0]
-
-        self.duration = random.uniform(1, 120)
-        self.bytes_per_sec = random.uniform(1e4, 5e6)
-        self.packets_per_sec = random.uniform(10, 1000)
-
-        self.flow_iat_mean = random.uniform(1, 100)
-        self.flow_iat_std = random.uniform(0.1, 50)
+        self.timestamp = timestamp
+        self.src_ip = src_ip
+        self.dst_ip = dst_ip
+        self.protocol = protocol
+        self.duration = duration
+        self.bytes_per_sec = bytes_per_sec
+        self.packets_per_sec = packets_per_sec
+        self.flow_iat_mean = flow_iat_mean
+        self.flow_iat_std = flow_iat_std
 
     def __repr__(self):
         return (
-            f"[{self.timestamp:6.2f}s] Flow {self.id:03d}\n"
-            f"  {self.src_ip} → {self.dst_ip} | {self.protocol}\n"
-            f"  Duration: {self.duration:.2f}s\n"
-            f"  Rate: {self.bytes_per_sec/1e6:.2f} MB/s | {self.packets_per_sec:.1f} pkt/s\n"
-            f"  IAT: mean={self.flow_iat_mean:.2f}ms std={self.flow_iat_std:.2f}\n"
+            f"[{self.timestamp:6.2f}s] Flow {self.id:03d} | "
+            f"{self.src_ip} → {self.dst_ip} | {self.protocol}"
         )
 
-    def to_packet(self):
-        ip = IP(src=self.src_ip, dst=self.dst_ip)
 
-        # packet méret közelítés
-        size = int(self.bytes_per_sec / self.packets_per_sec)
+# =========================
+# GENERATOR
+# =========================
+class RandomFlowGenerator:
+    def generate(self, fid: int, time: float) -> Flow:
+        return Flow(
+            fid=fid,
+            timestamp=time,
+            src_ip=random_ip(),
+            dst_ip=random_ip(),
+            protocol=random.choices(PROTOCOLS, PROTOCOL_WEIGHTS)[0],
+            duration=random.uniform(1, 120),
+            bytes_per_sec=random.uniform(1e4, 5e6),
+            packets_per_sec=random.uniform(10, 1000),
+            flow_iat_mean=random.uniform(1, 100),
+            flow_iat_std=random.uniform(0.1, 50),
+        )
+
+
+# =========================
+# TRANSFORMER
+# =========================
+class PacketBuilder:
+    @staticmethod
+    def build(flow: Flow):
+        ip = IP(src=flow.src_ip, dst=flow.dst_ip)
+
+        size = int(flow.bytes_per_sec / flow.packets_per_sec)
         size = max(60, min(size, 1500))
-
         payload = b"X" * size
 
-        # ---- PROTOCOL MAPPING ----
-        if self.protocol == "TCP":
+        if flow.protocol == "TCP":
             pkt = ip / TCP(
                 sport=random.randint(1024, 65535),
                 dport=random.choice([80, 443])
             ) / payload
 
-        elif self.protocol == "UDP":
+        elif flow.protocol == "UDP":
             pkt = ip / UDP(
                 sport=random.randint(1024, 65535),
                 dport=random.choice([53, 123, 5000])
             ) / payload
 
-        elif self.protocol == "QUIC":
-            pkt = ip / UDP(
-                sport=random.randint(1024, 65535),
-                dport=443  # QUIC tipikusan 443
-            ) / payload
-
-        elif self.protocol == "HTTP3":
+        else:  # QUIC, HTTP3 → UDP 443
             pkt = ip / UDP(
                 sport=random.randint(1024, 65535),
                 dport=443
             ) / payload
 
-        pkt.time = self.timestamp
+        pkt.time = flow.timestamp
         return pkt
 
 
-def flow_generator(env, rate_per_sec=2):
-    global speed_multiplier, running
+# =========================
+# STATE (ENGINE CONTROL)
+# =========================
+class SimulationState:
+    def __init__(self):
+        self.running = True
+        self.speed_multiplier = 1.0
 
+
+# =========================
+# OUTPUT
+# =========================
+class PcapOutput:
+    def __init__(self, filename="flows.pcap"):
+        self.writer = PcapWriter(filename, append=False, sync=True)
+
+    def write(self, packet):
+        self.writer.write(packet)
+
+    def close(self):
+        self.writer.close()
+
+
+# =========================
+# ENGINE (SimPy process)
+# =========================
+def flow_process(env, generator, output, state, rate_per_sec=2):
     fid = 0
     base_interval = 1.0 / rate_per_sec
 
-    while running:
-        flow = Flow(fid, env.now)
+    while state.running:
+        flow = generator.generate(fid, env.now)
 
         print(flow)
 
-        pkt = flow.to_packet()
-        pcap_writer.write(pkt)
+        pkt = PacketBuilder.build(flow)
+        output.write(pkt)
 
         fid += 1
 
-        adjusted_interval = base_interval / speed_multiplier
+        adjusted_interval = base_interval / state.speed_multiplier
         yield env.timeout(adjusted_interval)
 
 
-def control():
-    global speed_multiplier, running
-
-    while running:
+# =========================
+# CONTROL THREAD
+# =========================
+def control(state: SimulationState):
+    while state.running:
         cmd = input()
 
         if cmd == "+":
-            speed_multiplier *= 2
-            print(f" Speed: {speed_multiplier}x")
+            state.speed_multiplier *= 2
+            print(f" Speed: {state.speed_multiplier}x")
 
         elif cmd == "-":
-            speed_multiplier /= 2
-            print(f" Speed: {speed_multiplier}x")
+            state.speed_multiplier /= 2
+            print(f" Speed: {state.speed_multiplier}x")
 
         elif cmd == "q":
-            running = False
+            state.running = False
             print(" Stopping simulation...")
 
 
-env = simpy.rt.RealtimeEnvironment(factor=1.0)
+# =========================
+# MAIN
+# =========================
+if __name__ == "__main__":
+    env = simpy.rt.RealtimeEnvironment(factor=1.0)
 
-threading.Thread(target=control, daemon=True).start()
+    state = SimulationState()
+    generator = RandomFlowGenerator()
+    output = PcapOutput()
 
-env.process(flow_generator(env, rate_per_sec=2))
+    threading.Thread(target=control, args=(state,), daemon=True).start()
 
-env.run()
+    env.process(flow_process(env, generator, output, state, rate_per_sec=2))
 
-pcap_writer.close()
+    env.run()
 
-print("Saved to flows.pcap")
+    output.close()
+
+    print("Saved to flows.pcap")
