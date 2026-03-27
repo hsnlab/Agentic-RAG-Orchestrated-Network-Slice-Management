@@ -114,12 +114,15 @@ def split_X_y(df: pd.DataFrame):
 # Debug/Run
 if __name__ == "__main__":
     from preprocessing import preprocess
+    from features import build_node_dataset
 
-    path = "../data/raw/data.csv"
+    path = "data.csv"
 
     df = preprocess(path)
 
     node_dataset = build_node_dataset(df)
+
+    print(node_dataset["target"].describe())
 
     print("Node dataset shape:", node_dataset.shape)
     print(node_dataset.head())
