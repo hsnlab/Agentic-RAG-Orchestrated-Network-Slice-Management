@@ -11,14 +11,14 @@ from tqdm import tqdm
 # =========================
 def get_flow_key(pkt) -> tuple | None:
     """
-    4-tuple alapján azonosítja a flow-t:
+    Identifies flow based on 4-tuple:
     (src_ip, dst_ip, protocol, dport)
+    
+    The Engine.py generates random sports for each pack, therefore,
+    sport is NOT included in the key - otherwise all packages It would be a separate flow.
+    The dport is stable (80, 443, 53, etc.).
+    If the packet is not IP-based, it will return None (skipped).
 
-    Az Engine.py minden csomaghoz véletlenszerű sport-ot generál,
-    ezért a sport NEM szerepel a kulcsban – különben minden csomag
-    külön flow lenne. A dport stabil (80, 443, 53 stb.).
-
-    Ha a csomag nem IP alapú, None-t ad vissza (kihagyjuk).
     """
     if not pkt.haslayer(IP):
         return None
@@ -33,7 +33,6 @@ def get_flow_key(pkt) -> tuple | None:
     elif pkt.haslayer(UDP):
         dport_val = pkt[UDP].dport
         sport_val = pkt[UDP].sport
-        # QUIC / HTTP3 megkülönböztetés port alapján
         if dport_val == 443 or sport_val == 443:
             proto = "QUIC"
         else:
@@ -51,12 +50,12 @@ def get_flow_key(pkt) -> tuple | None:
 
 
 # =========================
-# FLOW STATISZTIKA SZÁMÍTÁS
+# FLOW STATISTICS CALCULATION
 # =========================
 def compute_flow_stats(pkts: list, src_ip: str, dst_ip: str, proto: str) -> dict | None:
     """
-    Egy (flow_key, időablak) csomaglistából kiszámolja a flow statisztikákat.
-    Ha kevesebb mint 2 csomag van, None-t ad vissza.
+    Calculates flow statistics from a packing list.
+    If there are less than 2 packs, it returns None.
     """
     if len(pkts) < 2:
         return None
@@ -64,12 +63,10 @@ def compute_flow_stats(pkts: list, src_ip: str, dst_ip: str, proto: str) -> dict
     timestamps = np.array([p[0] for p in pkts])
     sizes      = np.array([p[1] for p in pkts])
 
-    # Időrendbe rendezés
     order      = np.argsort(timestamps)
     timestamps = timestamps[order]
     sizes      = sizes[order]
 
-    # --- Alap metrikák ---
     duration = timestamps[-1] - timestamps[0]
     if duration == 0:
         duration = 1e-6
@@ -80,15 +77,13 @@ def compute_flow_stats(pkts: list, src_ip: str, dst_ip: str, proto: str) -> dict
     bytes_per_sec   = total_bytes   / duration
     packets_per_sec = total_packets / duration
 
-    # --- IAT ---
     iats = np.diff(timestamps)
 
     flow_iat_mean = iats.mean()
     flow_iat_std  = iats.std() if len(iats) > 1 else 0.0
-    fwd_iat_mean  = flow_iat_mean   # egyirányú forgalom
-    bwd_iat_mean  = 0.0             # Engine.py nem generál visszairányú forgalmat
+    fwd_iat_mean  = flow_iat_mean
+    bwd_iat_mean  = 0.0
 
-    # --- Active / Idle periódusok ---
     IDLE_THRESHOLD = flow_iat_mean * 2
 
     active_periods = []
@@ -125,23 +120,17 @@ def compute_flow_stats(pkts: list, src_ip: str, dst_ip: str, proto: str) -> dict
 
 
 # =========================
-# IDŐABLAKOS FLOW AGGREGÁCIÓ
+# FLOW AGGREGATION
 # =========================
-def aggregate_flows_windowed(packets, window_sec: float = 30.0) -> list[dict]:
+def aggregate_flows(packets) -> list[dict]:
     """
-    Packet-lista → flow-lista időablakos aggregációval.
-
-    Minden (src_ip, dst_ip, proto, dport) kombináció csomagjait
-    `window_sec` másodperces ablakokra osztja fel. Minden ablak
-    egy önálló flow-sorként jelenik meg a CSV-ben.
-
-    Előnyök a teljes-idő aggregációhoz képest:
-    - Több sor → több tanítási minta
-    - Minden ablakban több csomag → valódi IAT Std értékek
-    - Időbeli változás megjelenik a gráfban
+    Packet list → flow list with total run time aggregation.
+    
+    All packets of all combinations (src_ip, dst_ip, proto, dport)
+    It is collected into a single flow for the entire duration of the PCAP.
+    The longer the Engine.py runs, the more packets fall into a flow, and the richer the IAT statistics will be.
     """
 
-    # 1. lépés: csomagok gyűjtése flow_key szerint
     flow_buckets = defaultdict(list)
 
     for pkt in tqdm(packets, desc="Parsing packets", unit="pkt"):
@@ -154,64 +143,34 @@ def aggregate_flows_windowed(packets, window_sec: float = 30.0) -> list[dict]:
 
     rows = []
 
-    # 2. lépés: minden flow-t időablakokra vágunk
-    for key, pkts in tqdm(flow_buckets.items(), desc="Windowing flows", unit="flow"):
+    for key, pkts in tqdm(flow_buckets.items(), desc="Aggregating flows", unit="flow"):
         src_ip, dst_ip, proto, dport = key
 
-        # Időrendbe rendezés
-        pkts.sort(key=lambda x: x[0])
-
-        if not pkts:
-            continue
-
-        t_start  = pkts[0][0]
-        t_end    = pkts[-1][0]
-        n_windows = max(1, int((t_end - t_start) / window_sec) + 1)
-
-        # Ablakhatárok
-        boundaries = [t_start + i * window_sec for i in range(n_windows + 1)]
-
-        for i in range(len(boundaries) - 1):
-            w_start = boundaries[i]
-            w_end   = boundaries[i + 1]
-
-            # Az ablakba eső csomagok
-            window_pkts = [p for p in pkts if w_start <= p[0] < w_end]
-
-            stats = compute_flow_stats(window_pkts, src_ip, dst_ip, proto)
-            if stats is not None:
-                rows.append(stats)
+        stats = compute_flow_stats(pkts, src_ip, dst_ip, proto)
+        if stats is not None:
+            rows.append(stats)
 
     return rows
 
 
 # =========================
-# FŐVONALBELI KONVERZIÓ
+# MAINLINE CONVERSION
 # =========================
-def pcap_to_csv(pcap_path: str, csv_path: str, window_sec: float = 30.0) -> pd.DataFrame:
+def pcap_to_csv(pcap_path: str, csv_path: str) -> pd.DataFrame:
     """
-    PCAP fájl beolvasása → időablakos flow aggregáció → CSV mentés.
-
-    Args:
-        pcap_path:  bemeneti .pcap fájl elérési útja
-        csv_path:   kimeneti .csv fájl elérési útja
-        window_sec: időablak mérete másodpercben (default: 30)
-
-    Returns:
-        df: az elkészített DataFrame
+    Scan PCAP file → total time flow aggregation → CSV backup.
     """
     print(f"Reading PCAP: {pcap_path}")
     packets = rdpcap(pcap_path)
     print(f"  Loaded {len(packets)} packets")
 
-    print(f"Aggregating flows (window={window_sec}s)...")
-    rows = aggregate_flows_windowed(packets, window_sec=window_sec)
-    print(f"  Extracted {len(rows)} flow-windows (>= 2 packets each)")
+    print("Aggregating flows...")
+    rows = aggregate_flows(packets)
+    print(f"  Extracted {len(rows)} flows (>= 2 packets)")
 
     if not rows:
         raise ValueError(
-            "No flows extracted. Próbálj kisebb window_sec értéket, "
-            "vagy futtasd tovább az Engine.py-t!"
+            "No flows extracted. In PCAP, each flow consists of only 1 packet."
         )
 
     df = pd.DataFrame(rows)
@@ -219,12 +178,12 @@ def pcap_to_csv(pcap_path: str, csv_path: str, window_sec: float = 30.0) -> pd.D
     print(f"Saved to: {csv_path}")
 
     print(f"\n--- Summary ---")
-    print(f"Flow-windows:  {len(df)}")
-    print(f"Protocols:     {df['Protocol'].value_counts().to_dict()}")
-    print(f"Avg duration:  {df['Flow Duration'].mean():.3f}s")
-    print(f"Avg bytes/s:   {df['Flow Bytes/s'].mean():.1f}")
-    print(f"Avg IAT Std:   {df['Flow IAT Std'].mean():.4f}  (0 = csak 2 csomag/ablak)")
-    print(f"Zero IAT Std:  {(df['Flow IAT Std'] == 0).sum()} / {len(df)} sorok")
+    print(f"Flows:        {len(df)}")
+    print(f"Protocols:    {df['Protocol'].value_counts().to_dict()}")
+    print(f"Avg duration: {df['Flow Duration'].mean():.3f}s")
+    print(f"Avg bytes/s:  {df['Flow Bytes/s'].mean():.1f}")
+    print(f"Avg IAT Std:  {df['Flow IAT Std'].mean():.4f}  (0 = only 2 packet/flow)")
+    print(f"Zero IAT Std: {(df['Flow IAT Std'] == 0).sum()} / {len(df)} flows")
 
     return df
 
@@ -234,25 +193,19 @@ def pcap_to_csv(pcap_path: str, csv_path: str, window_sec: float = 30.0) -> pd.D
 # =========================
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="PCAP → CSV időablakos flow aggregátor (Engine.py outputhoz)"
+        description="PCAP → CSV"
     )
     parser.add_argument(
         "--pcap",
         default="traffic2.pcap",
-        help="Bemeneti PCAP fájl (default: traffic2.pcap)"
+        help="Input PCAP file (default: traffic2.pcap)"
     )
     parser.add_argument(
         "--csv",
         default="data.csv",
-        help="Kimeneti CSV fájl (default: data.csv)"
-    )
-    parser.add_argument(
-        "--window",
-        type=float,
-        default=30.0,
-        help="Időablak mérete másodpercben (default: 30)"
+        help="Output CSV file (default: data.csv)"
     )
 
     args = parser.parse_args()
 
-    pcap_to_csv(args.pcap, args.csv, window_sec=args.window)
+    pcap_to_csv(args.pcap, args.csv)
