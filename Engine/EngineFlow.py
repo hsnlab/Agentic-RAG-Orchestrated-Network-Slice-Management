@@ -95,7 +95,7 @@ class PacketBuilder:
                 dport=random.choice([53, 123, 5000])
             ) / payload
 
-        else:  # QUIC, HTTP3 → UDP 443
+        else:  
             pkt = ip / UDP(
                 sport=random.randint(1024, 65535),
                 dport=443

@@ -55,8 +55,12 @@ class RandomPacketGenerator:
         protocol = random.choices(PROTOCOLS, PROTOCOL_WEIGHTS)[0]
         qos = random.choices(QOS_CLASSES, QOS_WEIGHTS)[0]
 
-        src_ip = f"10.0.0.{random.randint(1,254)}"
-        dst_ip = f"10.0.1.{random.randint(1,254)}"
+        if random.random() < 0.5:
+            src_ip = f"10.0.0.{random.randint(1,100)}"
+            dst_ip = f"10.0.1.{random.randint(1,100)}"
+        else:
+            src_ip = f"10.0.1.{random.randint(1,100)}"
+            dst_ip = f"10.0.0.{random.randint(1,100)}"
 
         
         if qos == "URLLC":
