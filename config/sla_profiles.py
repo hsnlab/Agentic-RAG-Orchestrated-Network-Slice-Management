@@ -1,23 +1,30 @@
 SLA_PROFILES = {
+
     "URLLC": {
+
         "packet_size": (60, 200),
-        "flow_duration": (0.5, 2),
-        "flow_bytes_per_sec": (10000, 50000),
-        "flow_packets_per_sec": (100, 500),
-        "protocols": ["UDP", "QUIC"]
+        "packets_per_sec": (200, 500,100),
+        "protocols": ["UDP", "QUIC"],
+        "src_ip_range": ("10.0.0.", 1, 100),
+        "dst_ip_range": ("10.0.1.", 1, 100)
     },
+
     "eMBB": {
+
         "packet_size": (800, 1500),
-        "flow_duration": (2, 10),
-        "flow_bytes_per_sec": (100000, 1000000),
-        "flow_packets_per_sec": (50, 300),
-        "protocols": ["TCP", "QUIC"]
+        "packets_per_sec": (100, 300,50),
+        "protocols": ["TCP", "QUIC"],
+        "src_ip_range": ("10.0.0.", 1, 100),
+        "dst_ip_range": ("10.0.1.", 1, 100)
     },
+
     "mMTC": {
+
         "packet_size": (50, 150),
-        "flow_duration": (5, 30),
-        "flow_bytes_per_sec": (1000, 10000),
-        "flow_packets_per_sec": (1, 10),
-        "protocols": ["UDP"]
+        "packets_per_sec": (50, 100, 20),
+        "protocols": ["UDP"],
+        "src_ip_range": ("10.0.0.", 1, 100),
+        "dst_ip_range": ("10.0.1.", 1, 100)
     }
+
 }
