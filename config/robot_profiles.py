@@ -6,52 +6,52 @@ ROBOT_TRAFFIC = {
 
     "AGV": {
         "normal": {
-            "URLLC": 80,    # 80% URLLC (vezérlés)
-            "eMBB": 15,     # 15% eMBB (kamera)
-            "mMTC": 5       # 5% mMTC (szenzorok)
+            "URLLC": 80,    
+            "eMBB": 15,     
+            "mMTC": 5       
         },
         "peak": {
-            "URLLC": 70,    # 70% (csúcsban is vezérlés a fő)
-            "eMBB": 25,     # 25% (több videó)
-            "mMTC": 5       # 5% (szenzorok konstans)
+            "URLLC": 70,    
+            "eMBB": 25,     
+            "mMTC": 5       
         },
         "emergency": {
-            "URLLC": 90,    # 90% (biztonsági vezérlés)
-            "eMBB": 5,      # 5% (kevesebb videó)
-            "mMTC": 5       # 5% (szenzorok)
+            "URLLC": 90,    
+            "eMBB": 5,      
+            "mMTC": 5      
         }
     },
 
     "RoboticArm": {
         "normal": {
-            "URLLC": 90,    # 90% vezérlés
-            "mMTC": 10      # 10% állapotjelentés
+            "URLLC": 90,    
+            "mMTC": 10      
         },
         "peak": {
-            "URLLC": 95,    # 95% (gyorsabb műveletek)
-            "mMTC": 5       # 5% (ritkább állapotjelentés)
+            "URLLC": 95,    
+            "mMTC": 5       
         },
         "emergency": {
-            "URLLC": 99,    # 99% (vészstop, csak vezérlés)
-            "mMTC": 1       # 1% (minimális)
+            "URLLC": 99,    
+            "mMTC": 1       
         }
     },
 
     "Drone": {
         "normal": {
-            "eMBB": 70,     # 70% videó stream
-            "URLLC": 20,    # 20% vezérlés
-            "mMTC": 10      # 10% telemetria
+            "eMBB": 70,    
+            "URLLC": 20,    
+            "mMTC": 10      
         },
         "peak": {
-            "eMBB": 80,     # 80% (több kamera, 4K)
-            "URLLC": 15,    # 15% vezérlés
-            "mMTC": 5       # 5% telemetria
+            "eMBB": 80,     
+            "URLLC": 15,    
+            "mMTC": 5       
         },
         "emergency": {
-            "URLLC": 80,    # 80% (vészmanőver, elsőbbség)
-            "eMBB": 15,     # 15% (csak kritikus kép)
-            "mMTC": 5       # 5% (GPS, magasság)
+            "URLLC": 80,    
+            "eMBB": 15,     
+            "mMTC": 5       
         }
     }
 }
