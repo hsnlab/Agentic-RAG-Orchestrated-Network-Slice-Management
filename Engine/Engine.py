@@ -13,25 +13,12 @@ from config.sla_profiles import SLA_PROFILES
 
 
 # =========================
-# SLICE-SPECIFIKUS RATE-EK
+# SLICE-SPECIFIKUS INDEXEK
 # =========================
-
-SLICE_BASE_RATES = {
-    "URLLC": {
-        "normal": 200,
-        "peak": 500,
-        "emergency": 100
-    },
-    "eMBB": {
-        "normal": 100,
-        "peak": 300,
-        "emergency": 50
-    },
-    "mMTC": {
-        "normal": 5,
-        "peak": 20,
-        "emergency": 50
-    }
+SCENARIO_INDEX = {
+    "normal": 0,
+    "peak": 1,
+    "emergency": 2
 }
 
 
@@ -66,32 +53,65 @@ class PacketGenerator:
         self.slice_probs = {k: v/total for k, v in self.slice_weights.items()}
         
     def _get_interarrival_time(self, slice_type):
-        rate = SLICE_BASE_RATES[slice_type][self.scenario]
-        return random.expovariate(rate)  
+
+        sla = SLA_PROFILES[slice_type]
+
+        
+        scenario_idx = SCENARIO_INDEX[
+            self.scenario
+        ]
+
+        
+        base_rate = sla["packets_per_sec"][
+            scenario_idx
+        ]
+
+        
+        random_factor = random.uniform(
+            0.8,
+            1.2
+        )
+
+        rate = base_rate * random_factor
+
+        return random.expovariate(rate)
         
     def generate(self, pid, time):
-        
+
         slice_type = random.choices(
             list(self.slice_probs.keys()),
             weights=list(self.slice_probs.values())
         )[0]
-        
-        
+
         sla = SLA_PROFILES[slice_type]
+
         
-        # Packet paraméterek
-        protocol = random.choice(sla["protocols"])
-        size = random.randint(*sla["packet_size"])
+        protocol = random.choice(
+            sla["protocols"]
+        )
+
         
+        size = random.randint(
+            *sla["packet_size"]
+        )
+
         
-        if random.random() < 0.5:
-            src_ip = f"10.0.0.{random.randint(1,100)}"
-            dst_ip = f"10.0.1.{random.randint(1,100)}"
-        else:
-            src_ip = f"10.0.1.{random.randint(1,100)}"
-            dst_ip = f"10.0.0.{random.randint(1,100)}"
-        
-        return Packet(pid, time, src_ip, dst_ip, protocol, slice_type, size)
+
+        src_prefix, src_min, src_max = sla["src_ip_range"]
+        dst_prefix, dst_min, dst_max = sla["dst_ip_range"]
+
+        src_ip = f"{src_prefix}{random.randint(src_min, src_max)}"
+        dst_ip = f"{dst_prefix}{random.randint(dst_min, dst_max)}"
+
+        return Packet(
+            pid,
+            time,
+            src_ip,
+            dst_ip,
+            protocol,
+            slice_type,
+            size
+    )
 
 
 # =========================
@@ -164,23 +184,21 @@ def packet_process(env, generator, output, state):
     pid = 0
     
     while state.running:
-        # Packet generálás
+        
         packet = generator.generate(pid, env.now)
         print(packet)
         
-        # Scapy packet build és mentés
+        
         scapy_pkt = PacketBuilder.build(packet)
         output.write(scapy_pkt)
         
         pid += 1
         
-        # Következő packet időzítése (random slice választás)
-        next_slice = random.choices(
-            list(generator.slice_probs.keys()),
-            weights=list(generator.slice_probs.values())
-        )[0]
         
-        interval = generator._get_interarrival_time(next_slice)
+        interval = generator._get_interarrival_time(
+            packet.qos
+        )
+
         yield env.timeout(interval)
 
 
@@ -225,37 +243,37 @@ def select_configuration():
 # =========================
 
 if __name__ == "__main__":
-    # Konfiguráció
+    
     robot_type, scenario = select_configuration()
     
-    # Output fájl név
+    
     output_file = f"traffic_{robot_type}_{scenario}.pcap"
     
-    # Simulációs környezet
+    
     env = simpy.rt.RealtimeEnvironment(factor=1.0)
     state = SimulationState()
     
-    # Generátor és output
+    
     generator = PacketGenerator(robot_type, scenario)
     output = PcapOutput(output_file)
     
-    # Control thread
+    
     control_thread = threading.Thread(target=control, args=(state,), daemon=True)
     control_thread.start()
     
-    # Packet generáló process
+    
     env.process(packet_process(env, generator, output, state))
     
     print(f"\n[RUNNING] {robot_type} | {scenario} scenario")
     print(f"[OUTPUT] {output_file}")
     print("[CONTROL] Press 'q' + Enter to stop and save\n")
     
-    # Futtatás
+    
     try:
         env.run()
     except KeyboardInterrupt:
         state.running = False
     
-    # Cleanup
+    
     output.close()
     print(f"\n[SAVED] {output_file}")
