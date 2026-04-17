@@ -3,6 +3,7 @@ import torch.nn.functional as F
 from torch import nn
 from torch_geometric.nn import SAGEConv
 
+from config import validate
 from graph_builder import (
     build_graph_splits,
     inverse_target_scaler
@@ -16,10 +17,9 @@ class GraphSAGEModel(nn.Module):
     def __init__(self, in_channels, hidden_channels, out_channels, dropout=0.3):
         super().__init__()
 
-        self.conv1 = SAGEConv(in_channels, hidden_channels)
-        self.conv2 = SAGEConv(hidden_channels, hidden_channels)
-        self.conv3 = SAGEConv(hidden_channels, hidden_channels)
-
+        self.conv1   = SAGEConv(in_channels, hidden_channels)
+        self.conv2   = SAGEConv(hidden_channels, hidden_channels)
+        self.conv3   = SAGEConv(hidden_channels, hidden_channels)
         self.lin     = nn.Linear(hidden_channels, out_channels)
         self.dropout = dropout
 
@@ -77,15 +77,12 @@ def train_epoch(model, data, optimizer):
 
 # =========================
 # EVALUATION
-# Fix: use data.train_mask from the correct split, not hardcoded train_mask
 # =========================
 @torch.no_grad()
 def evaluate(model, data, scaler):
     model.eval()
 
-    out = model(data.x, data.edge_index)
-
-    # Use the mask from the passed data object (correct for val/test splits too)
+    out          = model(data.x, data.edge_index)
     loss         = compute_loss(out, data.y, data.train_mask)
     mae, rmse    = compute_metrics(out, data.y, data.train_mask, scaler)
 
@@ -100,13 +97,12 @@ def train_model(model, train_data, val_data, scaler,
                 lr=0.001,
                 patience=20):
 
-    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
-
+    optimizer        = torch.optim.Adam(model.parameters(), lr=lr)
     best_val_loss    = float("inf")
     patience_counter = 0
 
     for epoch in range(1, epochs + 1):
-        train_loss               = train_epoch(model, train_data, optimizer)
+        train_loss              = train_epoch(model, train_data, optimizer)
         val_loss, val_mae, val_rmse = evaluate(model, val_data, scaler)
 
         print(f"Epoch {epoch:03d} | "
@@ -128,7 +124,6 @@ def train_model(model, train_data, val_data, scaler,
 
     # Reload best checkpoint
     model.load_state_dict(torch.load("best_model.pt", weights_only=True))
-
     return model
 
 
@@ -136,9 +131,12 @@ def train_model(model, train_data, val_data, scaler,
 # MAIN RUN
 # =========================
 def run_training():
+    data_path = validate()
+
+    print(f"Active dataset: {data_path}")
     print("Loading graphs...")
 
-    train_data, val_data, test_data, ip_to_idx, node_scaler, edge_scaler, target_scaler = build_graph_splits("data.csv")
+    train_data, val_data, test_data, ip_to_idx, node_scaler, edge_scaler, target_scaler = build_graph_splits(data_path)
 
     print("\nGraph stats:")
     print(f"  Nodes:    {train_data.num_nodes}")
@@ -153,8 +151,8 @@ def run_training():
     )
 
     print(f"\nModel parameters: {sum(p.numel() for p in model.parameters()):,}")
-
     print("\nTraining...")
+
     model = train_model(
         model,
         train_data,
@@ -169,6 +167,7 @@ def run_training():
     test_loss, test_mae, test_rmse = evaluate(model, test_data, target_scaler)
 
     print("\n=== FINAL TEST RESULTS ===")
+    print(f"  Dataset:   {data_path}")
     print(f"  Test Loss: {test_loss:.4f}")
     print(f"  Test MAE:  {test_mae:.2f} Bytes/s")
     print(f"  Test RMSE: {test_rmse:.2f} Bytes/s")

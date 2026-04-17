@@ -5,13 +5,14 @@ from torch_geometric.data import Data
 from sklearn.preprocessing import StandardScaler
 from typing import Tuple
 
+from config import validate
 from preprocessing import preprocess
 from features import time_based_split
 
 
 # =========================
 # NODE FEATURE COLUMNS
-# src and dst features are kept separate to distinguish sender vs receiver roles.
+# Src and dst features are kept separate to distinguish sender vs receiver roles.
 # "Flow IAT Mean" is intentionally excluded — it is used as the target.
 # =========================
 NODE_FEATURE_COLS_SRC = [
@@ -36,8 +37,8 @@ NODE_FEATURE_COLS_DST = [
     "Idle Mean",
 ]
 
-# edge features — these describe the flow between two nodes directly.
-# "Flow IAT Mean" excluded here too, as it is the target.
+# Edge features: describe the flow between two nodes directly.
+# "Flow IAT Mean" excluded — it is the target.
 EDGE_FEATURE_COLS = [
     "Flow Bytes/s",
     "Flow Packets/s",
@@ -59,14 +60,13 @@ def build_ip_index(df: pd.DataFrame) -> dict:
     Returns:
         ip_to_idx: {"1.2.3.4": 0, "5.6.7.8": 1, ...}
     """
-    all_ips = pd.concat([df["Source IP"], df["Destination IP"]]).unique()
+    all_ips   = pd.concat([df["Source IP"], df["Destination IP"]]).unique()
     ip_to_idx = {ip: idx for idx, ip in enumerate(all_ips)}
     return ip_to_idx
 
 
 # =========================
 # NODE FEATURES
-# (iterrows) + (src/dst separation)
 # =========================
 def build_node_features(df: pd.DataFrame, ip_to_idx: dict) -> torch.Tensor:
     """
@@ -103,8 +103,6 @@ def build_node_features(df: pd.DataFrame, ip_to_idx: dict) -> torch.Tensor:
 
 # =========================
 # EDGE INDEX + EDGE FEATURES
-# edges aggregated per (src, dst) pair — reduces noise and duplication.
-# edge features are scaled separately.
 # =========================
 def build_edges(df: pd.DataFrame, ip_to_idx: dict) -> Tuple[torch.Tensor, torch.Tensor]:
     """
@@ -112,7 +110,6 @@ def build_edges(df: pd.DataFrame, ip_to_idx: dict) -> Tuple[torch.Tensor, torch.
 
     One edge per unique (Source IP, Destination IP) pair,
     with features averaged across all flows between that pair.
-    This reduces edge duplication and noise compared to one edge per flow.
 
     Self-loops are added for every node so that GCN/GraphSAGE can
     aggregate a node's own features during message passing.
@@ -121,7 +118,6 @@ def build_edges(df: pd.DataFrame, ip_to_idx: dict) -> Tuple[torch.Tensor, torch.
     edge_index shape: [2, num_edges + num_nodes]
     edge_attr shape:  [num_edges + num_nodes, num_edge_features]
     """
-    # Aggregate flows between the same src-dst pair
     edge_agg = (
         df.groupby(["Source IP", "Destination IP"])[EDGE_FEATURE_COLS]
         .mean()
@@ -154,8 +150,8 @@ def build_edges(df: pd.DataFrame, ip_to_idx: dict) -> Tuple[torch.Tensor, torch.
 
 # =========================
 # TARGET (NODE-LEVEL)
-# target: "Flow Bytes/s" to avoid input = target leakage.
-# "Flow IAT Mean" was previously both an input feature and the target.
+# Target: mean Flow Bytes/s per source node.
+# "Flow IAT Mean" was previously the target — changed to avoid input≈target leakage.
 # =========================
 def build_node_targets(df: pd.DataFrame, ip_to_idx: dict) -> torch.Tensor:
     """
@@ -174,36 +170,6 @@ def build_node_targets(df: pd.DataFrame, ip_to_idx: dict) -> torch.Tensor:
             targets[ip_to_idx[ip]] = val
 
     return torch.tensor(targets, dtype=torch.float).unsqueeze(1)
-
-
-# =========================
-# TARGET SCALER
-# Optional but recommended: normalizes the target to zero mean / unit variance.
-# Improves training stability, especially when Flow Bytes/s has a wide range.
-# Remember to inverse_transform predictions before computing final metrics.
-# =========================
-def fit_target_scaler(y: torch.Tensor) -> Tuple[torch.Tensor, StandardScaler]:
-    """
-    Fit a StandardScaler on the target vector and apply it.
-    Only call this on the train split.
-    """
-    scaler   = StandardScaler()
-    y_scaled = scaler.fit_transform(y.numpy())
-    return torch.tensor(y_scaled, dtype=torch.float), scaler
-
-
-def apply_target_scaler(y: torch.Tensor, scaler: StandardScaler) -> torch.Tensor:
-    y_scaled = scaler.transform(y.numpy())
-    return torch.tensor(y_scaled, dtype=torch.float)
-
-
-def inverse_target_scaler(y: torch.Tensor, scaler: StandardScaler) -> torch.Tensor:
-    """
-    Inverse transform scaled predictions back to original Bytes/s scale.
-    Use this on model output before computing MAE/RMSE.
-    """
-    y_orig = scaler.inverse_transform(y.detach().numpy())
-    return torch.tensor(y_orig, dtype=torch.float)
 
 
 # =========================
@@ -228,10 +194,7 @@ def build_train_mask(df: pd.DataFrame, ip_to_idx: dict) -> torch.Tensor:
 # NODE FEATURE SCALER
 # =========================
 def fit_scaler(x: torch.Tensor) -> Tuple[torch.Tensor, StandardScaler]:
-    """
-    Fit a StandardScaler on the node feature matrix and apply it.
-    Returns the scaled tensor and the fitted scaler for reuse on val/test.
-    """
+    """Fit StandardScaler on node features. Use only on train split."""
     scaler   = StandardScaler()
     x_scaled = scaler.fit_transform(x.numpy())
     return torch.tensor(x_scaled, dtype=torch.float), scaler
@@ -244,12 +207,9 @@ def apply_scaler(x: torch.Tensor, scaler: StandardScaler) -> torch.Tensor:
 
 # =========================
 # EDGE FEATURE SCALER
-# edge features are now scaled separately from node features.
 # =========================
 def fit_edge_scaler(edge_attr: torch.Tensor) -> Tuple[torch.Tensor, StandardScaler]:
-    """
-    Fit a StandardScaler on edge features and apply it.
-    """
+    """Fit StandardScaler on edge features. Use only on train split."""
     scaler      = StandardScaler()
     attr_scaled = scaler.fit_transform(edge_attr.numpy())
     return torch.tensor(attr_scaled, dtype=torch.float), scaler
@@ -258,6 +218,32 @@ def fit_edge_scaler(edge_attr: torch.Tensor) -> Tuple[torch.Tensor, StandardScal
 def apply_edge_scaler(edge_attr: torch.Tensor, scaler: StandardScaler) -> torch.Tensor:
     attr_scaled = scaler.transform(edge_attr.numpy())
     return torch.tensor(attr_scaled, dtype=torch.float)
+
+
+# =========================
+# TARGET SCALER
+# Normalizes target to zero mean / unit variance for training stability.
+# Use inverse_target_scaler on predictions before computing final metrics.
+# =========================
+def fit_target_scaler(y: torch.Tensor) -> Tuple[torch.Tensor, StandardScaler]:
+    """Fit StandardScaler on targets. Use only on train split."""
+    scaler   = StandardScaler()
+    y_scaled = scaler.fit_transform(y.numpy())
+    return torch.tensor(y_scaled, dtype=torch.float), scaler
+
+
+def apply_target_scaler(y: torch.Tensor, scaler: StandardScaler) -> torch.Tensor:
+    y_scaled = scaler.transform(y.numpy())
+    return torch.tensor(y_scaled, dtype=torch.float)
+
+
+def inverse_target_scaler(y: torch.Tensor, scaler: StandardScaler) -> torch.Tensor:
+    """
+    Inverse transform scaled predictions back to original Bytes/s scale.
+    Use this on model output before computing MAE/RMSE.
+    """
+    y_orig = scaler.inverse_transform(y.detach().numpy())
+    return torch.tensor(y_orig, dtype=torch.float)
 
 
 # =========================
@@ -344,8 +330,8 @@ def build_graph_splits(data_path: str):
 
     print("Converting splits to graphs...")
     train_data, node_scaler, edge_scaler, target_scaler = df_to_graph(train_df, ip_to_idx, fit=True)
-    val_data,   _, _, _  = df_to_graph(val_df,  ip_to_idx, node_scaler=node_scaler, edge_scaler=edge_scaler, target_scaler=target_scaler)
-    test_data,  _, _, _  = df_to_graph(test_df, ip_to_idx, node_scaler=node_scaler, edge_scaler=edge_scaler, target_scaler=target_scaler)
+    val_data,   _, _, _ = df_to_graph(val_df,  ip_to_idx, node_scaler=node_scaler, edge_scaler=edge_scaler, target_scaler=target_scaler)
+    test_data,  _, _, _ = df_to_graph(test_df, ip_to_idx, node_scaler=node_scaler, edge_scaler=edge_scaler, target_scaler=target_scaler)
 
     print("Done.")
     return train_data, val_data, test_data, ip_to_idx, node_scaler, edge_scaler, target_scaler
@@ -355,9 +341,7 @@ def build_graph_splits(data_path: str):
 # VALIDATION
 # =========================
 def validate_graph(data: Data, split_name: str = ""):
-    """
-    Basic sanity checks: shape consistency, NaN/Inf detection.
-    """
+    """Basic sanity checks: shape consistency, NaN/Inf detection."""
     tag = f"[{split_name.upper()}]" if split_name else ""
     print(f"\n{tag} Graph validation:")
     print(f"  Nodes:          {data.num_nodes}")
@@ -367,11 +351,11 @@ def validate_graph(data: Data, split_name: str = ""):
     print(f"  Target shape:   {data.y.shape}")
     print(f"  Train mask:     {data.train_mask.sum().item()} / {data.num_nodes} nodes")
 
-    assert data.x.shape[0] == data.num_nodes,  "Node feature matrix row count mismatch!"
-    assert data.y.shape[0] == data.num_nodes,  "Target vector length mismatch!"
-    assert not torch.isnan(data.x).any(),      "NaN detected in node features!"
-    assert not torch.isinf(data.x).any(),      "Inf detected in node features!"
-    assert not torch.isnan(data.y).any(),      "NaN detected in targets!"
+    assert data.x.shape[0] == data.num_nodes,     "Node feature matrix row count mismatch!"
+    assert data.y.shape[0] == data.num_nodes,     "Target vector length mismatch!"
+    assert not torch.isnan(data.x).any(),         "NaN detected in node features!"
+    assert not torch.isinf(data.x).any(),         "Inf detected in node features!"
+    assert not torch.isnan(data.y).any(),         "NaN detected in targets!"
     assert not torch.isnan(data.edge_attr).any(), "NaN detected in edge features!"
 
     print(f"  Validation passed.")
@@ -381,13 +365,10 @@ def validate_graph(data: Data, split_name: str = ""):
 # DEBUG / RUN
 # =========================
 if __name__ == "__main__":
-    DATA_PATH = "data.csv"
+    data_path = validate()
 
-    train_data, val_data, test_data, ip_to_idx, node_scaler, edge_scaler, target_scaler = build_graph_splits(DATA_PATH)
+    train_data, val_data, test_data, ip_to_idx, node_scaler, edge_scaler, target_scaler = build_graph_splits(data_path)
 
     validate_graph(train_data, "train")
     validate_graph(val_data,   "val")
     validate_graph(test_data,  "test")
-
-    print(train_data.y.mean(), train_data.y.std())
-    print(train_data.x.mean(), train_data.x.std())
