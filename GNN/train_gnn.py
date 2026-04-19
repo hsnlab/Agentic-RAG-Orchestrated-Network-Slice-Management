@@ -12,31 +12,27 @@ from graph_builder import (
 
 # =========================
 # MODEL
+# Flexible num_layers — update after running hparam_sweep.py
 # =========================
 class GraphSAGEModel(nn.Module):
-    def __init__(self, in_channels, hidden_channels, out_channels, dropout=0.3):
+    def __init__(self, in_channels, hidden_channels, out_channels,
+                 num_layers=3, dropout=0.3):
         super().__init__()
 
-        self.conv1   = SAGEConv(in_channels, hidden_channels)
-        self.conv2   = SAGEConv(hidden_channels, hidden_channels)
-        self.conv3   = SAGEConv(hidden_channels, hidden_channels)
-        self.lin     = nn.Linear(hidden_channels, out_channels)
         self.dropout = dropout
+        self.convs   = nn.ModuleList()
+        self.convs.append(SAGEConv(in_channels, hidden_channels))
+        for _ in range(num_layers - 1):
+            self.convs.append(SAGEConv(hidden_channels, hidden_channels))
+        self.lin = nn.Linear(hidden_channels, out_channels)
 
     def forward(self, x, edge_index):
-        x = self.conv1(x, edge_index)
-        x = F.relu(x)
-        x = F.dropout(x, p=self.dropout, training=self.training)
-
-        x = self.conv2(x, edge_index)
-        x = F.relu(x)
-        x = F.dropout(x, p=self.dropout, training=self.training)
-
-        x = self.conv3(x, edge_index)
-        x = F.relu(x)
-
-        x = self.lin(x)
-        return x
+        for i, conv in enumerate(self.convs):
+            x = conv(x, edge_index)
+            x = F.relu(x)
+            if i < len(self.convs) - 1:
+                x = F.dropout(x, p=self.dropout, training=self.training)
+        return self.lin(x)
 
 
 # =========================
@@ -50,7 +46,6 @@ def compute_metrics(pred, y, mask, scaler):
     pred = pred[mask]
     y    = y[mask]
 
-    # Inverse transform back to original Bytes/s scale before computing metrics
     pred_orig = inverse_target_scaler(pred, scaler)
     y_orig    = inverse_target_scaler(y,    scaler)
 
@@ -82,9 +77,9 @@ def train_epoch(model, data, optimizer):
 def evaluate(model, data, scaler):
     model.eval()
 
-    out          = model(data.x, data.edge_index)
-    loss         = compute_loss(out, data.y, data.train_mask)
-    mae, rmse    = compute_metrics(out, data.y, data.train_mask, scaler)
+    out       = model(data.x, data.edge_index)
+    loss      = compute_loss(out, data.y, data.train_mask)
+    mae, rmse = compute_metrics(out, data.y, data.train_mask, scaler)
 
     return loss.item(), mae, rmse
 
@@ -93,16 +88,15 @@ def evaluate(model, data, scaler):
 # TRAINING LOOP (EARLY STOPPING)
 # =========================
 def train_model(model, train_data, val_data, scaler,
-                epochs=200,
-                lr=0.001,
-                patience=20):
+                epochs=200, lr=0.001, weight_decay=0.0, patience=20):
 
-    optimizer        = torch.optim.Adam(model.parameters(), lr=lr)
+    optimizer        = torch.optim.Adam(model.parameters(),
+                                        lr=lr, weight_decay=weight_decay)
     best_val_loss    = float("inf")
     patience_counter = 0
 
     for epoch in range(1, epochs + 1):
-        train_loss              = train_epoch(model, train_data, optimizer)
+        train_loss                  = train_epoch(model, train_data, optimizer)
         val_loss, val_mae, val_rmse = evaluate(model, val_data, scaler)
 
         print(f"Epoch {epoch:03d} | "
@@ -122,13 +116,13 @@ def train_model(model, train_data, val_data, scaler,
             print(f"\nEarly stopping triggered at epoch {epoch}")
             break
 
-    # Reload best checkpoint
     model.load_state_dict(torch.load("best_model.pt", weights_only=True))
     return model
 
 
 # =========================
 # MAIN RUN
+# Update these values based on hparam_sweep.py results
 # =========================
 def run_training():
     data_path = validate()
@@ -136,41 +130,75 @@ def run_training():
     print(f"Active dataset: {data_path}")
     print("Loading graphs...")
 
-    train_data, val_data, test_data, ip_to_idx, node_scaler, edge_scaler, target_scaler = build_graph_splits(data_path)
+    train_data, val_data, test_data, ip_to_idx, node_scaler, edge_scaler, target_scaler = \
+        build_graph_splits(data_path)
 
     print("\nGraph stats:")
     print(f"  Nodes:    {train_data.num_nodes}")
     print(f"  Edges:    {train_data.num_edges}")
     print(f"  Features: {train_data.num_node_features}")
 
+    # Tune these after running hparam_sweep.py
+    LR              = 0.01
+    HIDDEN_CHANNELS = 64
+    NUM_LAYERS      = 2
+    DROPOUT         = 0.1
+    WEIGHT_DECAY    = 0.0
+
     model = GraphSAGEModel(
-        in_channels=train_data.num_node_features,
-        hidden_channels=64,
-        out_channels=1,
-        dropout=0.3,
+        in_channels     = train_data.num_node_features,
+        hidden_channels = HIDDEN_CHANNELS,
+        out_channels    = 1,
+        num_layers      = NUM_LAYERS,
+        dropout         = DROPOUT,
     )
 
-    print(f"\nModel parameters: {sum(p.numel() for p in model.parameters()):,}")
+    print(f"\nConfig: hidden={HIDDEN_CHANNELS} | layers={NUM_LAYERS} | "
+          f"dropout={DROPOUT} | lr={LR} | wd={WEIGHT_DECAY}")
+    print(f"Model parameters: {sum(p.numel() for p in model.parameters()):,}")
     print("\nTraining...")
 
     model = train_model(
-        model,
-        train_data,
-        val_data,
-        target_scaler,
-        epochs=200,
-        lr=0.001,
-        patience=20,
+        model, train_data, val_data, target_scaler,
+        epochs       = 200,
+        lr           = LR,
+        weight_decay = WEIGHT_DECAY,
+        patience     = 20,
     )
 
     print("\nEvaluating on test set...")
     test_loss, test_mae, test_rmse = evaluate(model, test_data, target_scaler)
 
+    # Target scale context
+    y_all    = inverse_target_scaler(test_data.y, target_scaler)
+    y_masked = y_all[test_data.train_mask]
+    y_mean   = y_masked.mean().item()
+    y_min    = y_masked.min().item()
+    y_max    = y_masked.max().item()
+    y_std    = y_masked.std().item()
+
+    mae_pct  = (test_mae  / y_mean) * 100 if y_mean > 0 else float("nan")
+    rmse_pct = (test_rmse / y_mean) * 100 if y_mean > 0 else float("nan")
+
     print("\n=== FINAL TEST RESULTS ===")
     print(f"  Dataset:   {data_path}")
     print(f"  Test Loss: {test_loss:.4f}")
-    print(f"  Test MAE:  {test_mae:.2f} Bytes/s")
-    print(f"  Test RMSE: {test_rmse:.2f} Bytes/s")
+    print(f"  Test MAE:  {test_mae:.2f} Bytes/s  ({mae_pct:.1f}% of mean)")
+    print(f"  Test RMSE: {test_rmse:.2f} Bytes/s  ({rmse_pct:.1f}% of mean)")
+    print(f"\n  Target scale (Flow Bytes/s):")
+    print(f"    Mean: {y_mean:.2f}")
+    print(f"    Std:  {y_std:.2f}")
+    print(f"    Min:  {y_min:.2f}")
+    print(f"    Max:  {y_max:.2f}")
+    print(f"\n  Interpretation:")
+    if mae_pct < 5:
+        print(f"    MAE {mae_pct:.1f}% of mean → Excellent")
+    elif mae_pct < 15:
+        print(f"    MAE {mae_pct:.1f}% of mean → Good")
+    elif mae_pct < 30:
+        print(f"    MAE {mae_pct:.1f}% of mean → Acceptable")
+    else:
+        print(f"    MAE {mae_pct:.1f}% of mean → Weak — consider more data or tuning")
 
 
 # =========================
