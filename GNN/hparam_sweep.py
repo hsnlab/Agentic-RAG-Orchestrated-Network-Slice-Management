@@ -31,23 +31,30 @@ from graph_builder import build_graph_splits, inverse_target_scaler
 # =========================
 class GraphSAGEModel(nn.Module):
     def __init__(self, in_channels, hidden_channels, out_channels,
-                 num_layers=3, dropout=0.3):
+                 num_layers=3, dropout=0.3, use_batchnorm=True):
         super().__init__()
 
-        self.dropout = dropout
+        self.dropout       = dropout
+        self.use_batchnorm = use_batchnorm
 
         self.convs = nn.ModuleList()
+        self.bns   = nn.ModuleList()
+
         self.convs.append(SAGEConv(in_channels, hidden_channels))
+        self.bns.append(nn.BatchNorm1d(hidden_channels))
+
         for _ in range(num_layers - 1):
             self.convs.append(SAGEConv(hidden_channels, hidden_channels))
+            self.bns.append(nn.BatchNorm1d(hidden_channels))
 
         self.lin = nn.Linear(hidden_channels, out_channels)
 
     def forward(self, x, edge_index):
-        for i, conv in enumerate(self.convs):
+        for i, (conv, bn) in enumerate(zip(self.convs, self.bns)):
             x = conv(x, edge_index)
+            if self.use_batchnorm:
+                x = bn(x)
             x = F.relu(x)
-            # Dropout after every layer except the last conv
             if i < len(self.convs) - 1:
                 x = F.dropout(x, p=self.dropout, training=self.training)
         return self.lin(x)
@@ -73,7 +80,8 @@ def compute_metrics(pred, y, mask, scaler):
 # =========================
 def run_single(train_data, val_data, test_data, target_scaler,
                in_channels, hidden_channels, num_layers,
-               dropout, lr, weight_decay,
+               dropout, lr, weight_decay, grad_clip=1.0,
+               use_batchnorm=True,
                epochs=200, patience=20,
                checkpoint_path="sweep_best.pt"):
     """
@@ -83,9 +91,12 @@ def run_single(train_data, val_data, test_data, target_scaler,
     torch.manual_seed(42)
 
     model     = GraphSAGEModel(in_channels, hidden_channels, 1,
-                               num_layers=num_layers, dropout=dropout)
+                               num_layers=num_layers, dropout=dropout,
+                               use_batchnorm=use_batchnorm)
     optimizer = torch.optim.Adam(model.parameters(),
                                  lr=lr, weight_decay=weight_decay)
+    # Store grad_clip for use in training loop
+    _grad_clip = grad_clip
 
     best_val_loss    = float("inf")
     patience_counter = 0
@@ -97,6 +108,8 @@ def run_single(train_data, val_data, test_data, target_scaler,
         out  = model(train_data.x, train_data.edge_index)
         loss = compute_loss(out, train_data.y, train_data.train_mask)
         loss.backward()
+        # Gradient clipping — prevents exploding gradients in deep GNNs
+        torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=_grad_clip)
         optimizer.step()
 
         # --- Validate ---
@@ -148,6 +161,8 @@ FULL_GRID = {
     "num_layers":     [2, 3, 4],
     "dropout":        [0.1, 0.3, 0.5],
     "weight_decay":   [0.0, 1e-4],
+    "grad_clip":      [0.5, 1.0],
+    "use_batchnorm":  [True, False],
 }
 
 QUICK_GRID = {
@@ -156,6 +171,8 @@ QUICK_GRID = {
     "num_layers":     [2, 3],
     "dropout":        [0.1, 0.3],
     "weight_decay":   [0.0, 1e-4],
+    "grad_clip":      [1.0],
+    "use_batchnorm":  [True, False],
 }
 
 
@@ -190,7 +207,8 @@ def run_sweep(grid: dict, output_csv: str = "sweep_results.csv"):
               f"hidden={config['hidden_channels']} | "
               f"layers={config['num_layers']} | "
               f"dropout={config['dropout']} | "
-              f"wd={config['weight_decay']}", end=" ... ", flush=True)
+              f"wd={config['weight_decay']} | "
+              f"bn={config['use_batchnorm']}", end=" ... ", flush=True)
 
         t0 = time.time()
         metrics = run_single(
@@ -201,6 +219,8 @@ def run_sweep(grid: dict, output_csv: str = "sweep_results.csv"):
             dropout             = config["dropout"],
             lr                  = config["lr"],
             weight_decay        = config["weight_decay"],
+            grad_clip           = config["grad_clip"],
+            use_batchnorm       = config["use_batchnorm"],
         )
         elapsed = time.time() - t0
 

@@ -13,22 +13,33 @@ from graph_builder import (
 # =========================
 # MODEL
 # Flexible num_layers — update after running hparam_sweep.py
+# BatchNorm1d applied after each conv layer for training stability.
 # =========================
 class GraphSAGEModel(nn.Module):
     def __init__(self, in_channels, hidden_channels, out_channels,
-                 num_layers=3, dropout=0.3):
+                 num_layers=3, dropout=0.3, use_batchnorm=True):
         super().__init__()
 
-        self.dropout = dropout
-        self.convs   = nn.ModuleList()
+        self.dropout       = dropout
+        self.use_batchnorm = use_batchnorm
+
+        self.convs = nn.ModuleList()
+        self.bns   = nn.ModuleList()
+
         self.convs.append(SAGEConv(in_channels, hidden_channels))
+        self.bns.append(nn.BatchNorm1d(hidden_channels))
+
         for _ in range(num_layers - 1):
             self.convs.append(SAGEConv(hidden_channels, hidden_channels))
+            self.bns.append(nn.BatchNorm1d(hidden_channels))
+
         self.lin = nn.Linear(hidden_channels, out_channels)
 
     def forward(self, x, edge_index):
-        for i, conv in enumerate(self.convs):
+        for i, (conv, bn) in enumerate(zip(self.convs, self.bns)):
             x = conv(x, edge_index)
+            if self.use_batchnorm:
+                x = bn(x)
             x = F.relu(x)
             if i < len(self.convs) - 1:
                 x = F.dropout(x, p=self.dropout, training=self.training)
@@ -58,13 +69,17 @@ def compute_metrics(pred, y, mask, scaler):
 # =========================
 # TRAIN ONE EPOCH
 # =========================
-def train_epoch(model, data, optimizer):
+def train_epoch(model, data, optimizer, grad_clip=1.0):
     model.train()
     optimizer.zero_grad()
 
     out  = model(data.x, data.edge_index)
     loss = compute_loss(out, data.y, data.train_mask)
     loss.backward()
+
+    # Gradient clipping — prevents exploding gradients in deep GNNs
+    torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=grad_clip)
+
     optimizer.step()
 
     return loss.item()
@@ -88,7 +103,8 @@ def evaluate(model, data, scaler):
 # TRAINING LOOP (EARLY STOPPING)
 # =========================
 def train_model(model, train_data, val_data, scaler,
-                epochs=200, lr=0.001, weight_decay=0.0, patience=20):
+                epochs=200, lr=0.001, weight_decay=0.0,
+                patience=20, grad_clip=1.0):
 
     optimizer        = torch.optim.Adam(model.parameters(),
                                         lr=lr, weight_decay=weight_decay)
@@ -96,7 +112,7 @@ def train_model(model, train_data, val_data, scaler,
     patience_counter = 0
 
     for epoch in range(1, epochs + 1):
-        train_loss                  = train_epoch(model, train_data, optimizer)
+        train_loss                  = train_epoch(model, train_data, optimizer, grad_clip=grad_clip)
         val_loss, val_mae, val_rmse = evaluate(model, val_data, scaler)
 
         print(f"Epoch {epoch:03d} | "
@@ -143,7 +159,8 @@ def run_training():
     HIDDEN_CHANNELS = 64
     NUM_LAYERS      = 2
     DROPOUT         = 0.1
-    WEIGHT_DECAY    = 0.0
+    WEIGHT_DECAY    = 0.0001
+    GRAD_CLIP       = 0.5
 
     model = GraphSAGEModel(
         in_channels     = train_data.num_node_features,
@@ -151,10 +168,11 @@ def run_training():
         out_channels    = 1,
         num_layers      = NUM_LAYERS,
         dropout         = DROPOUT,
+        use_batchnorm   = True,     # You might have to tune this to
     )
 
     print(f"\nConfig: hidden={HIDDEN_CHANNELS} | layers={NUM_LAYERS} | "
-          f"dropout={DROPOUT} | lr={LR} | wd={WEIGHT_DECAY}")
+          f"dropout={DROPOUT} | lr={LR} | wd={WEIGHT_DECAY} | grad_clip={GRAD_CLIP}")
     print(f"Model parameters: {sum(p.numel() for p in model.parameters()):,}")
     print("\nTraining...")
 
@@ -164,6 +182,7 @@ def run_training():
         lr           = LR,
         weight_decay = WEIGHT_DECAY,
         patience     = 20,
+        grad_clip    = GRAD_CLIP,
     )
 
     print("\nEvaluating on test set...")
