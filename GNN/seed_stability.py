@@ -181,10 +181,9 @@ def print_report(results: list, metric: str = "test_mae"):
     elif cv < 15:
         print(f"  CV {cv:.1f}% → Good — minor seed sensitivity")
     elif cv < 30:
-        print(f"  CV {cv:.1f}% → Moderate — consider averaging over seeds")
+        print(f"  CV {cv:.1f}% → Moderate")
     else:
-        print(f"  CV {cv:.1f}% → High sensitivity — model is unstable, "
-              f"investigate architecture or data")
+        print(f"  CV {cv:.1f}% → High sensitivity — model is unstable, ")
     print(f"{'='*55}")
 
 
@@ -203,11 +202,11 @@ def run_stability(n_runs: int = 10, output_csv: str = "stability_results.csv"):
     # Mirror these from train_gnn.py
     config = {
         "lr":              0.001,
-        "hidden_channels": 64,
+        "hidden_channels": 128,
         "num_layers":      2,
         "dropout":         0.1,
         "weight_decay":    0.0001,
-        "grad_clip":       0.5,
+        "grad_clip":       1.0,
         "use_batchnorm":   True,
         "epochs":          500,
         "patience":        50,
@@ -231,6 +230,13 @@ def run_stability(n_runs: int = 10, output_csv: str = "stability_results.csv"):
 
     # Print report
     print_report(results, metric="test_mae")
+
+    ensemble_mae  = np.mean([r["test_mae"]  for r in results])
+    ensemble_rmse = np.mean([r["test_rmse"] for r in results])
+
+    print(f"\n  Ensemble result (mean of {len(results)} seeds):")
+    print(f"    MAE:  {ensemble_mae:.2f} Bytes/s")
+    print(f"    RMSE: {ensemble_rmse:.2f} Bytes/s")
 
     # Save CSV
     output_path = Path(__file__).parent / output_csv

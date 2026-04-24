@@ -156,11 +156,11 @@ def run_training():
 
     # Tune these after running hparam_sweep.py
     LR              = 0.01
-    HIDDEN_CHANNELS = 64
+    HIDDEN_CHANNELS = 128
     NUM_LAYERS      = 2
     DROPOUT         = 0.1
     WEIGHT_DECAY    = 0.0001
-    GRAD_CLIP       = 0.5
+    GRAD_CLIP       = 1.0
 
     model = GraphSAGEModel(
         in_channels     = train_data.num_node_features,
@@ -168,7 +168,7 @@ def run_training():
         out_channels    = 1,
         num_layers      = NUM_LAYERS,
         dropout         = DROPOUT,
-        use_batchnorm   = True,     # You might have to tune this to
+        use_batchnorm   = True,     # You might have to tune this to, probably not lol
     )
 
     print(f"\nConfig: hidden={HIDDEN_CHANNELS} | layers={NUM_LAYERS} | "
