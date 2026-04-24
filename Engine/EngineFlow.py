@@ -205,3 +205,14 @@ while state.running:
     print(df_out.iloc[0])
 
     time.sleep(0.2)
+    output_file = "generated_flows.csv"
+
+    
+    write_header = not pd.io.common.file_exists(output_file)
+
+    df_out.to_csv(
+        output_file,
+        mode='a',
+        header=write_header,
+        index=False
+    )
