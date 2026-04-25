@@ -3,19 +3,30 @@ import numpy as np
 
 
 # Used features
+# "Fwd IAT Mean" removed — correlation with "Flow IAT Mean" = 1.0 (redundant)
 NUMERICAL_FEATURES = [
     "Flow Duration",
     "Flow Bytes/s",
     "Flow Packets/s",
     "Flow IAT Mean",
     "Flow IAT Std",
-    "Fwd IAT Mean",
     "Bwd IAT Mean",
     "Active Mean",
     "Active Std",
     "Idle Mean",
     "Idle Std"
 ]
+
+# Features with high zero ratio — used for imputation and row filtering
+HIGH_ZERO_FEATURES = [
+    "Flow IAT Mean",
+    "Flow IAT Std",
+    "Idle Mean",
+    "Idle Std",
+]
+
+# Threshold: rows with more than this fraction of zeros are dropped
+ZERO_ROW_THRESHOLD = 0.5
 
 CATEGORICAL_FEATURES = [
     "Protocol"
@@ -39,6 +50,34 @@ def clean_data(df: pd.DataFrame) -> pd.DataFrame:
     df.replace([np.inf, -np.inf], np.nan, inplace=True)
     df.fillna(0, inplace=True)
     df.drop_duplicates(inplace=True)
+    return df
+
+
+# C: Row filtering — drop rows where too many features are zero
+def filter_sparse_rows(df: pd.DataFrame,
+                       threshold: float = ZERO_ROW_THRESHOLD) -> pd.DataFrame:
+    """
+    Remove rows where more than `threshold` fraction of
+    HIGH_ZERO_FEATURES are zero. These rows carry little information.
+    """
+    df       = df.copy()
+    cols     = [c for c in HIGH_ZERO_FEATURES if c in df.columns]
+    zero_frac = (df[cols] == 0).mean(axis=1)
+    return df[zero_frac <= threshold]
+
+
+# B: Imputation — replace remaining zeros with column median
+def impute_zeros(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Replace zeros in HIGH_ZERO_FEATURES with the column median.
+    Applied after sparse row filtering so median is not skewed by zeros.
+    """
+    df   = df.copy()
+    cols = [c for c in HIGH_ZERO_FEATURES if c in df.columns]
+    for col in cols:
+        median = df[col][df[col] != 0].median()
+        if pd.notna(median):
+            df[col] = df[col].replace(0, median)
     return df
 
 
@@ -84,6 +123,8 @@ def preprocess(path: str, filter_outliers: bool = True) -> pd.DataFrame:
     - load
     - clean
     - outlier filtering (optional, default: True)
+    - sparse row filtering (C)
+    - zero imputation (B)
     - feature selection
     - encoding
     """
@@ -92,6 +133,8 @@ def preprocess(path: str, filter_outliers: bool = True) -> pd.DataFrame:
     if filter_outliers:
         df = remove_negatives(df)
         df = iqr_filter(df)
+    df = filter_sparse_rows(df)
+    df = impute_zeros(df)
     df = select_features(df)
     df = encode_protocol(df)
     return df

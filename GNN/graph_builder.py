@@ -15,12 +15,13 @@ from features import time_based_split
 # Src and dst features are kept separate to distinguish sender vs receiver roles.
 # "Flow IAT Mean" is intentionally excluded — it is used as the target.
 # =========================
+# "Fwd IAT Mean" removed — correlation with "Flow IAT Mean" = 1.0 (redundant)
 NODE_FEATURE_COLS_SRC = [
     "Flow Duration",
     "Flow Bytes/s",
     "Flow Packets/s",
+    "Flow IAT Mean",
     "Flow IAT Std",
-    "Fwd IAT Mean",
     "Bwd IAT Mean",
     "Active Mean",
     "Active Std",
