@@ -10,9 +10,19 @@ import torch.nn as nn
 import torch.optim as optim
 
 # ======================
-# 1. LOAD + CLEAN (KRITIKUS FIX)
+# 1. LOAD + CLEAN
 # ======================
-df = pd.read_csv("flows.csv")
+df = pd.read_csv("flows.csv", sep=';')
+
+# oszlopok átnevezése
+df = df.rename(columns={
+    "Src IP": "Source IP",
+    "Dst IP": "Destination IP",
+    "Src Port": "Source Port",
+    "Dst Port": "Destination Port",
+    "Flow Byts/s": "Flow Bytes/s",
+    "Flow Pkts/s": "Flow Packets/s"
+})
 
 # INF / NaN FIX
 df = df.replace([np.inf, -np.inf], np.nan)
@@ -24,13 +34,15 @@ df = df.fillna(0)
 feature_cols = [
     "Source IP",
     "Destination IP",
+    "Source Port",
+    "Destination Port",
     "Flow Duration",
     "Flow Bytes/s",
     "Flow Packets/s",
     "Flow IAT Mean",
     "Flow IAT Std",
-    "Fwd IAT Mean",
     "Bwd IAT Mean",
+    "Bwd IAT Std",
     "Active Mean",
     "Active Std",
     "Idle Mean",
@@ -58,20 +70,27 @@ df["Source IP"] = df["Source IP"].apply(ip_to_int)
 df["Destination IP"] = df["Destination IP"].apply(ip_to_int)
 
 # ======================
-# 4. PROTOCOL ONE-HOT
+# 4. LOG SCALING (STABILITÁS)
+# ======================
+for col in feature_cols:
+    if col not in ["Source IP", "Destination IP"]:
+        df[col] = np.log1p(df[col])
+
+# ======================
+# 5. PROTOCOL ONE-HOT
 # ======================
 df = pd.get_dummies(df, columns=["Protocol"])
 proto_cols = [c for c in df.columns if c.startswith("Protocol_")]
 
 # ======================
-# 5. FEATURE MATRIX (SAFE CAST)
+# 6. FEATURE MATRIX
 # ======================
 X = df[feature_cols + proto_cols].astype(np.float32)
 
 train_df, test_df = train_test_split(X, test_size=0.2, random_state=42)
 
 # ======================
-# 6. NORMALIZÁLÁS
+# 7. NORMALIZÁLÁS
 # ======================
 scaler = StandardScaler()
 
@@ -83,7 +102,7 @@ input_dim = X_train.shape[1]
 latent_dim = 16
 
 # ======================
-# 7. VAE
+# 8. VAE MODEL
 # ======================
 class VAE(nn.Module):
     def __init__(self, input_dim, latent_dim):
@@ -112,7 +131,7 @@ class VAE(nn.Module):
         return self.mu(h), self.logvar(h)
 
     def reparameterize(self, mu, logvar):
-        logvar = torch.clamp(logvar, -10, 10)  
+        logvar = torch.clamp(logvar, -10, 10)
         std = torch.exp(0.5 * logvar)
         eps = torch.randn_like(std)
         return mu + eps * std
@@ -128,12 +147,11 @@ class VAE(nn.Module):
 model = VAE(input_dim, latent_dim)
 
 # ======================
-# 8. LOSS (STABIL)
+# 9. LOSS
 # ======================
 def loss_fn(recon_x, x, mu, logvar):
     recon_loss = nn.functional.mse_loss(recon_x, x)
 
-    # KLD stabilizálás
     logvar = torch.clamp(logvar, -10, 10)
     kld = -0.5 * torch.mean(1 + logvar - mu.pow(2) - logvar.exp())
 
@@ -142,7 +160,7 @@ def loss_fn(recon_x, x, mu, logvar):
 optimizer = optim.Adam(model.parameters(), lr=0.001)
 
 # ======================
-# 9. TRAIN
+# 10. TRAIN
 # ======================
 epochs = 5
 batch_size = 64
@@ -162,10 +180,10 @@ for epoch in range(epochs):
         loss = loss_fn(recon, batch, mu, logvar)
 
         if torch.isnan(loss):
-            continue  
+            continue
 
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)  
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
 
         total_loss += loss.item()
@@ -173,7 +191,7 @@ for epoch in range(epochs):
     print(f"Epoch {epoch+1}, Loss: {total_loss:.4f}")
 
 # ======================
-# 10. CONTROL THREAD
+# 11. CONTROL THREAD
 # ======================
 class State:
     def __init__(self):
@@ -186,20 +204,20 @@ def control(state):
             print("\nStopping generation...")
 
 # ======================
-# PROTOCOLS
+# PROTOCOLS (NUMERIC!)
 # ======================
-protocols = ['TCP', 'UDP', 'DNS', 'TLS', 'HTTP', 'TLSv1.2', 'IPv6']
-probabilities = [0.70, 0.15, 0.05, 0.07, 0.01, 0.01, 0.01]
+protocols = [6, 17, 0]
+probabilities = [0.8, 0.15, 0.05]
 
 # ======================
-# 11. GENERATION LOOP
+# 12. GENERATION LOOP
 # ======================
 state = State()
 threading.Thread(target=control, args=(state,), daemon=True).start()
 
 model.eval()
 
-print("\n[RUNNING] STABLE VAE generator")
+print("\n[RUNNING] VAE generator")
 print("[CONTROL] press 'q' + Enter\n")
 
 while state.running:
@@ -213,24 +231,43 @@ while state.running:
 
     df_out = pd.DataFrame(out, columns=X.columns)
 
-    # ======================
-    # IP FIX
-    # ======================
-    df_out["Source IP"] = df_out["Source IP"].apply(lambda x: int_to_ip(x))
-    df_out["Destination IP"] = df_out["Destination IP"].apply(lambda x: int_to_ip(x))
-
-    # ======================
-    # PROTOCOL FIX
-    # ======================
+    
     proto_values = df_out[proto_cols].iloc[0].values
 
     if np.max(proto_values) < 0.3:
-        protocol = np.random.choice(protocols, p=probabilities)
+        proto_num = np.random.choice(protocols, p=probabilities)
     else:
-        protocol = proto_cols[np.argmax(proto_values)].replace("Protocol_", "")
+        proto_num = int(proto_cols[np.argmax(proto_values)].replace("Protocol_", ""))
+
+    # numeric -> string mapping
+    if proto_num == 6:
+        protocol = "TCP"
+    elif proto_num == 17:
+        protocol = "UDP"
+    else:
+        protocol = "Other"
 
     df_out = df_out.drop(columns=proto_cols)
     df_out["Protocol"] = protocol
+
+    # ======================
+    # LOG VISSZAALAKÍTÁS
+    # ======================
+    for col in feature_cols:
+        if col not in ["Source IP", "Destination IP"]:
+            df_out[col] = np.expm1(df_out[col])
+
+    # ======================
+    # IP VISSZA
+    # ======================
+    df_out["Source IP"] = df_out["Source IP"].apply(int_to_ip)
+    df_out["Destination IP"] = df_out["Destination IP"].apply(int_to_ip)
+
+    # ======================
+    # PORT FIX
+    # ======================
+    df_out["Source Port"] = df_out["Source Port"].clip(0, 65535).astype(int)
+    df_out["Destination Port"] = df_out["Destination Port"].clip(0, 65535).astype(int)
 
     # ======================
     # NUMERIC CLEANUP
