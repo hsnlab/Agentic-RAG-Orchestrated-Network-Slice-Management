@@ -37,6 +37,18 @@ STRUCTURAL_COLUMNS = [
     "Destination IP"
 ]
 
+PORT_COLUMNS = [
+    "Source Port",
+    "Destination Port"
+]
+
+# IANA standard port categories
+# 0–1023:      well-known (system ports) — HTTP, DNS, SSH etc.
+# 1024–49151:  registered ports          — application specific
+# 49152–65535: dynamic/ephemeral         — client-side generated
+PORT_BINS   = [0, 1023, 49151, 65535]
+PORT_LABELS = [0, 1, 2]  # 0=well-known, 1=registered, 2=dynamic
+
 
 # Loading data
 def load_data(path: str) -> pd.DataFrame:
@@ -103,11 +115,35 @@ def iqr_filter(df: pd.DataFrame, col: str = "Flow Bytes/s",
 
 # Feature selection
 def select_features(df: pd.DataFrame) -> pd.DataFrame:
-    columns = STRUCTURAL_COLUMNS + NUMERICAL_FEATURES + CATEGORICAL_FEATURES
+    # Port columns are optional — included only if present in the dataset
+    port_cols = [c for c in PORT_COLUMNS if c in df.columns]
+    columns   = STRUCTURAL_COLUMNS + NUMERICAL_FEATURES + port_cols + CATEGORICAL_FEATURES
     missing_cols = [col for col in columns if col not in df.columns]
     if missing_cols:
         raise ValueError(f"Missing columns in dataset: {missing_cols}")
     return df[columns].copy()
+
+
+# Port categorization
+def categorize_port(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Replaces Source Port and Destination Port with categorical values:
+        0 = well-known  (0–1023)
+        1 = registered  (1024–49151)
+        2 = dynamic     (49152–65535)
+
+    Only applied if port columns are present in the dataframe.
+    """
+    df = df.copy()
+    for col in PORT_COLUMNS:
+        if col in df.columns:
+            df[col] = pd.cut(
+                df[col].clip(0, 65535).astype(int),
+                bins   = [-1, 1023, 49151, 65535],
+                labels = [0, 1, 2],
+                right  = True
+            ).astype(int)
+    return df
 
 
 # Protocol encoding
@@ -126,7 +162,8 @@ def preprocess(path: str, filter_outliers: bool = True) -> pd.DataFrame:
     - sparse row filtering (C)
     - zero imputation (B)
     - feature selection
-    - encoding
+    - port categorization
+    - protocol encoding
     """
     df = load_data(path)
     df = clean_data(df)
@@ -136,6 +173,7 @@ def preprocess(path: str, filter_outliers: bool = True) -> pd.DataFrame:
     df = filter_sparse_rows(df)
     df = impute_zeros(df)
     df = select_features(df)
+    df = categorize_port(df)
     df = encode_protocol(df)
     return df
 
