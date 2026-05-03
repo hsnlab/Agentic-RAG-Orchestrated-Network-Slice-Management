@@ -77,9 +77,7 @@ def train_epoch(model, data, optimizer, grad_clip=1.0):
     loss = compute_loss(out, data.y, data.train_mask)
     loss.backward()
 
-    # Gradient clipping — prevents exploding gradients in deep GNNs
     torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=grad_clip)
-
     optimizer.step()
 
     return loss.item()
@@ -101,15 +99,18 @@ def evaluate(model, data, scaler):
 
 # =========================
 # TRAINING LOOP (EARLY STOPPING)
+# Uses in-memory best state — no temp files written
 # =========================
 def train_model(model, train_data, val_data, scaler,
-                epochs=200, lr=0.001, weight_decay=0.0,
-                patience=20, grad_clip=1.0):
+                epochs=500, lr=0.001, weight_decay=0.0001,
+                patience=50, grad_clip=0.5):
+    import copy
 
     optimizer        = torch.optim.Adam(model.parameters(),
                                         lr=lr, weight_decay=weight_decay)
     best_val_loss    = float("inf")
     patience_counter = 0
+    best_state       = None
 
     for epoch in range(1, epochs + 1):
         train_loss                  = train_epoch(model, train_data, optimizer, grad_clip=grad_clip)
@@ -124,7 +125,7 @@ def train_model(model, train_data, val_data, scaler,
         if val_loss < best_val_loss:
             best_val_loss    = val_loss
             patience_counter = 0
-            torch.save(model.state_dict(), "best_model.pt")
+            best_state       = copy.deepcopy(model.state_dict())
         else:
             patience_counter += 1
 
@@ -132,7 +133,7 @@ def train_model(model, train_data, val_data, scaler,
             print(f"\nEarly stopping triggered at epoch {epoch}")
             break
 
-    model.load_state_dict(torch.load("best_model.pt", weights_only=True))
+    model.load_state_dict(best_state)
     return model
 
 
@@ -155,12 +156,12 @@ def run_training():
     print(f"  Features: {train_data.num_node_features}")
 
     # Tune these after running hparam_sweep.py
-    LR              = 0.01
+    LR              = 0.001
     HIDDEN_CHANNELS = 128
     NUM_LAYERS      = 2
     DROPOUT         = 0.1
     WEIGHT_DECAY    = 0.0001
-    GRAD_CLIP       = 1.0
+    GRAD_CLIP       = 0.5
 
     model = GraphSAGEModel(
         in_channels     = train_data.num_node_features,
@@ -168,7 +169,7 @@ def run_training():
         out_channels    = 1,
         num_layers      = NUM_LAYERS,
         dropout         = DROPOUT,
-        use_batchnorm   = True,     # You might have to tune this to, probably not lol
+        use_batchnorm   = True,
     )
 
     print(f"\nConfig: hidden={HIDDEN_CHANNELS} | layers={NUM_LAYERS} | "
@@ -178,17 +179,16 @@ def run_training():
 
     model = train_model(
         model, train_data, val_data, target_scaler,
-        epochs       = 200,
+        epochs       = 500,
         lr           = LR,
         weight_decay = WEIGHT_DECAY,
-        patience     = 20,
+        patience     = 50,
         grad_clip    = GRAD_CLIP,
     )
 
     print("\nEvaluating on test set...")
     test_loss, test_mae, test_rmse = evaluate(model, test_data, target_scaler)
 
-    # Target scale context
     y_all    = inverse_target_scaler(test_data.y, target_scaler)
     y_masked = y_all[test_data.train_mask]
     y_mean   = y_masked.mean().item()
@@ -218,6 +218,24 @@ def run_training():
         print(f"    MAE {mae_pct:.1f}% of mean → Acceptable")
     else:
         print(f"    MAE {mae_pct:.1f}% of mean → Weak — consider more data or tuning")
+
+    # Save trained model and all scalers for orchestration
+    print("\nSaving model...")
+    torch.save({
+        "model_state":    model.state_dict(),
+        "model_config": {
+            "in_channels":      train_data.num_node_features,
+            "hidden_channels":  HIDDEN_CHANNELS,
+            "num_layers":       NUM_LAYERS,
+            "dropout":          DROPOUT,
+            "use_batchnorm":    True,
+        },
+        "node_scaler":    node_scaler,
+        "edge_scaler":    edge_scaler,
+        "target_scaler":  target_scaler,
+        "ip_to_idx":      ip_to_idx,
+    }, "trained_model.pt")
+    print("  Saved to: trained_model.pt")
 
 
 # =========================
