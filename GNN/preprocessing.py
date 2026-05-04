@@ -113,6 +113,43 @@ def iqr_filter(df: pd.DataFrame, col: str = "Flow Bytes/s",
     return df[(df[col] >= lo) & (df[col] <= hi)]
 
 
+# Subnet aggregation
+def aggregate_to_subnet(df: pd.DataFrame,
+                        prefix_length: int = 24) -> pd.DataFrame:
+    """
+    Aggregates IP addresses to subnet level to reduce node count
+    and increase graph density (higher node degree).
+
+    Example with prefix_length=24 (/24):
+        192.168.1.1   →  192.168.1.0
+        192.168.1.254 →  192.168.1.0  (same node!)
+        192.168.2.1   →  192.168.2.0  (different subnet)
+
+    Effect on graph:
+        Before: 254 isolated nodes, degree=1
+        After:  1 node with degree=254 → GNN message passing works
+
+    Args:
+        prefix_length: subnet mask bits (16=/16, 24=/24, default=24)
+    """
+    df = df.copy()
+
+    keep_octets = prefix_length // 8  # e.g. 24 → 3 octets
+
+    def to_subnet(ip: str) -> str:
+        try:
+            parts = str(ip).split(".")
+            subnet_parts = parts[:keep_octets] + ["0"] * (4 - keep_octets)
+            return ".".join(subnet_parts)
+        except Exception:
+            return ip
+
+    df["Source IP"]      = df["Source IP"].apply(to_subnet)
+    df["Destination IP"] = df["Destination IP"].apply(to_subnet)
+
+    return df
+
+
 # Feature selection
 def select_features(df: pd.DataFrame) -> pd.DataFrame:
     # Port columns are optional — included only if present in the dataset
@@ -124,7 +161,6 @@ def select_features(df: pd.DataFrame) -> pd.DataFrame:
     return df[columns].copy()
 
 
-# Port categorization
 def categorize_port(df: pd.DataFrame) -> pd.DataFrame:
     """
     Replaces Source Port and Destination Port with categorical values:
@@ -154,22 +190,33 @@ def encode_protocol(df: pd.DataFrame) -> pd.DataFrame:
 
 
 # Preprocessing pipeline
-def preprocess(path: str, filter_outliers: bool = True) -> pd.DataFrame:
+def preprocess(path: str,
+               filter_outliers: bool = True,
+               subnet_aggregation: bool = False,
+               subnet_prefix: int = 24) -> pd.DataFrame:
     """
     - load
     - clean
     - outlier filtering (optional, default: True)
+    - subnet aggregation (optional, default: True)
     - sparse row filtering (C)
     - zero imputation (B)
     - feature selection
     - port categorization
     - protocol encoding
+
+    Args:
+        filter_outliers:    remove negatives and IQR outliers
+        subnet_aggregation: aggregate IPs to subnet level (/24 by default)
+        subnet_prefix:      subnet mask bits (16=/16, 24=/24)
     """
     df = load_data(path)
     df = clean_data(df)
     if filter_outliers:
         df = remove_negatives(df)
         df = iqr_filter(df)
+    if subnet_aggregation:
+        df = aggregate_to_subnet(df, prefix_length=subnet_prefix)
     df = filter_sparse_rows(df)
     df = impute_zeros(df)
     df = select_features(df)
@@ -187,4 +234,7 @@ if __name__ == "__main__":
 
     print("Preprocessing done.")
     print("Shape:", df.shape)
+    print(f"Unique Source IPs:      {df['Source IP'].nunique()}")
+    print(f"Unique Destination IPs: {df['Destination IP'].nunique()}")
+    print(f"Total unique nodes:     {pd.concat([df['Source IP'], df['Destination IP']]).nunique()}")
     print(df.head())
