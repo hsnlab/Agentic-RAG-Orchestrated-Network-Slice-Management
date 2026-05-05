@@ -82,7 +82,7 @@ def run_single(train_data, val_data, test_data, target_scaler,
                in_channels, hidden_channels, num_layers,
                dropout, lr, weight_decay, grad_clip=1.0,
                use_batchnorm=True,
-               epochs=200, patience=20,
+               epochs=5000, patience=50,
                checkpoint_path="sweep_best.pt"):
     """
     Train and evaluate one hyperparameter configuration.
@@ -162,7 +162,7 @@ FULL_GRID = {
     "dropout":        [0.1, 0.3, 0.5],
     "weight_decay":   [0.0, 1e-4],
     "grad_clip":      [0.5, 1.0],
-    "use_batchnorm":  [True, False],
+    "use_batchnorm":  [True],
 }
 
 QUICK_GRID = {
@@ -172,7 +172,7 @@ QUICK_GRID = {
     "dropout":        [0.1, 0.3],
     "weight_decay":   [0.0, 1e-4],
     "grad_clip":      [1.0],
-    "use_batchnorm":  [True, False],
+    "use_batchnorm":  [True],
 }
 
 

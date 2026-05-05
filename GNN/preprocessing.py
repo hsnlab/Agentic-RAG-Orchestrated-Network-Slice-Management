@@ -192,8 +192,8 @@ def encode_protocol(df: pd.DataFrame) -> pd.DataFrame:
 # Preprocessing pipeline
 def preprocess(path: str,
                filter_outliers: bool = True,
-               subnet_aggregation: bool = False,
-               subnet_prefix: int = 24) -> pd.DataFrame:
+               subnet_aggregation: bool = True,
+               subnet_prefix: int = 14) -> pd.DataFrame:
     """
     - load
     - clean

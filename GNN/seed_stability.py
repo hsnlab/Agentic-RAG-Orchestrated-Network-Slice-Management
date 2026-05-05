@@ -4,6 +4,9 @@ Seed stability analysis for GraphSAGE model.
 Runs the same configuration multiple times with different random seeds
 to measure how stable the model is across different initializations.
 
+Usage:
+    python seed_stability.py              # default 10 seeds
+    python seed_stability.py --runs 20   # custom number of runs
 """
 
 import argparse
@@ -86,16 +89,37 @@ def run_with_seed(seed, train_data, val_data, test_data, target_scaler,
         dropout         = config["dropout"],
         use_batchnorm   = config["use_batchnorm"],
     )
+    base_lr       = config["lr"]
+    warmup_epochs = config.get("warmup_epochs", 100)
+
+    # Start with very small lr — warmup will increase it gradually
     optimizer = torch.optim.Adam(
         model.parameters(),
-        lr           = config["lr"],
+        lr           = base_lr / warmup_epochs,
         weight_decay = config["weight_decay"],
+    )
+
+    # min_lr raised to 1e-5 to prevent lr collapsing near-zero
+    # which caused premature early stopping for bad seeds (e.g. seed=256)
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+        optimizer,
+        mode     = "min",
+        factor   = 0.5,
+        patience = 50,
+        min_lr   = 1e-5,
     )
 
     best_val_loss    = float("inf")
     patience_counter = 0
 
     for epoch in range(1, config["epochs"] + 1):
+
+        # Warmup: linearly increase lr from ~0 to base_lr over warmup_epochs
+        if epoch <= warmup_epochs:
+            warmup_lr = base_lr * epoch / warmup_epochs
+            for pg in optimizer.param_groups:
+                pg["lr"] = warmup_lr
+
         # Train
         model.train()
         optimizer.zero_grad()
@@ -112,6 +136,10 @@ def run_with_seed(seed, train_data, val_data, test_data, target_scaler,
             val_out  = model(val_data.x, val_data.edge_index)
             val_loss = compute_loss(val_out, val_data.y,
                                     val_data.train_mask).item()
+
+        # Only step scheduler after warmup is complete
+        if epoch > warmup_epochs:
+            scheduler.step(val_loss)
 
         if val_loss < best_val_loss:
             best_val_loss    = val_loss
@@ -181,9 +209,10 @@ def print_report(results: list, metric: str = "test_mae"):
     elif cv < 15:
         print(f"  CV {cv:.1f}% → Good — minor seed sensitivity")
     elif cv < 30:
-        print(f"  CV {cv:.1f}% → Moderate")
+        print(f"  CV {cv:.1f}% → Moderate — consider averaging over seeds")
     else:
-        print(f"  CV {cv:.1f}% → High sensitivity — model is unstable, ")
+        print(f"  CV {cv:.1f}% → High sensitivity — model is unstable, "
+              f"investigate architecture or data")
     print(f"{'='*55}")
 
 
@@ -201,21 +230,22 @@ def run_stability(n_runs: int = 10, output_csv: str = "stability_results.csv"):
 
     # Mirror these from train_gnn.py
     config = {
-        "lr":              0.001,
-        "hidden_channels": 128,
-        "num_layers":      2,
+        "hidden_channels": 64,
+        "num_layers":      1,
         "dropout":         0.1,
+        "lr":              0.005,
         "weight_decay":    0.0001,
-        "grad_clip":       1.0,
+        "grad_clip":       0.5,
         "use_batchnorm":   True,
-        "epochs":          500,
-        "patience":        50,
+        "epochs":          10000,
+        "patience":        150,
+        "warmup_epochs":   10,
     }
 
     print(f"\nConfig: {config}")
     print(f"Running {n_runs} seeds...\n")
 
-    seeds   = [0, 7, 42, 99, 123, 256, 512, 1024, 2024, 9999][:n_runs]
+    seeds   = [0, 7, 42, 99, 123, 256, 512, 1024, 2026, 9999][:n_runs]
     results = []
 
     for i, seed in enumerate(seeds, 1):
@@ -230,13 +260,6 @@ def run_stability(n_runs: int = 10, output_csv: str = "stability_results.csv"):
 
     # Print report
     print_report(results, metric="test_mae")
-
-    ensemble_mae  = np.mean([r["test_mae"]  for r in results])
-    ensemble_rmse = np.mean([r["test_rmse"] for r in results])
-
-    print(f"\n  Ensemble result (mean of {len(results)} seeds):")
-    print(f"    MAE:  {ensemble_mae:.2f} Bytes/s")
-    print(f"    RMSE: {ensemble_rmse:.2f} Bytes/s")
 
     # Save CSV
     output_path = Path(__file__).parent / output_csv

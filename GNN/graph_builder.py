@@ -2,7 +2,7 @@ import pandas as pd
 import numpy as np
 import torch
 from torch_geometric.data import Data
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import StandardScaler, RobustScaler
 from typing import Tuple
 
 from config import validate
@@ -107,26 +107,33 @@ def build_node_features(df: pd.DataFrame, ip_to_idx: dict) -> torch.Tensor:
 # =========================
 def build_edges(df: pd.DataFrame, ip_to_idx: dict) -> Tuple[torch.Tensor, torch.Tensor]:
     """
-    Edge list and edge feature matrix.
+    Edge list and edge feature matrix — multigraph mode.
 
-    One edge per unique (Source IP, Destination IP) pair,
-    with features averaged across all flows between that pair.
+    Every flow becomes its own edge (no aggregation between node pairs).
+    This preserves the full richness of the data and allows multiple
+    edges between the same node pair — a multigraph.
+
+    Combined with subnet aggregation this gives:
+        few nodes  (subnet-level IPs)
+        many edges (one per flow)
+        → dense graph → effective GNN message passing
 
     Self-loops are added for every node so that GCN/GraphSAGE can
     aggregate a node's own features during message passing.
     Self-loop edge features are set to zeros.
 
-    edge_index shape: [2, num_edges + num_nodes]
-    edge_attr shape:  [num_edges + num_nodes, num_edge_features]
+    edge_index shape: [2, num_flows + num_nodes]
+    edge_attr shape:  [num_flows + num_nodes, num_edge_features]
     """
-    edge_agg = (
-        df.groupby(["Source IP", "Destination IP"])[EDGE_FEATURE_COLS]
-        .mean()
-        .reset_index()
+    # Filter out rows where IP is not in ip_to_idx
+    valid_mask  = (
+        df["Source IP"].isin(ip_to_idx) &
+        df["Destination IP"].isin(ip_to_idx)
     )
+    df_valid = df[valid_mask]
 
-    src_indices = edge_agg["Source IP"].map(ip_to_idx).values
-    dst_indices = edge_agg["Destination IP"].map(ip_to_idx).values
+    src_indices = df_valid["Source IP"].map(ip_to_idx).values
+    dst_indices = df_valid["Destination IP"].map(ip_to_idx).values
 
     edge_index = torch.tensor(
         np.stack([src_indices, dst_indices], axis=0),
@@ -134,7 +141,7 @@ def build_edges(df: pd.DataFrame, ip_to_idx: dict) -> Tuple[torch.Tensor, torch.
     )
 
     edge_attr = torch.tensor(
-        edge_agg[EDGE_FEATURE_COLS].values.astype(float),
+        df_valid[EDGE_FEATURE_COLS].values.astype(float),
         dtype=torch.float
     )
 
@@ -147,6 +154,41 @@ def build_edges(df: pd.DataFrame, ip_to_idx: dict) -> Tuple[torch.Tensor, torch.
     edge_attr  = torch.cat([edge_attr,  loop_attr], dim=0)
 
     return edge_index, edge_attr
+
+
+# =========================
+# EDGE WEIGHTS
+# =========================
+def build_edge_weights(df_valid: pd.DataFrame,
+                       ip_to_idx: dict) -> torch.Tensor:
+    """
+    Compute edge weights from Flow Bytes/s, normalized to [0, 1].
+    Higher traffic flows get higher weight in message passing.
+
+    Self-loop weights are set to 1.0 (full self-contribution).
+    """
+    valid_mask = (
+        df_valid["Source IP"].isin(ip_to_idx) &
+        df_valid["Destination IP"].isin(ip_to_idx)
+    )
+    df_v = df_valid[valid_mask]
+
+    raw_weights = df_v["Flow Bytes/s"].values.astype(float)
+
+    # Normalize to [0, 1] using min-max
+    w_min = raw_weights.min()
+    w_max = raw_weights.max()
+    if w_max > w_min:
+        norm_weights = (raw_weights - w_min) / (w_max - w_min)
+    else:
+        norm_weights = np.ones_like(raw_weights)
+
+    # Self-loop weights = 1.0
+    n_nodes      = len(ip_to_idx)
+    loop_weights = np.ones(n_nodes)
+
+    all_weights = np.concatenate([norm_weights, loop_weights])
+    return torch.tensor(all_weights, dtype=torch.float)
 
 
 # =========================
@@ -208,15 +250,18 @@ def apply_scaler(x: torch.Tensor, scaler: StandardScaler) -> torch.Tensor:
 
 # =========================
 # EDGE FEATURE SCALER
+# RobustScaler used instead of StandardScaler — multigraph edges may
+# contain outliers that would distort mean/std based scaling.
+# RobustScaler uses median and IQR → outlier resistant.
 # =========================
-def fit_edge_scaler(edge_attr: torch.Tensor) -> Tuple[torch.Tensor, StandardScaler]:
-    """Fit StandardScaler on edge features. Use only on train split."""
-    scaler      = StandardScaler()
+def fit_edge_scaler(edge_attr: torch.Tensor) -> Tuple[torch.Tensor, RobustScaler]:
+    """Fit RobustScaler on edge features. Use only on train split."""
+    scaler      = RobustScaler()
     attr_scaled = scaler.fit_transform(edge_attr.numpy())
     return torch.tensor(attr_scaled, dtype=torch.float), scaler
 
 
-def apply_edge_scaler(edge_attr: torch.Tensor, scaler: StandardScaler) -> torch.Tensor:
+def apply_edge_scaler(edge_attr: torch.Tensor, scaler: RobustScaler) -> torch.Tensor:
     attr_scaled = scaler.transform(edge_attr.numpy())
     return torch.tensor(attr_scaled, dtype=torch.float)
 
@@ -277,6 +322,7 @@ def df_to_graph(
     """
     x                     = build_node_features(df, ip_to_idx)
     edge_index, edge_attr = build_edges(df, ip_to_idx)
+    edge_weight           = build_edge_weights(df, ip_to_idx)
     y                     = build_node_targets(df, ip_to_idx)
     mask                  = build_train_mask(df, ip_to_idx)
 
@@ -296,6 +342,7 @@ def df_to_graph(
         x=x,
         edge_index=edge_index,
         edge_attr=edge_attr,
+        edge_weight=edge_weight,
         y=y,
         train_mask=mask,
         num_nodes=len(ip_to_idx),

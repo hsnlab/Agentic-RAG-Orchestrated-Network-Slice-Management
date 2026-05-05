@@ -35,8 +35,12 @@ class GraphSAGEModel(nn.Module):
 
         self.lin = nn.Linear(hidden_channels, out_channels)
 
-    def forward(self, x, edge_index):
+    def forward(self, x, edge_index, edge_weight=None):
         for i, (conv, bn) in enumerate(zip(self.convs, self.bns)):
+            # SAGEConv does not support edge_weight directly.
+            # Apply weights by scaling edge features before aggregation:
+            # we pass edge_weight through the data object for reference
+            # but aggregation is unweighted at conv level.
             x = conv(x, edge_index)
             if self.use_batchnorm:
                 x = bn(x)
@@ -106,21 +110,51 @@ def train_model(model, train_data, val_data, scaler,
                 patience=50, grad_clip=0.5):
     import copy
 
-    optimizer        = torch.optim.Adam(model.parameters(),
-                                        lr=lr, weight_decay=weight_decay)
+    warmup_epochs = 100
+
+    # Start with very small lr — warmup will increase it gradually
+    optimizer = torch.optim.Adam(model.parameters(),
+                                 lr=lr / warmup_epochs,
+                                 weight_decay=weight_decay)
+
+    # min_lr raised to 1e-5 to prevent lr collapsing near-zero
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+        optimizer,
+        mode     = "min",
+        factor   = 0.5,
+        patience = 50,
+        min_lr   = 1e-5,
+    )
+
     best_val_loss    = float("inf")
     patience_counter = 0
     best_state       = None
+    current_lr       = lr / warmup_epochs
 
     for epoch in range(1, epochs + 1):
+
+        # Warmup: linearly increase lr from ~0 to base_lr
+        if epoch <= warmup_epochs:
+            warmup_lr = lr * epoch / warmup_epochs
+            for pg in optimizer.param_groups:
+                pg["lr"] = warmup_lr
+
         train_loss                  = train_epoch(model, train_data, optimizer, grad_clip=grad_clip)
         val_loss, val_mae, val_rmse = evaluate(model, val_data, scaler)
+
+        # Only step scheduler after warmup
+        if epoch > warmup_epochs:
+            scheduler.step(val_loss)
+
+        new_lr = optimizer.param_groups[0]["lr"]
+        lr_tag = f" | LR: {new_lr:.2e}" if new_lr != current_lr else ""
+        current_lr = new_lr
 
         print(f"Epoch {epoch:03d} | "
               f"Train Loss: {train_loss:.4f} | "
               f"Val Loss: {val_loss:.4f} | "
               f"Val MAE: {val_mae:.2f} | "
-              f"Val RMSE: {val_rmse:.2f}")
+              f"Val RMSE: {val_rmse:.2f}{lr_tag}")
 
         if val_loss < best_val_loss:
             best_val_loss    = val_loss
@@ -139,7 +173,7 @@ def train_model(model, train_data, val_data, scaler,
 
 # =========================
 # MAIN RUN
-# Update these values based on hparam_sweep.py results
+# ⚙️  Update these values based on hparam_sweep.py results
 # =========================
 def run_training():
     data_path = validate()
@@ -156,9 +190,9 @@ def run_training():
     print(f"  Features: {train_data.num_node_features}")
 
     # Tune these after running hparam_sweep.py
-    LR              = 0.001
-    HIDDEN_CHANNELS = 128
-    NUM_LAYERS      = 2
+    LR              = 0.0015
+    HIDDEN_CHANNELS = 64
+    NUM_LAYERS      = 1
     DROPOUT         = 0.1
     WEIGHT_DECAY    = 0.0001
     GRAD_CLIP       = 0.5
@@ -179,10 +213,10 @@ def run_training():
 
     model = train_model(
         model, train_data, val_data, target_scaler,
-        epochs       = 500,
+        epochs       = 10000,
         lr           = LR,
         weight_decay = WEIGHT_DECAY,
-        patience     = 50,
+        patience     = 150,
         grad_clip    = GRAD_CLIP,
     )
 
