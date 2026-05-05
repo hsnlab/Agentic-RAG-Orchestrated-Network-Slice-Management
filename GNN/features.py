@@ -109,3 +109,81 @@ if __name__ == "__main__":
     print("Train:", train.shape)
     print("Val:  ", val.shape)
     print("Test: ", test.shape)
+
+
+# =========================
+# WINDOWED DATASET
+# =========================
+def create_windowed_dataset(df: pd.DataFrame,
+                            window_size: int = 1000) -> list:
+    """
+    Creates (feature_df, target_series) pairs from time-ordered flows.
+
+    Each pair consists of:
+        - feature_df: node-level aggregated stats from window t
+        - target:     mean Flow Bytes/s per source IP from window t+1
+
+    This eliminates target leakage — features and target come from
+    different time windows.
+
+    Args:
+        df:          preprocessed flow DataFrame (time-ordered)
+        window_size: number of flows per window
+
+    Returns:
+        list of (feature_df, target_series) tuples
+    """
+    windows = []
+    n       = len(df)
+
+    for i in range(0, n - window_size, window_size):
+        current = df.iloc[i           : i + window_size]
+        next_w  = df.iloc[i+window_size : i + 2*window_size]
+
+        if len(next_w) < window_size:
+            break
+
+        # Features: current window node-level aggregation
+        features = aggregate_node_features(current)
+
+        # Target: NEXT window Flow Bytes/s per source IP
+        target = (
+            next_w.groupby("Source IP")["Flow Bytes/s"]
+            .mean()
+            .rename("target")
+        )
+        target.index.name = "IP"
+        target = target.reset_index()
+
+        # Merge — only nodes present in both windows get a target
+        dataset = pd.merge(features, target, on="IP", how="inner")
+
+        if len(dataset) > 0:
+            windows.append(dataset)
+
+    return windows
+
+
+def split_windowed_dataset(windows: list,
+                           train_ratio: float = 0.8,
+                           val_ratio:   float = 0.1) -> tuple:
+    """
+    Splits windowed dataset into train/val/test by time order.
+
+    Args:
+        windows:     list of DataFrames from create_windowed_dataset()
+        train_ratio: fraction of windows for training
+        val_ratio:   fraction of windows for validation
+
+    Returns:
+        train_windows, val_windows, test_windows (lists of DataFrames)
+    """
+    n         = len(windows)
+    train_end = int(n * train_ratio)
+    val_end   = int(n * (train_ratio + val_ratio))
+
+    return (
+        windows[:train_end],
+        windows[train_end:val_end],
+        windows[val_end:]
+    )
