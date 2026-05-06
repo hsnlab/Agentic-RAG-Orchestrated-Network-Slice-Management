@@ -3,6 +3,7 @@ import numpy as np
 import random
 import threading
 import time
+import math
 
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
@@ -240,22 +241,49 @@ def generate_session():
     dst_ip = random.choice(ip_pool)
 
     protocol = random.choice(["TCP", "UDP"])
-
-    num_flows = random.randint(3, 20)
+    num_flows = random.randint(5, 20)
 
     flows = []
 
-    for _ in range(num_flows):
-        flow = generate_flow().copy()
+    
+    prev_flow = generate_flow()
 
-        flow["Source IP"] = src_ip
-        flow["Destination IP"] = dst_ip
-        flow["Protocol"] = protocol
+    
+    trend = random.uniform(-0.02, 0.02)
 
-        flows.append(flow)
+    for i in range(num_flows):
+        new_flow = generate_flow().copy()
+
+        
+        alpha = 0.7 - (i * 0.01)
+        alpha = max(0.4, alpha)
+
+        
+        periodic = 1 + 0.2 * math.sin(i / 2)
+
+        for col in feature_cols:
+            base = alpha * prev_flow[col] + (1 - alpha) * new_flow[col]
+
+            
+            if col in ["Flow Bytes/s", "Flow Packets/s"]:
+                base *= (1 + trend * i)
+                base *= periodic
+
+            new_flow[col] = base
+
+        # biztonsági clamp (nagyon fontos!)
+        for col in feature_cols:
+            if np.isnan(new_flow[col]) or np.isinf(new_flow[col]):
+                new_flow[col] = 0
+
+        new_flow["Source IP"] = src_ip
+        new_flow["Destination IP"] = dst_ip
+        new_flow["Protocol"] = protocol
+
+        flows.append(new_flow)
+        prev_flow = new_flow
 
     return flows
-
 # ======================
 # 14. RUN LOOP
 # ======================
