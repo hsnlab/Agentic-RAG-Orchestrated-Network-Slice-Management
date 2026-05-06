@@ -1,9 +1,11 @@
 import pandas as pd
 import numpy as np
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import StandardScaler
+import random
 import threading
 import time
+
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
 
 import torch
 import torch.nn as nn
@@ -14,7 +16,6 @@ import torch.optim as optim
 # ======================
 df = pd.read_csv("flows.csv", sep=';')
 
-# oszlopok átnevezése
 df = df.rename(columns={
     "Src IP": "Source IP",
     "Dst IP": "Destination IP",
@@ -24,16 +25,13 @@ df = df.rename(columns={
     "Flow Pkts/s": "Flow Packets/s"
 })
 
-# INF / NaN FIX
 df = df.replace([np.inf, -np.inf], np.nan)
 df = df.fillna(0)
 
 # ======================
-# 2. FEATURE LISTA
+# 2. FEATURE LIST (NO IP!!!)
 # ======================
 feature_cols = [
-    "Source IP",
-    "Destination IP",
     "Source Port",
     "Destination Port",
     "Flow Duration",
@@ -50,59 +48,39 @@ feature_cols = [
 ]
 
 # ======================
-# 3. IP ENCODING
-# ======================
-def ip_to_int(ip):
-    try:
-        parts = list(map(int, str(ip).split(".")))
-        return sum([parts[i] << (8 * (3 - i)) for i in range(4)])
-    except:
-        return 0
-
-def int_to_ip(num):
-    try:
-        num = int(num)
-        return ".".join(str((num >> (8 * i)) & 255) for i in reversed(range(4)))
-    except:
-        return "0.0.0.0"
-
-df["Source IP"] = df["Source IP"].apply(ip_to_int)
-df["Destination IP"] = df["Destination IP"].apply(ip_to_int)
-
-# ======================
-# 4. LOG SCALING (STABILITÁS)
-# ======================
-for col in feature_cols:
-    if col not in ["Source IP", "Destination IP"]:
-        df[col] = np.log1p(df[col])
-
-# ======================
-# 5. PROTOCOL ONE-HOT
+# 3. PROTOCOL
 # ======================
 df = pd.get_dummies(df, columns=["Protocol"])
 proto_cols = [c for c in df.columns if c.startswith("Protocol_")]
 
 # ======================
-# 6. FEATURE MATRIX
+# 4. LOG SCALE
+# ======================
+for col in feature_cols:
+    df[col] = np.log1p(df[col])
+
+# ======================
+# 5. MATRIX
 # ======================
 X = df[feature_cols + proto_cols].astype(np.float32)
 
 train_df, test_df = train_test_split(X, test_size=0.2, random_state=42)
 
 # ======================
-# 7. NORMALIZÁLÁS
+# 6. NORMALIZE
 # ======================
 scaler = StandardScaler()
 
 X_train = scaler.fit_transform(train_df.values)
-X_train = np.nan_to_num(X_train, nan=0.0, posinf=0.0, neginf=0.0)
+X_train = np.nan_to_num(X_train)
+
 X_train = torch.tensor(X_train, dtype=torch.float32)
 
 input_dim = X_train.shape[1]
 latent_dim = 16
 
 # ======================
-# 8. VAE MODEL
+# 7. VAE
 # ======================
 class VAE(nn.Module):
     def __init__(self, input_dim, latent_dim):
@@ -147,7 +125,7 @@ class VAE(nn.Module):
 model = VAE(input_dim, latent_dim)
 
 # ======================
-# 9. LOSS
+# 8. LOSS
 # ======================
 def loss_fn(recon_x, x, mu, logvar):
     recon_loss = nn.functional.mse_loss(recon_x, x)
@@ -160,15 +138,14 @@ def loss_fn(recon_x, x, mu, logvar):
 optimizer = optim.Adam(model.parameters(), lr=0.001)
 
 # ======================
-# 10. TRAIN
+# 9. TRAIN
 # ======================
-epochs = 5
+epochs = 80
 batch_size = 64
 
 for epoch in range(epochs):
     model.train()
     perm = torch.randperm(X_train.size(0))
-
     total_loss = 0
 
     for i in range(0, X_train.size(0), batch_size):
@@ -191,6 +168,11 @@ for epoch in range(epochs):
     print(f"Epoch {epoch+1}, Loss: {total_loss:.4f}")
 
 # ======================
+# 10. IP POOL
+# ======================
+ip_pool = [f"10.0.0.{i}" for i in range(1, 2000)]
+
+# ======================
 # 11. CONTROL THREAD
 # ======================
 class State:
@@ -201,45 +183,26 @@ def control(state):
     while state.running:
         if input() == "q":
             state.running = False
-            print("\nStopping generation...")
+            print("\nStopping...")
 
 # ======================
-# PROTOCOLS (NUMERIC!)
+# 12. GENERATOR
 # ======================
-protocols = [6, 17, 0]
-probabilities = [0.8, 0.15, 0.05]
-
-# ======================
-# 12. GENERATION LOOP
-# ======================
-state = State()
-threading.Thread(target=control, args=(state,), daemon=True).start()
-
-model.eval()
-
-print("\n[RUNNING] VAE generator")
-print("[CONTROL] press 'q' + Enter\n")
-
-while state.running:
-
+def generate_flow():
     with torch.no_grad():
         z = torch.randn(1, latent_dim)
         out = model.decode(z).cpu().numpy()
 
     out = scaler.inverse_transform(out)
-    out = np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0)
+    out = np.nan_to_num(out)
 
     df_out = pd.DataFrame(out, columns=X.columns)
 
-    
+    # protocol
     proto_values = df_out[proto_cols].iloc[0].values
+    proto_idx = np.argmax(proto_values)
+    proto_num = int(proto_cols[proto_idx].replace("Protocol_", ""))
 
-    if np.max(proto_values) < 0.3:
-        proto_num = np.random.choice(protocols, p=probabilities)
-    else:
-        proto_num = int(proto_cols[np.argmax(proto_values)].replace("Protocol_", ""))
-
-    # numeric -> string mapping
     if proto_num == 6:
         protocol = "TCP"
     elif proto_num == 17:
@@ -250,45 +213,68 @@ while state.running:
     df_out = df_out.drop(columns=proto_cols)
     df_out["Protocol"] = protocol
 
-    # ======================
-    # LOG VISSZAALAKÍTÁS
-    # ======================
+    # inverse log
     for col in feature_cols:
-        if col not in ["Source IP", "Destination IP"]:
-            df_out[col] = np.expm1(df_out[col])
+        df_out[col] = np.expm1(df_out[col])
+        df_out[col] = df_out[col].clip(lower=0)
 
-    # ======================
-    # IP VISSZA
-    # ======================
-    df_out["Source IP"] = df_out["Source IP"].apply(int_to_ip)
-    df_out["Destination IP"] = df_out["Destination IP"].apply(int_to_ip)
-
-    # ======================
-    # PORT FIX
-    # ======================
+    # ports
     df_out["Source Port"] = df_out["Source Port"].clip(0, 65535).astype(int)
     df_out["Destination Port"] = df_out["Destination Port"].clip(0, 65535).astype(int)
 
-    # ======================
-    # NUMERIC CLEANUP
-    # ======================
-    for col in feature_cols:
-        if col not in ["Source IP", "Destination IP"]:
-            df_out[col] = df_out[col].clip(lower=0)
+    return df_out.iloc[0]
 
-    print(df_out.iloc[0])
+# ======================
+# 13. SESSION GENERATOR
+# ======================
+def generate_session():
+    src_ip = random.choice(ip_pool)
+    dst_ip = random.choice(ip_pool)
 
-    # ======================
-    # SAVE
-    # ======================
-    output_file = "generated_flows.csv"
-    write_header = not pd.io.common.file_exists(output_file)
+    protocol = random.choice(["TCP", "UDP"])
 
-    df_out.to_csv(
-        output_file,
-        mode='a',
-        header=write_header,
-        index=False
-    )
+    num_flows = random.randint(3, 20)
 
-    time.sleep(0.2)
+    flows = []
+
+    for _ in range(num_flows):
+        flow = generate_flow().copy()
+
+        flow["Source IP"] = src_ip
+        flow["Destination IP"] = dst_ip
+        flow["Protocol"] = protocol
+
+        flows.append(flow)
+
+    return flows
+
+# ======================
+# 14. RUN LOOP
+# ======================
+state = State()
+threading.Thread(target=control, args=(state,), daemon=True).start()
+
+print("\n[RUNNING] Session-based generator")
+print("[CONTROL] press 'q' + Enter\n")
+
+output_file = "generated_flows.csv"
+
+while state.running:
+
+    session = generate_session()
+
+    for flow in session:
+        print(flow)
+
+        df_out = pd.DataFrame([flow])
+
+        write_header = not pd.io.common.file_exists(output_file)
+
+        df_out.to_csv(
+            output_file,
+            mode='a',
+            header=write_header,
+            index=False
+        )
+
+        time.sleep(0.2)
