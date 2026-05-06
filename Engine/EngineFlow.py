@@ -222,12 +222,10 @@ def generate_flow():
     df_out = df_out.drop(columns=proto_cols)
     df_out["Protocol"] = protocol
 
-    # inverse log
     for col in feature_cols:
         df_out[col] = np.expm1(df_out[col])
         df_out[col] = df_out[col].clip(lower=0)
 
-    # ports
     df_out["Source Port"] = df_out["Source Port"].clip(0, 65535).astype(int)
     df_out["Destination Port"] = df_out["Destination Port"].clip(0, 65535).astype(int)
 
@@ -245,33 +243,27 @@ def generate_session():
 
     flows = []
 
-    
     prev_flow = generate_flow()
 
-    
     trend = random.uniform(-0.02, 0.02)
 
     for i in range(num_flows):
         new_flow = generate_flow().copy()
 
-        
         alpha = 0.7 - (i * 0.01)
         alpha = max(0.4, alpha)
 
-        
         periodic = 1 + 0.2 * math.sin(i / 2)
 
         for col in feature_cols:
             base = alpha * prev_flow[col] + (1 - alpha) * new_flow[col]
 
-            
             if col in ["Flow Bytes/s", "Flow Packets/s"]:
                 base *= (1 + trend * i)
                 base *= periodic
 
             new_flow[col] = base
 
-        # biztonsági clamp (nagyon fontos!)
         for col in feature_cols:
             if np.isnan(new_flow[col]) or np.isinf(new_flow[col]):
                 new_flow[col] = 0
