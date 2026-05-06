@@ -170,7 +170,15 @@ for epoch in range(epochs):
 # ======================
 # 10. IP POOL
 # ======================
-ip_pool = [f"10.0.0.{i}" for i in range(1, 2000)]
+def random_ip():
+    return ".".join([
+        str(random.randint(10, 120)),  # első oktett
+        str(random.randint(0, 255)),
+        str(random.randint(0, 255)),
+        str(random.randint(1, 254))   # kerülve .0 és .255
+    ])
+
+ip_pool = [random_ip() for _ in range(5000)]
 
 # ======================
 # 11. CONTROL THREAD
