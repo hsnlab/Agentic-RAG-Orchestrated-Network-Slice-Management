@@ -11,6 +11,7 @@ NUMERICAL_FEATURES = [
     "Flow IAT Mean",
     "Flow IAT Std",
     "Bwd IAT Mean",
+    "Bwd IAT Std",
     "Active Mean",
     "Active Std",
     "Idle Mean",
@@ -50,9 +51,9 @@ PORT_BINS   = [0, 1023, 49151, 65535]
 PORT_LABELS = [0, 1, 2]  # 0=well-known, 1=registered, 2=dynamic
 
 
-# Loading data
 def load_data(path: str) -> pd.DataFrame:
-    df = pd.read_csv(path)
+    # Automatically detect separator: try ';' first, then ','. Or force ';' for your file.
+    df = pd.read_csv(path, sep=',')
     return df
 
 
@@ -113,40 +114,18 @@ def iqr_filter(df: pd.DataFrame, col: str = "Flow Bytes/s",
     return df[(df[col] >= lo) & (df[col] <= hi)]
 
 
-# Subnet aggregation
-def aggregate_to_subnet(df: pd.DataFrame,
-                        prefix_length: int = 24) -> pd.DataFrame:
-    """
-    Aggregates IP addresses to subnet level to reduce node count
-    and increase graph density (higher node degree).
+import ipaddress
 
-    Example with prefix_length=24 (/24):
-        192.168.1.1   →  192.168.1.0
-        192.168.1.254 →  192.168.1.0  (same node!)
-        192.168.2.1   →  192.168.2.0  (different subnet)
-
-    Effect on graph:
-        Before: 254 isolated nodes, degree=1
-        After:  1 node with degree=254 → GNN message passing works
-
-    Args:
-        prefix_length: subnet mask bits (16=/16, 24=/24, default=24)
-    """
+def aggregate_to_subnet(df: pd.DataFrame, prefix_length: int = 24) -> pd.DataFrame:
     df = df.copy()
-
-    keep_octets = prefix_length // 8  # e.g. 24 → 3 octets
-
     def to_subnet(ip: str) -> str:
         try:
-            parts = str(ip).split(".")
-            subnet_parts = parts[:keep_octets] + ["0"] * (4 - keep_octets)
-            return ".".join(subnet_parts)
-        except Exception:
+            net = ipaddress.ip_network(f"{ip}/{prefix_length}", strict=False)
+            return str(net.network_address)
+        except:
             return ip
-
-    df["Source IP"]      = df["Source IP"].apply(to_subnet)
+    df["Source IP"] = df["Source IP"].apply(to_subnet)
     df["Destination IP"] = df["Destination IP"].apply(to_subnet)
-
     return df
 
 
@@ -188,12 +167,41 @@ def encode_protocol(df: pd.DataFrame) -> pd.DataFrame:
     df = pd.get_dummies(df, columns=["Protocol"], prefix="Protocol")
     return df
 
+# Log1p transform
+def apply_log1p_target(df: pd.DataFrame, target_col: str = "Flow Bytes/s", fit: bool = True) -> pd.DataFrame:
+    """
+    Apply log1p transformation to target column.
+    If fit=False, assume the column is already log-transformed? (but we apply anyway)
+    For consistency, always apply.
+    """
+    df = df.copy()
+    # Ensure non-negative (already true)
+    df[target_col] = np.log1p(df[target_col])
+    return df
+
+
+def standardize_column_names(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Rename common variations to the expected names.
+    """
+    df = df.copy()
+    rename_map = {
+        "Flow Byts/s": "Flow Bytes/s",
+        "Flow Pkts/s": "Flow Packets/s",
+        "Src IP": "Source IP",
+        "Dst IP": "Destination IP",
+        "Src Port": "Source Port",
+        "Dst Port": "Destination Port",
+        # Add any other mismatches here
+    }
+    df.rename(columns=rename_map, inplace=True)
+    return df
 
 # Preprocessing pipeline
 def preprocess(path: str,
                filter_outliers: bool = True,
-               subnet_aggregation: bool = True,
-               subnet_prefix: int = 14) -> pd.DataFrame:
+               subnet_aggregation: bool = False,
+               subnet_prefix: int = 24) -> pd.DataFrame:
     """
     - load
     - clean
@@ -211,6 +219,17 @@ def preprocess(path: str,
         subnet_prefix:      subnet mask bits (16=/16, 24=/24)
     """
     df = load_data(path)
+    df = standardize_column_names(df)
+
+   """
+    # For flows.csv test with real data
+    # Ensure all expected numerical features exist (fill missing with 0)
+    df = standardize_column_names(df)
+    for col in NUMERICAL_FEATURES:
+        if col not in df.columns:
+            df[col] = 0.0
+    """
+
     df = clean_data(df)
     if filter_outliers:
         df = remove_negatives(df)
@@ -222,6 +241,7 @@ def preprocess(path: str,
     df = select_features(df)
     df = categorize_port(df)
     df = encode_protocol(df)
+    df = apply_log1p_target(df, target_col="Flow Bytes/s")
     return df
 
 

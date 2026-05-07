@@ -151,6 +151,8 @@ def run_pipeline(data_path, model_type="rf", window_size=1000):
     evaluate(model, X_val,   y_val,   "validation")
     evaluate(model, X_test,  y_test,  "test")
 
+    # print(y_test.describe())
+    print(f"Std/Mean ratio: {y_test.std()/y_test.mean():.3f}")
     return model
 
 
@@ -159,4 +161,5 @@ def run_pipeline(data_path, model_type="rf", window_size=1000):
 # =========================
 if __name__ == "__main__":
     data_path = validate()
-    run_pipeline(data_path, model_type="rf", window_size=1000)
+    run_pipeline(data_path, model_type="rf", window_size= 50)
+    
