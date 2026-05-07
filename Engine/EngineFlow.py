@@ -3,7 +3,6 @@ import numpy as np
 import random
 import threading
 import time
-import math
 
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
@@ -30,7 +29,7 @@ df = df.replace([np.inf, -np.inf], np.nan)
 df = df.fillna(0)
 
 # ======================
-# 2. FEATURE LIST (NO IP!!!)
+# 2. FEATURE LIST
 # ======================
 feature_cols = [
     "Source Port",
@@ -49,7 +48,7 @@ feature_cols = [
 ]
 
 # ======================
-# 3. PROTOCOL
+# 3. PROTOCOL ENCODING
 # ======================
 df = pd.get_dummies(df, columns=["Protocol"])
 proto_cols = [c for c in df.columns if c.startswith("Protocol_")]
@@ -65,7 +64,11 @@ for col in feature_cols:
 # ======================
 X = df[feature_cols + proto_cols].astype(np.float32)
 
-train_df, test_df = train_test_split(X, test_size=0.2, random_state=42)
+train_df, test_df = train_test_split(
+    X,
+    test_size=0.2,
+    random_state=42
+)
 
 # ======================
 # 6. NORMALIZE
@@ -84,12 +87,14 @@ latent_dim = 16
 # 7. VAE
 # ======================
 class VAE(nn.Module):
+
     def __init__(self, input_dim, latent_dim):
         super().__init__()
 
         self.encoder = nn.Sequential(
             nn.Linear(input_dim, 64),
             nn.ReLU(),
+
             nn.Linear(64, 32),
             nn.ReLU()
         )
@@ -100,59 +105,86 @@ class VAE(nn.Module):
         self.decoder = nn.Sequential(
             nn.Linear(latent_dim, 32),
             nn.ReLU(),
+
             nn.Linear(32, 64),
             nn.ReLU(),
+
             nn.Linear(64, input_dim)
         )
 
     def encode(self, x):
         h = self.encoder(x)
-        return self.mu(h), self.logvar(h)
+
+        mu = self.mu(h)
+        logvar = self.logvar(h)
+
+        return mu, logvar
 
     def reparameterize(self, mu, logvar):
+
         logvar = torch.clamp(logvar, -10, 10)
+
         std = torch.exp(0.5 * logvar)
+
         eps = torch.randn_like(std)
+
         return mu + eps * std
 
     def decode(self, z):
         return self.decoder(z)
 
     def forward(self, x):
-        mu, logvar = self.encode(x)
-        z = self.reparameterize(mu, logvar)
-        return self.decode(z), mu, logvar
 
+        mu, logvar = self.encode(x)
+
+        z = self.reparameterize(mu, logvar)
+
+        recon = self.decode(z)
+
+        return recon, mu, logvar
+
+# ======================
+# 8. MODEL
+# ======================
 model = VAE(input_dim, latent_dim)
 
 # ======================
-# 8. LOSS
+# 9. LOSS
 # ======================
 def loss_fn(recon_x, x, mu, logvar):
+
     recon_loss = nn.functional.mse_loss(recon_x, x)
 
     logvar = torch.clamp(logvar, -10, 10)
-    kld = -0.5 * torch.mean(1 + logvar - mu.pow(2) - logvar.exp())
+
+    kld = -0.5 * torch.mean(
+        1 + logvar - mu.pow(2) - logvar.exp()
+    )
 
     return recon_loss + kld
 
 optimizer = optim.Adam(model.parameters(), lr=0.001)
 
 # ======================
-# 9. TRAIN
+# 10. TRAIN
 # ======================
 epochs = 80
 batch_size = 64
 
 for epoch in range(epochs):
+
     model.train()
+
     perm = torch.randperm(X_train.size(0))
+
     total_loss = 0
 
     for i in range(0, X_train.size(0), batch_size):
+
         batch = X_train[perm[i:i+batch_size]]
 
         optimizer.zero_grad()
+
         recon, mu, logvar = model(batch)
 
         loss = loss_fn(recon, batch, mu, logvar)
@@ -161,7 +193,12 @@ for epoch in range(epochs):
             continue
 
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+
+        torch.nn.utils.clip_grad_norm_(
+            model.parameters(),
+            1.0
+        )
+
         optimizer.step()
 
         total_loss += loss.item()
@@ -169,120 +206,186 @@ for epoch in range(epochs):
     print(f"Epoch {epoch+1}, Loss: {total_loss:.4f}")
 
 # ======================
-# 10. IP POOL
+# 11. RANDOM IP POOL
 # ======================
 def random_ip():
+
     return ".".join([
-        str(random.randint(10, 120)),  # első oktett
+        str(random.randint(10, 120)),
         str(random.randint(0, 255)),
         str(random.randint(0, 255)),
-        str(random.randint(1, 254))   # kerülve .0 és .255
+        str(random.randint(1, 254))
     ])
 
 ip_pool = [random_ip() for _ in range(5000)]
 
 # ======================
-# 11. CONTROL THREAD
+# 12. CONTROL THREAD
 # ======================
 class State:
+
     def __init__(self):
         self.running = True
 
 def control(state):
+
     while state.running:
+
         if input() == "q":
+
             state.running = False
+
             print("\nStopping...")
 
 # ======================
-# 12. GENERATOR
+# 13. DECODE LATENT
 # ======================
-def generate_flow():
+def decode_latent(z):
+
     with torch.no_grad():
-        z = torch.randn(1, latent_dim)
+
         out = model.decode(z).cpu().numpy()
 
     out = scaler.inverse_transform(out)
+
     out = np.nan_to_num(out)
 
-    df_out = pd.DataFrame(out, columns=X.columns)
+    df_out = pd.DataFrame(
+        out,
+        columns=X.columns
+    )
 
-    # protocol
+    # ======================
+    # PROTOCOL
+    # ======================
     proto_values = df_out[proto_cols].iloc[0].values
+
     proto_idx = np.argmax(proto_values)
-    proto_num = int(proto_cols[proto_idx].replace("Protocol_", ""))
+
+    proto_num = int(
+        proto_cols[proto_idx].replace("Protocol_", "")
+    )
 
     if proto_num == 6:
         protocol = "TCP"
+
     elif proto_num == 17:
         protocol = "UDP"
+
     else:
         protocol = "Other"
 
     df_out = df_out.drop(columns=proto_cols)
+
     df_out["Protocol"] = protocol
 
+    # ======================
+    # REVERSE LOG SCALE
+    # ======================
     for col in feature_cols:
+
         df_out[col] = np.expm1(df_out[col])
+
         df_out[col] = df_out[col].clip(lower=0)
 
-    df_out["Source Port"] = df_out["Source Port"].clip(0, 65535).astype(int)
-    df_out["Destination Port"] = df_out["Destination Port"].clip(0, 65535).astype(int)
+    # ======================
+    # PORT FIX
+    # ======================
+    df_out["Source Port"] = (
+        df_out["Source Port"]
+        .clip(0, 65535)
+        .astype(int)
+    )
+
+    df_out["Destination Port"] = (
+        df_out["Destination Port"]
+        .clip(0, 65535)
+        .astype(int)
+    )
 
     return df_out.iloc[0]
 
 # ======================
-# 13. SESSION GENERATOR
+# 14. SESSION GENERATOR
 # ======================
 def generate_session():
+
     src_ip = random.choice(ip_pool)
     dst_ip = random.choice(ip_pool)
 
-    protocol = random.choice(["TCP", "UDP"])
-    num_flows = random.randint(5, 20)
+    num_flows = random.randint(10, 40)
 
     flows = []
 
-    prev_flow = generate_flow()
+    # ======================
+    # LATENT AR(1)
+    # ======================
 
-    trend = random.uniform(-0.02, 0.02)
+    
+    phi = 0.97
 
+    
+    eps_scale = 0.08
+
+   
+    z = torch.randn(1, latent_dim)
+
+    # ======================
+    # FIXED SESSION PROTOCOL
+    # ======================
+    first_flow = decode_latent(z)
+
+    session_protocol = first_flow["Protocol"]
+
+    # ======================
+    # GENERATE FLOWS
+    # ======================
     for i in range(num_flows):
-        new_flow = generate_flow().copy()
 
-        alpha = 0.7 - (i * 0.01)
-        alpha = max(0.4, alpha)
+        eps = torch.randn(1, latent_dim) * eps_scale
 
-        periodic = 1 + 0.2 * math.sin(i / 2)
+        
+        z = phi * z + eps
 
+        flow = decode_latent(z)
+
+        
+        flow["Protocol"] = session_protocol
+
+        
+        flow["Source IP"] = src_ip
+        flow["Destination IP"] = dst_ip
+
+        
+        drift = 1 + (i * 0.01)
+
+        flow["Flow Bytes/s"] *= drift
+        flow["Flow Packets/s"] *= drift
+
+        # ======================
+        # CLEANUP
+        # ======================
         for col in feature_cols:
-            base = alpha * prev_flow[col] + (1 - alpha) * new_flow[col]
 
-            if col in ["Flow Bytes/s", "Flow Packets/s"]:
-                base *= (1 + trend * i)
-                base *= periodic
+            if np.isnan(flow[col]) or np.isinf(flow[col]):
+                flow[col] = 0
 
-            new_flow[col] = base
-
-        for col in feature_cols:
-            if np.isnan(new_flow[col]) or np.isinf(new_flow[col]):
-                new_flow[col] = 0
-
-        new_flow["Source IP"] = src_ip
-        new_flow["Destination IP"] = dst_ip
-        new_flow["Protocol"] = protocol
-
-        flows.append(new_flow)
-        prev_flow = new_flow
+        flows.append(flow)
 
     return flows
+
 # ======================
-# 14. RUN LOOP
+# 15. RUN LOOP
 # ======================
 state = State()
-threading.Thread(target=control, args=(state,), daemon=True).start()
 
-print("\n[RUNNING] Session-based generator")
+threading.Thread(
+    target=control,
+    args=(state,),
+    daemon=True
+).start()
+
+print("\n[RUNNING] Latent AR Session Generator")
 print("[CONTROL] press 'q' + Enter\n")
 
 output_file = "generated_flows.csv"
@@ -292,11 +395,14 @@ while state.running:
     session = generate_session()
 
     for flow in session:
+
         print(flow)
 
         df_out = pd.DataFrame([flow])
 
-        write_header = not pd.io.common.file_exists(output_file)
+        write_header = not pd.io.common.file_exists(
+            output_file
+        )
 
         df_out.to_csv(
             output_file,
