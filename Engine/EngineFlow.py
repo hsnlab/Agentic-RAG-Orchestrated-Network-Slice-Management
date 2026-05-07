@@ -3,35 +3,29 @@ import numpy as np
 import random
 import threading
 import time
-from collections import defaultdict
-
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import StandardScaler
-
 import torch
 import torch.nn as nn
 import torch.optim as optim
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import MinMaxScaler
 
 # =========================================================
-# 1. LOAD + CLEAN
+# 1. ADAT ELŐKÉSZÍTÉS
 # =========================================================
-
 df = pd.read_csv("flows.csv", sep=';')
 df = df.rename(columns={
-    "Src IP": "Source IP",
-    "Dst IP": "Destination IP",
-    "Src Port": "Source Port",
-    "Dst Port": "Destination Port",
-    "Flow Byts/s": "Flow Bytes/s",
-    "Flow Pkts/s": "Flow Packets/s"
+    "Src IP": "Source IP", "Dst IP": "Destination IP",
+    "Src Port": "Source Port", "Dst Port": "Destination Port",
+    "Flow Byts/s": "Flow Bytes/s", "Flow Pkts/s": "Flow Packets/s"
 })
+
 df = df.replace([np.inf, -np.inf], np.nan).fillna(0)
 
 feature_cols = [
-    "Source Port","Destination Port","Flow Duration",
-    "Flow Bytes/s","Flow Packets/s","Flow IAT Mean",
-    "Flow IAT Std","Bwd IAT Mean","Bwd IAT Std",
-    "Active Mean","Active Std","Idle Mean","Idle Std"
+    "Source Port", "Destination Port", "Flow Duration",
+    "Flow Bytes/s", "Flow Packets/s", "Flow IAT Mean",
+    "Flow IAT Std", "Bwd IAT Mean", "Bwd IAT Std",
+    "Active Mean", "Active Std", "Idle Mean", "Idle Std"
 ]
 
 df = pd.get_dummies(df, columns=["Protocol"])
@@ -41,253 +35,148 @@ for col in feature_cols:
     df[col] = np.log1p(df[col])
 
 X = df[feature_cols + proto_cols].astype(np.float32)
-train_df, _ = train_test_split(X, test_size=0.2, random_state=42)
-scaler = StandardScaler()
-X_train = scaler.fit_transform(train_df.values)
-X_train = np.nan_to_num(X_train)
-X_train = torch.tensor(X_train, dtype=torch.float32)
 
-input_dim = X_train.shape[1]
-latent_dim = 16
+scaler = MinMaxScaler()
+X_scaled = scaler.fit_transform(X)
+
+def create_sequences(data, seq_len=10):
+    sequences = []
+    for i in range(0, len(data) - seq_len, seq_len):
+        sequences.append(data[i : i + seq_len])
+    return torch.tensor(np.array(sequences), dtype=torch.float32)
+
+SEQ_LEN = 10
+X_seq = create_sequences(X_scaled, SEQ_LEN)
+X_train, _ = train_test_split(X_seq, test_size=0.1, random_state=42)
 
 # =========================================================
-# 2. SEQUENCE-BASED VAE + GRU
+# 2. RECURRENT VAE MODELL
 # =========================================================
-
-class TemporalVAE(nn.Module):
-    def __init__(self, input_dim, latent_dim):
+class RecurrentVAE(nn.Module):
+    def __init__(self, input_dim, latent_dim, seq_len):
         super().__init__()
-        self.encoder = nn.Sequential(
-            nn.Linear(input_dim, 128), nn.ReLU(),
-            nn.Linear(128, 64), nn.ReLU(),
-            nn.Linear(64, 32), nn.ReLU()
-        )
-        self.mu = nn.Linear(32, latent_dim)
-        self.logvar = nn.Linear(32, latent_dim)
+        self.seq_len = seq_len
+        self.latent_dim = latent_dim
 
-        self.gru = nn.GRU(latent_dim, latent_dim, batch_first=True)
+        self.enc_gru = nn.GRU(input_dim, 64, batch_first=True)
+        self.mu = nn.Linear(64, latent_dim)
+        self.logvar = nn.Linear(64, latent_dim)
 
-        self.decoder = nn.Sequential(
-            nn.Linear(latent_dim, 32), nn.ReLU(),
-            nn.Linear(32, 64), nn.ReLU(),
-            nn.Linear(64, 128), nn.ReLU(),
-            nn.Linear(128, input_dim)
+        self.dec_fc = nn.Linear(latent_dim, 64)
+        self.dec_gru = nn.GRU(64, 64, batch_first=True)
+        self.output_layer = nn.Sequential(
+            nn.Linear(64, input_dim),
+            nn.Sigmoid()
         )
 
     def encode(self, x):
-        h = self.encoder(x)
+        _, h_n = self.enc_gru(x)
+        h = h_n.squeeze(0)
         return self.mu(h), self.logvar(h)
 
     def reparameterize(self, mu, logvar):
-        std = torch.exp(0.5 * torch.clamp(logvar, -10, 10))
+        std = torch.exp(0.5 * logvar)
         eps = torch.randn_like(std)
         return mu + eps * std
 
     def decode(self, z):
-        return self.decoder(z)
+        h = self.dec_fc(z).unsqueeze(1)
+        h = h.repeat(1, self.seq_len, 1)
+        out, _ = self.dec_gru(h)
+        return self.output_layer(out)
 
-    def temporal_step(self, z_seq, hidden=None):
-        out, hidden = self.gru(z_seq, hidden)
-        return out, hidden
+    def forward(self, x):
+        mu, logvar = self.encode(x)
+        z = self.reparameterize(mu, logvar)
+        return self.decode(z), mu, logvar
 
-    def forward(self, x_seq):
-        # x_seq: (batch, seq_len, input_dim)
-        batch, seq_len, _ = x_seq.shape
-        mu_seq, logvar_seq, z_seq_list = [], [], []
-
-        for t in range(seq_len):
-            mu, logvar = self.encode(x_seq[:, t])
-            z = self.reparameterize(mu, logvar)
-            mu_seq.append(mu)
-            logvar_seq.append(logvar)
-            z_seq_list.append(z.unsqueeze(1))
-
-        z_seq = torch.cat(z_seq_list, dim=1)
-        z_gru, _ = self.temporal_step(z_seq)
-
-        recon_list = []
-        for t in range(seq_len):
-            recon = self.decode(z_gru[:, t])
-            recon_list.append(recon.unsqueeze(1))
-        recon_seq = torch.cat(recon_list, dim=1)
-
-        mu_seq = torch.stack(mu_seq, dim=1)
-        logvar_seq = torch.stack(logvar_seq, dim=1)
-        return recon_seq, mu_seq, logvar_seq
-
-model = TemporalVAE(input_dim, latent_dim)
-
-def loss_fn(recon_x, x, mu, logvar):
-    recon_loss = nn.functional.mse_loss(recon_x, x)
-    kld = -0.5 * torch.mean(1 + logvar - mu.pow(2) - logvar.exp())
-    return recon_loss + 0.05 * kld
-
+input_dim = X.shape[1]
+latent_dim = 16
+model = RecurrentVAE(input_dim, latent_dim, SEQ_LEN)
 optimizer = optim.Adam(model.parameters(), lr=0.001)
 
 # =========================================================
-# 3. NODE + SESSION GENERATOR
+# 3. TANÍTÁS
 # =========================================================
+epochs = 40 # Rövidített tanítás a teszteléshez
+batch_size = 32
+kl_weight = 0.005
 
-ROLE_PORTS = {
-    "client":[443,80],
-    "web_server":[80,443,8080],
-    "db_server":[3306,5432],
-    "dns_server":[53],
-    "iot":[1883,8883],
-    "scanner":[22,80,443]
-}
-
-COMM_RULES = {
-    "client":["web_server","dns_server"],
-    "web_server":["db_server","dns_server"],
-    "db_server":["web_server"],
-    "iot":["web_server"],
-    "scanner":["client","web_server","iot"],
-    "dns_server":["client","web_server"]
-}
-
-ROLE_DISTRIBUTION = [
-    ("client",0.55),("web_server",0.15),("db_server",0.05),
-    ("dns_server",0.05),("iot",0.15),("scanner",0.05)
-]
-
-def weighted_role():
-    r = random.random()
-    cumulative = 0
-    for role,p in ROLE_DISTRIBUTION:
-        cumulative += p
-        if r<=cumulative:
-            return role
-    return "client"
-
-class Node:
-    def __init__(self, ip, role):
-        self.ip = ip
-        self.role = role
-        self.activity = random.uniform(0.5,2.0)
-        self.latent = torch.randn(1, latent_dim)
-        self.hidden = None
-        self.peers = []
-        self.trend = random.uniform(0.997,1.003)
-        self.volatility = random.uniform(0.5,2.0)
-        self.burst_prob = random.uniform(0.01,0.05)
-
-def random_ip():
-    return ".".join([str(random.randint(10,120)),str(random.randint(0,255)),
-                     str(random.randint(0,255)),str(random.randint(1,254))])
-
-nodes = {}
-NUM_NODES = 2000
-for _ in range(NUM_NODES):
-    ip = random_ip()
-    role = weighted_role()
-    nodes[ip] = Node(ip,role)
-
-# Build communication graph
-role_index = defaultdict(list)
-for node in nodes.values():
-    role_index[node.role].append(node)
-for node in nodes.values():
-    allowed = COMM_RULES[node.role]
-    peers=[]
-    for target_role in allowed:
-        candidates = role_index[target_role]
-        if not candidates: continue
-        sample_size=random.randint(2,8)
-        selected=random.sample(candidates,min(sample_size,len(candidates)))
-        peers.extend(selected)
-    node.peers = peers
+print("Tanítás folyamatban...")
+for epoch in range(epochs):
+    model.train()
+    for i in range(0, len(X_train), batch_size):
+        batch = X_train[i:i+batch_size]
+        optimizer.zero_grad()
+        recon, mu, logvar = model(batch)
+        loss = nn.functional.mse_loss(recon, batch) + kl_weight * (-0.5 * torch.mean(1 + logvar - mu.pow(2) - logvar.exp()))
+        loss.backward()
+        optimizer.step()
+    if (epoch+1) % 10 == 0:
+        print(f"Epoch {epoch+1} kész.")
 
 # =========================================================
-# 4. SEQUENCE-BAZISÚ SESSION GENERÁTOR
+# 4. KONTROLL ÉS GENERÁLÁS FÜGGVÉNYEK
 # =========================================================
+class GeneratorState:
+    def __init__(self):
+        self.running = True
 
-SESSION_TYPES = {
-    "http":{"duration":(20,80),"drift":1.01},
-    "dns":{"duration":(2,6),"drift":1.001},
-    "db":{"duration":(10,40),"drift":1.005},
-    "iot":{"duration":(30,120),"drift":1.0005},
-    "scan":{"duration":(50,250),"drift":1.03}
-}
-
-def choose_session(src_role,dst_role):
-    if src_role=="client" and dst_role=="web_server": return "http"
-    if dst_role=="dns_server": return "dns"
-    if dst_role=="db_server": return "db"
-    if src_role=="iot": return "iot"
-    if src_role=="scanner": return "scan"
-    return "http"
-
-def generate_session():
-    src=random.choice(list(nodes.values()))
-    if not src.peers: return []
-    dst=random.choice(src.peers)
-    session_type=choose_session(src.role,dst.role)
-    config=SESSION_TYPES[session_type]
-    num_flows=random.randint(config["duration"][0],config["duration"][1])
-    drift=config["drift"]
-
-    flows=[]
-    z=src.latent.clone()
-    hidden=src.hidden
-    for i in range(num_flows):
-        eps_scale = 0.02 * src.volatility
-        if random.random()<src.burst_prob: eps_scale*=10
-        eps=torch.randn(1,latent_dim)*eps_scale
-        z=z*src.trend+eps
-
-        with torch.no_grad():
-            z, hidden = model.temporal_step(z.unsqueeze(1),hidden)
-            z=z.squeeze(1)
-
-        flow=model.decode(z)
-        flow = flow.squeeze(1)
-        flow = flow.detach().cpu().numpy() 
-        flow=scaler.inverse_transform(flow)
-        flow=np.nan_to_num(flow)
-        df_out = pd.DataFrame(flow, columns=X.columns)
-
-        # Protocol
-        proto_values=df_out[proto_cols].iloc[0].values
-        proto_idx=np.argmax(proto_values)
-        proto_num=int(proto_cols[proto_idx].replace("Protocol_",""))
-        df_out=df_out.drop(columns=proto_cols)
-        df_out["Protocol"]="TCP" if proto_num==6 else "UDP" if proto_num==17 else "Other"
-
-        # Inverse log
-        for col in feature_cols: df_out[col]=np.expm1(df_out[col]).clip(0)
-        df_out["Source IP"]=src.ip
-        df_out["Destination IP"]=dst.ip
-        df_out["Source Port"]=random.choice(ROLE_PORTS[src.role])
-        df_out["Destination Port"]=random.choice(ROLE_PORTS[dst.role])
-        flows.append(df_out.iloc[0])
-
-    src.latent=z.detach()
-    src.hidden=hidden.detach()
-    return flows
-
-# =========================================================
-# 5. CONTROL THREAD
-# =========================================================
-
-class State:
-    def __init__(self): self.running=True
-def control(state):
+def control_thread(state):
     while state.running:
-        if input()=="q": state.running=False; print("Stopping...")
+        cmd = input()
+        if cmd.lower() == 'q':
+            state.running = False
+            print("\nLeállítás folyamatban... Kérlek várj.")
 
-state=State()
-threading.Thread(target=control,args=(state,),daemon=True).start()
-output_file="generated_flows.csv"
+def decode_sequence(recon_seq):
+    recon_seq = recon_seq.detach().cpu().numpy()
+    orig_data = scaler.inverse_transform(recon_seq)
+    results = []
+    for row in orig_data:
+        proto_part = row[len(feature_cols):]
+        proto_idx = np.argmax(proto_part)
+        protocol = proto_cols[proto_idx].replace("Protocol_", "")
+        feats = np.expm1(row[:len(feature_cols)])
+        flow_dict = dict(zip(feature_cols, feats))
+        flow_dict["Protocol"] = "TCP" if protocol == "6" else "UDP" if protocol == "17" else "Other"
+        results.append(flow_dict)
+    return results
 
-print("\n[RUNNING] Sequence-based temporal network generator")
-print("[CONTROL] press 'q' + Enter\n")
+# =========================================================
+# 5. FŐ FUTTATÓ CIKLUS
+# =========================================================
+state = GeneratorState()
+threading.Thread(target=control_thread, args=(state,), daemon=True).start()
 
+output_file = "generated_flows_improved.csv"
+nodes = ["10.0.0.1", "10.0.0.2", "192.168.1.5", "172.16.0.10"]
+
+print(f"\n[RUNNING] Generálás indult -> {output_file}")
+print("[CONTROL] Nyomj 'q' + Enter-t a megállításhoz\n")
+
+model.eval()
 while state.running:
-    session=generate_session()
-    for flow in session:
-        print(flow)
-        df_out=pd.DataFrame([flow])
-        write_header=not pd.io.common.file_exists(output_file)
-        df_out.to_csv(output_file,mode='a',header=write_header,index=False)
-        time.sleep(0.05)
+    with torch.no_grad():
+        z = torch.randn(1, latent_dim)
+        samples = model.decode(z).squeeze(0)
+        flows = decode_sequence(samples)
+        
+        src, dst = random.sample(nodes, 2)
+        
+        for flow in flows:
+            if not state.running: break
+            
+            flow["Source IP"] = src
+            flow["Destination IP"] = dst
+            
+            # Konzolos kiírás (minden adatot kiír, mint a régi kódod)
+            print(flow)
+            
+            df_out = pd.DataFrame([flow])
+            write_header = not pd.io.common.file_exists(output_file)
+            df_out.to_csv(output_file, mode='a', header=write_header, index=False)
+            
+            time.sleep(0.05) # Kis késleltetés, hogy olvasható legyen és ne egye meg a CPU-t
+
+print("\nGenerálás sikeresen leállítva.")
