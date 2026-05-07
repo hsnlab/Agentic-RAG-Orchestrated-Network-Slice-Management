@@ -4,6 +4,8 @@ import random
 import threading
 import time
 
+from collections import defaultdict
+
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 
@@ -11,9 +13,10 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 
-# ======================
+# =========================================================
 # 1. LOAD + CLEAN
-# ======================
+# =========================================================
+
 df = pd.read_csv("flows.csv", sep=';')
 
 df = df.rename(columns={
@@ -27,9 +30,10 @@ df = df.rename(columns={
 
 df = df.replace([np.inf, -np.inf], np.nan).fillna(0)
 
-# ======================
+# =========================================================
 # 2. FEATURES
-# ======================
+# =========================================================
+
 feature_cols = [
     "Source Port",
     "Destination Port",
@@ -46,28 +50,37 @@ feature_cols = [
     "Idle Std"
 ]
 
-# ======================
+# =========================================================
 # 3. PROTOCOL ENCODING
-# ======================
+# =========================================================
+
 df = pd.get_dummies(df, columns=["Protocol"])
+
 proto_cols = [c for c in df.columns if c.startswith("Protocol_")]
 
-# ======================
+# =========================================================
 # 4. LOG SCALE
-# ======================
+# =========================================================
+
 for col in feature_cols:
     df[col] = np.log1p(df[col])
 
-# ======================
+# =========================================================
 # 5. MATRIX
-# ======================
+# =========================================================
+
 X = df[feature_cols + proto_cols].astype(np.float32)
 
-train_df, _ = train_test_split(X, test_size=0.2, random_state=42)
+train_df, _ = train_test_split(
+    X,
+    test_size=0.2,
+    random_state=42
+)
 
-# ======================
+# =========================================================
 # 6. NORMALIZATION
-# ======================
+# =========================================================
+
 scaler = StandardScaler()
 
 X_train = scaler.fit_transform(train_df.values)
@@ -78,17 +91,26 @@ X_train = torch.tensor(X_train, dtype=torch.float32)
 input_dim = X_train.shape[1]
 latent_dim = 16
 
-# ======================
+# =========================================================
 # 7. VAE
-# ======================
-class VAE(nn.Module):
+# =========================================================
+
+class TemporalVAE(nn.Module):
 
     def __init__(self, input_dim, latent_dim):
+
         super().__init__()
 
+        # ---------------- ENCODER ----------------
+
         self.encoder = nn.Sequential(
-            nn.Linear(input_dim, 64),
+
+            nn.Linear(input_dim, 128),
             nn.ReLU(),
+
+            nn.Linear(128, 64),
+            nn.ReLU(),
+
             nn.Linear(64, 32),
             nn.ReLU()
         )
@@ -96,55 +118,138 @@ class VAE(nn.Module):
         self.mu = nn.Linear(32, latent_dim)
         self.logvar = nn.Linear(32, latent_dim)
 
-        self.decoder = nn.Sequential(
-            nn.Linear(latent_dim, 32),
-            nn.ReLU(),
-            nn.Linear(32, 64),
-            nn.ReLU(),
-            nn.Linear(64, input_dim)
+        # ---------------- TEMPORAL MODEL ----------------
+
+        self.gru = nn.GRU(
+            input_size=latent_dim,
+            hidden_size=latent_dim,
+            batch_first=True
         )
 
+        # ---------------- DECODER ----------------
+
+        self.decoder = nn.Sequential(
+
+            nn.Linear(latent_dim, 32),
+            nn.ReLU(),
+
+            nn.Linear(32, 64),
+            nn.ReLU(),
+
+            nn.Linear(64, 128),
+            nn.ReLU(),
+
+            nn.Linear(128, input_dim)
+        )
+
+    # =====================================================
+    # ENCODE
+    # =====================================================
+
     def encode(self, x):
+
         h = self.encoder(x)
-        return self.mu(h), self.logvar(h)
+
+        mu = self.mu(h)
+        logvar = self.logvar(h)
+
+        return mu, logvar
+
+    # =====================================================
+    # REPARAMETERIZATION
+    # =====================================================
 
     def reparameterize(self, mu, logvar):
+
         logvar = torch.clamp(logvar, -10, 10)
+
         std = torch.exp(0.5 * logvar)
+
         eps = torch.randn_like(std)
+
         return mu + eps * std
 
+    # =====================================================
+    # TEMPORAL STEP
+    # =====================================================
+
+    def temporal_step(self, z, hidden=None):
+
+        z = z.unsqueeze(1)
+
+        out, hidden = self.gru(z, hidden)
+
+        return out.squeeze(1), hidden
+
+    # =====================================================
+    # DECODE
+    # =====================================================
+
     def decode(self, z):
+
         return self.decoder(z)
 
+    # =====================================================
+    # FORWARD
+    # =====================================================
+
     def forward(self, x):
+
         mu, logvar = self.encode(x)
+
         z = self.reparameterize(mu, logvar)
-        return self.decode(z), mu, logvar
 
+        recon = self.decode(z)
 
-model = VAE(input_dim, latent_dim)
+        return recon, mu, logvar
 
-# ======================
-# 8. LOSS
-# ======================
+# =========================================================
+# 8. INIT MODEL
+# =========================================================
+
+model = TemporalVAE(input_dim, latent_dim)
+
+# =========================================================
+# 9. LOSS
+# =========================================================
+
 def loss_fn(recon_x, x, mu, logvar):
-    recon_loss = nn.functional.mse_loss(recon_x, x)
+
+    recon_loss = nn.functional.mse_loss(
+        recon_x,
+        x
+    )
+
     logvar = torch.clamp(logvar, -10, 10)
-    kld = -0.5 * torch.mean(1 + logvar - mu.pow(2) - logvar.exp())
-    return recon_loss + kld
 
-optimizer = optim.Adam(model.parameters(), lr=0.001)
+    kld = -0.5 * torch.mean(
+        1 + logvar - mu.pow(2) - logvar.exp()
+    )
 
-# ======================
-# 9. TRAIN
-# ======================
+    return recon_loss + 0.05 * kld
+
+# =========================================================
+# 10. OPTIMIZER
+# =========================================================
+
+optimizer = optim.Adam(
+    model.parameters(),
+    lr=0.001
+)
+
+# =========================================================
+# 11. TRAIN
+# =========================================================
+
 epochs = 80
 batch_size = 64
 
 for epoch in range(epochs):
+
     model.train()
+
     perm = torch.randperm(X_train.size(0))
+
     total_loss = 0
 
     for i in range(0, X_train.size(0), batch_size):
@@ -155,146 +260,545 @@ for epoch in range(epochs):
 
         recon, mu, logvar = model(batch)
 
-        loss = loss_fn(recon, batch, mu, logvar)
+        loss = loss_fn(
+            recon,
+            batch,
+            mu,
+            logvar
+        )
 
         if torch.isnan(loss):
             continue
 
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+
+        torch.nn.utils.clip_grad_norm_(
+            model.parameters(),
+            1.0
+        )
+
         optimizer.step()
 
         total_loss += loss.item()
 
     print(f"Epoch {epoch+1}, Loss: {total_loss:.4f}")
 
-# ======================
-# 10. IP LATENT STATE (CORE IDEA)
-# ======================
-ip_state = {}
+# =========================================================
+# 12. ROLE MODEL
+# =========================================================
 
-def get_ip_state(ip):
-    if ip not in ip_state:
-        ip_state[ip] = torch.randn(1, latent_dim)
-    return ip_state[ip]
+ROLE_PORTS = {
 
-# ======================
-# 11. IP POOL
-# ======================
+    "client": [443, 80],
+
+    "web_server": [
+        80,
+        443,
+        8080
+    ],
+
+    "db_server": [
+        3306,
+        5432
+    ],
+
+    "dns_server": [53],
+
+    "iot": [
+        1883,
+        8883
+    ],
+
+    "scanner": [
+        22,
+        80,
+        443
+    ]
+}
+
+COMM_RULES = {
+
+    "client": [
+        "web_server",
+        "dns_server"
+    ],
+
+    "web_server": [
+        "db_server",
+        "dns_server"
+    ],
+
+    "db_server": [
+        "web_server"
+    ],
+
+    "iot": [
+        "web_server"
+    ],
+
+    "scanner": [
+        "client",
+        "web_server",
+        "iot"
+    ],
+
+    "dns_server": [
+        "client",
+        "web_server"
+    ]
+}
+
+ROLE_DISTRIBUTION = [
+
+    ("client", 0.55),
+
+    ("web_server", 0.15),
+
+    ("db_server", 0.05),
+
+    ("dns_server", 0.05),
+
+    ("iot", 0.15),
+
+    ("scanner", 0.05)
+]
+
+# =========================================================
+# 13. ROLE SAMPLING
+# =========================================================
+
+def weighted_role():
+
+    r = random.random()
+
+    cumulative = 0
+
+    for role, p in ROLE_DISTRIBUTION:
+
+        cumulative += p
+
+        if r <= cumulative:
+            return role
+
+    return "client"
+
+# =========================================================
+# 14. NODE OBJECT
+# =========================================================
+
+class Node:
+
+    def __init__(self, ip, role):
+
+        self.ip = ip
+
+        self.role = role
+
+        self.activity = random.uniform(
+            0.5,
+            2.0
+        )
+
+        self.latent = torch.randn(
+            1,
+            latent_dim
+        )
+
+        self.hidden = None
+
+        self.peers = []
+
+        # persistent long-term trend
+
+        self.trend = random.uniform(
+            0.997,
+            1.003
+        )
+
+        # occasional bursts
+
+        self.burst_prob = random.uniform(
+            0.01,
+            0.05
+        )
+
+# =========================================================
+# 15. RANDOM IP
+# =========================================================
+
 def random_ip():
+
     return ".".join([
+
         str(random.randint(10, 120)),
+
         str(random.randint(0, 255)),
+
         str(random.randint(0, 255)),
+
         str(random.randint(1, 254))
     ])
 
-ip_pool = [random_ip() for _ in range(5000)]
+# =========================================================
+# 16. CREATE NODES
+# =========================================================
 
-# ======================
-# 12. CONTROL THREAD
-# ======================
-class State:
-    def __init__(self):
-        self.running = True
+nodes = {}
 
-def control(state):
-    while state.running:
-        if input() == "q":
-            state.running = False
-            print("Stopping...")
+NUM_NODES = 2000
 
-# ======================
-# 13. DECODER
-# ======================
+for _ in range(NUM_NODES):
+
+    ip = random_ip()
+
+    role = weighted_role()
+
+    nodes[ip] = Node(ip, role)
+
+# =========================================================
+# 17. ROLE INDEX
+# =========================================================
+
+role_index = defaultdict(list)
+
+for node in nodes.values():
+
+    role_index[node.role].append(node)
+
+# =========================================================
+# 18. BUILD COMMUNICATION GRAPH
+# =========================================================
+
+for node in nodes.values():
+
+    allowed = COMM_RULES[node.role]
+
+    peers = []
+
+    for target_role in allowed:
+
+        candidates = role_index[target_role]
+
+        if not candidates:
+            continue
+
+        sample_size = random.randint(2, 8)
+
+        selected = random.sample(
+            candidates,
+            min(sample_size, len(candidates))
+        )
+
+        peers.extend(selected)
+
+    node.peers = peers
+
+# =========================================================
+# 19. DECODE LATENT
+# =========================================================
+
 def decode_latent(z):
 
     with torch.no_grad():
+
         out = model.decode(z).cpu().numpy()
 
     out = scaler.inverse_transform(out)
+
     out = np.nan_to_num(out)
 
-    df_out = pd.DataFrame(out, columns=X.columns)
+    df_out = pd.DataFrame(
+        out,
+        columns=X.columns
+    )
+
+    # ---------------- PROTOCOL ----------------
 
     proto_values = df_out[proto_cols].iloc[0].values
+
     proto_idx = np.argmax(proto_values)
-    proto_num = int(proto_cols[proto_idx].replace("Protocol_", ""))
+
+    proto_num = int(
+        proto_cols[proto_idx].replace(
+            "Protocol_",
+            ""
+        )
+    )
 
     if proto_num == 6:
         protocol = "TCP"
+
     elif proto_num == 17:
         protocol = "UDP"
+
     else:
         protocol = "Other"
 
     df_out = df_out.drop(columns=proto_cols)
+
     df_out["Protocol"] = protocol
 
+    # ---------------- INVERSE LOG ----------------
+
     for col in feature_cols:
+
         df_out[col] = np.expm1(df_out[col])
+
         df_out[col] = df_out[col].clip(lower=0)
 
-    df_out["Source Port"] = df_out["Source Port"].clip(0, 65535).astype(int)
-    df_out["Destination Port"] = df_out["Destination Port"].clip(0, 65535).astype(int)
+    # ---------------- CLEANUP ----------------
+
+    df_out["Source Port"] = (
+        df_out["Source Port"]
+        .clip(0, 65535)
+        .astype(int)
+    )
+
+    df_out["Destination Port"] = (
+        df_out["Destination Port"]
+        .clip(0, 65535)
+        .astype(int)
+    )
 
     return df_out.iloc[0]
 
-# ======================
-# 14. FLOW GENERATION (NO RESET MODEL)
-# ======================
+# =========================================================
+# 20. SESSION TYPES
+# =========================================================
+
+SESSION_TYPES = {
+
+    "http": {
+        "duration": (20, 80),
+        "drift": 1.01
+    },
+
+    "dns": {
+        "duration": (2, 6),
+        "drift": 1.001
+    },
+
+    "db": {
+        "duration": (10, 40),
+        "drift": 1.005
+    },
+
+    "iot": {
+        "duration": (30, 120),
+        "drift": 1.0005
+    },
+
+    "scan": {
+        "duration": (50, 250),
+        "drift": 1.03
+    }
+}
+
+# =========================================================
+# 21. SESSION SELECTION
+# =========================================================
+
+def choose_session(src_role, dst_role):
+
+    if src_role == "client" and dst_role == "web_server":
+        return "http"
+
+    if dst_role == "dns_server":
+        return "dns"
+
+    if dst_role == "db_server":
+        return "db"
+
+    if src_role == "iot":
+        return "iot"
+
+    if src_role == "scanner":
+        return "scan"
+
+    return "http"
+
+# =========================================================
+# 22. GENERATE SESSION
+# =========================================================
+
 def generate_session():
 
-    src_ip = random.choice(ip_pool)
-    dst_ip = random.choice(ip_pool)
+    src = random.choice(
+        list(nodes.values())
+    )
 
-    num_flows = random.randint(10, 40)
+    if not src.peers:
+        return []
+
+    dst = random.choice(src.peers)
+
+    session_type = choose_session(
+        src.role,
+        dst.role
+    )
+
+    config = SESSION_TYPES[session_type]
+
+    num_flows = random.randint(
+        config["duration"][0],
+        config["duration"][1]
+    )
+
+    drift = config["drift"]
+
     flows = []
 
-    phi = 0.97
-    eps_scale = 0.08
+    # persistent latent state
 
-    # ======================
-    # CONTINUOUS IP STATE
-    # ======================
-    z = get_ip_state(src_ip)
+    z = src.latent.clone()
+
+    hidden = src.hidden
 
     for i in range(num_flows):
 
-        eps = torch.randn(1, latent_dim) * eps_scale
+        # =================================================
+        # STRUCTURED TEMPORAL EVOLUTION
+        # =================================================
 
-        # PURE CONTINUOUS EVOLUTION
-        z = phi * z + eps
+        eps_scale = 0.02
+
+        # bursty behavior
+
+        if random.random() < src.burst_prob:
+            eps_scale *= 10
+
+        eps = (
+            torch.randn(1, latent_dim)
+            * eps_scale
+        )
+
+        # autoregressive drift
+
+        z = z * src.trend + eps
+
+        # GRU temporal dynamics
+
+        with torch.no_grad():
+
+            z, hidden = model.temporal_step(
+                z,
+                hidden
+            )
+
+        # =================================================
+        # DECODE FLOW
+        # =================================================
 
         flow = decode_latent(z)
 
-        flow["Source IP"] = src_ip
-        flow["Destination IP"] = dst_ip
+        # =================================================
+        # TOPOLOGY
+        # =================================================
 
-        drift = 1 + (i * 0.01)
+        flow["Source IP"] = src.ip
+        flow["Destination IP"] = dst.ip
 
-        flow["Flow Bytes/s"] *= drift
-        flow["Flow Packets/s"] *= drift
+        # =================================================
+        # ROLE-BASED PORTS
+        # =================================================
+
+        flow["Source Port"] = random.choice(
+            ROLE_PORTS[src.role]
+        )
+
+        flow["Destination Port"] = random.choice(
+            ROLE_PORTS[dst.role]
+        )
+
+        # =================================================
+        # LONG TERM SESSION TREND
+        # =================================================
+
+        trend_factor = drift ** i
+
+        flow["Flow Bytes/s"] *= trend_factor
+
+        flow["Flow Packets/s"] *= trend_factor
+
+        # =================================================
+        # PERIODIC SESSION STRUCTURE
+        # =================================================
+
+        wave = 1 + (
+            np.sin(i / 8) * 0.15
+        )
+
+        flow["Flow Duration"] *= wave
+
+        flow["Active Mean"] *= wave
+
+        # =================================================
+        # ACTIVITY SCALING
+        # =================================================
+
+        activity = src.activity
+
+        flow["Flow Bytes/s"] *= activity
+
+        flow["Flow Packets/s"] *= activity
+
+        # =================================================
+        # CLEANUP
+        # =================================================
 
         for col in feature_cols:
-            if np.isnan(flow[col]) or np.isinf(flow[col]):
+
+            if np.isnan(flow[col]):
+                flow[col] = 0
+
+            if np.isinf(flow[col]):
                 flow[col] = 0
 
         flows.append(flow)
 
-    # SAVE UPDATED STATE BACK
-    ip_state[src_ip] = z.detach()
+    # =====================================================
+    # SAVE PERSISTENT STATE
+    # =====================================================
+
+    src.latent = z.detach()
+
+    src.hidden = hidden.detach()
 
     return flows
 
-# ======================
-# 15. RUN LOOP
-# ======================
+# =========================================================
+# 23. CONTROL THREAD
+# =========================================================
+
+class State:
+
+    def __init__(self):
+
+        self.running = True
+
+def control(state):
+
+    while state.running:
+
+        if input() == "q":
+
+            state.running = False
+
+            print("Stopping...")
+
+# =========================================================
+# 24. RUN LOOP
+# =========================================================
+
 state = State()
 
-threading.Thread(target=control, args=(state,), daemon=True).start()
+threading.Thread(
+    target=control,
+    args=(state,),
+    daemon=True
+).start()
 
-print("\n[RUNNING] IP-continuous latent generator")
+print("\n[RUNNING] Structured temporal network generator")
 print("[CONTROL] press 'q' + Enter\n")
 
 output_file = "generated_flows.csv"
@@ -309,7 +813,9 @@ while state.running:
 
         df_out = pd.DataFrame([flow])
 
-        write_header = not pd.io.common.file_exists(output_file)
+        write_header = not pd.io.common.file_exists(
+            output_file
+        )
 
         df_out.to_csv(
             output_file,
@@ -318,4 +824,4 @@ while state.running:
             index=False
         )
 
-        time.sleep(0.2)
+        time.sleep(0.05)
