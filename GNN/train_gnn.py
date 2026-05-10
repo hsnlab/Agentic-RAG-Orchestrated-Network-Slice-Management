@@ -4,6 +4,7 @@ import torch.nn.functional as F
 from torch import nn
 from torch_geometric.nn import SAGEConv
 from torch_geometric.loader import DataLoader
+from pathlib import Path
 
 from config import validate
 from graph_builder import (
@@ -278,6 +279,7 @@ def run_training():
         print(f"    MAE {mae_pct:.1f}% of mean → Weak")
 
     # Save model
+    MODEL_SAVE_PATH = Path(__file__).parent / "trained_model.pt"
     print("\nSaving model...")
     torch.save({
         "model_state":  model.state_dict(),
@@ -293,9 +295,8 @@ def run_training():
         "target_scaler": target_scaler,
         "ip_to_idx":     ip_to_idx,
         "window_size":   WINDOW_SIZE,
-    }, "trained_model.pt")
-    print("  Saved to: trained_model.pt")
-
+    }, MODEL_SAVE_PATH)
+    print(f"  Saved to: {MODEL_SAVE_PATH}")
 
 # =========================
 # ENTRY POINT

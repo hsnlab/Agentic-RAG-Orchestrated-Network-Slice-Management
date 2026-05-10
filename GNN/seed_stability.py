@@ -1,15 +1,21 @@
 """
 Seed stability analysis for GraphSAGE model.
 
-Runs the same configuration multiple times with different random seeds
-to measure how stable the model is across different initializations.
+Reads model architecture and training config from a trained_model.pt
+checkpoint — no manual config duplication needed.
+
+Each seed run re-trains from scratch using the same architecture and
+hyperparameters, measuring how stable results are across initializations.
 
 Usage:
-    python seed_stability.py              # default 10 seeds
-    python seed_stability.py --runs 20   # custom number of runs
+    python seed_stability.py
+    python seed_stability.py --runs 5
+    python seed_stability.py --model path/to/trained_model.pt
+    python seed_stability.py --output my_results.csv
 """
 
 import argparse
+import copy
 import csv
 from pathlib import Path
 
@@ -17,25 +23,25 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from torch import nn
+from torch_geometric.loader import DataLoader
 from torch_geometric.nn import SAGEConv
 
 from config import validate
-from graph_builder import build_graph_splits, inverse_target_scaler
+from graph_builder import build_windowed_graphs, inverse_target_scaler
 
 
 # =========================
-# MODEL (same as train_gnn.py)
+# MODEL
 # =========================
 class GraphSAGEModel(nn.Module):
     def __init__(self, in_channels, hidden_channels, out_channels,
-                 num_layers=3, dropout=0.3, use_batchnorm=True):
+                 num_layers=1, dropout=0.1, use_batchnorm=True):
         super().__init__()
 
         self.dropout       = dropout
         self.use_batchnorm = use_batchnorm
-
-        self.convs = nn.ModuleList()
-        self.bns   = nn.ModuleList()
+        self.convs         = nn.ModuleList()
+        self.bns           = nn.ModuleList()
 
         self.convs.append(SAGEConv(in_channels, hidden_channels))
         self.bns.append(nn.BatchNorm1d(hidden_channels))
@@ -58,49 +64,123 @@ class GraphSAGEModel(nn.Module):
 
 
 # =========================
-# HELPERS
+# CHECKPOINT BETÖLTÉS
+# =========================
+def load_config_from_checkpoint(model_path: str) -> dict:
+    """
+    Reads model architecture config and training hyperparameters
+    from a trained_model.pt checkpoint.
+
+    Returns a unified config dict used by run_with_seed().
+    """
+    print(f"Loading config from checkpoint: {model_path}")
+    checkpoint = torch.load(model_path, weights_only=False)
+
+    if "model_config" not in checkpoint:
+        raise KeyError(
+            f"'model_config' not found in checkpoint '{model_path}'. "
+            "Re-train the model with train_gnn.py first."
+        )
+
+    cfg = checkpoint["model_config"]
+
+    # Training hyperparams: read from checkpoint if saved, else use defaults
+    # that match train_gnn.py
+    train_cfg = checkpoint.get("train_config", {})
+
+    config = {
+        # Architecture — from model_config
+        "in_channels":     cfg["in_channels"],
+        "hidden_channels": cfg["hidden_channels"],
+        "num_layers":      cfg["num_layers"],
+        "dropout":         cfg["dropout"],
+        "use_batchnorm":   cfg["use_batchnorm"],
+        # Window size — from checkpoint if saved
+        "window_size":     checkpoint.get("window_size", 150),
+        # Training hyperparams — from train_config if saved, else defaults
+        "lr":              train_cfg.get("lr",              0.0015),
+        "weight_decay":    train_cfg.get("weight_decay",    0.0001),
+        "grad_clip":       train_cfg.get("grad_clip",       0.5),
+        "batch_size":      train_cfg.get("batch_size",      8),
+        "epochs":          train_cfg.get("epochs",          10000),
+        "patience":        train_cfg.get("patience",        150),
+        "warmup_epochs":   train_cfg.get("warmup_epochs",   100),
+    }
+
+    print(f"  Architecture: hidden={config['hidden_channels']} | "
+          f"layers={config['num_layers']} | dropout={config['dropout']} | "
+          f"batchnorm={config['use_batchnorm']}")
+    print(f"  Training:     lr={config['lr']} | wd={config['weight_decay']} | "
+          f"batch={config['batch_size']} | patience={config['patience']} | "
+          f"warmup={config['warmup_epochs']}")
+    print(f"  Window size:  {config['window_size']}")
+
+    return config
+
+
+# =========================
+# LOSS + METRICS
 # =========================
 def compute_loss(pred, y, mask):
     return F.mse_loss(pred[mask], y[mask])
 
 
-def compute_metrics(pred, y, mask, scaler):
-    pred_orig = inverse_target_scaler(pred[mask], scaler)
-    y_orig    = inverse_target_scaler(y[mask],    scaler)
+@torch.no_grad()
+def evaluate(model, graphs, scaler):
+    model.eval()
+    all_preds, all_true = [], []
+    total_loss = 0.0
+
+    for data in graphs:
+        out  = model(data.x, data.edge_index)
+        loss = compute_loss(out, data.y, data.train_mask)
+        total_loss += loss.item()
+        all_preds.append(out[data.train_mask])
+        all_true.append(data.y[data.train_mask])
+
+    preds     = torch.cat(all_preds)
+    true      = torch.cat(all_true)
+    pred_orig = inverse_target_scaler(preds, scaler)
+    y_orig    = inverse_target_scaler(true,  scaler)
     mae       = torch.mean(torch.abs(pred_orig - y_orig)).item()
     rmse      = torch.sqrt(torch.mean((pred_orig - y_orig) ** 2)).item()
-    return mae, rmse
+    loss      = total_loss / max(len(graphs), 1)
+
+    return loss, mae, rmse
 
 
 # =========================
 # SINGLE SEED RUN
 # =========================
-def run_with_seed(seed, train_data, val_data, test_data, target_scaler,
-                  config: dict, checkpoint_path="stability_best.pt"):
-    """Train and evaluate with a specific random seed."""
-
+def run_with_seed(seed, train_graphs, val_graphs, test_graphs,
+                  target_scaler, config: dict):
+    """
+    Re-trains the model from scratch with the given seed,
+    using architecture and hyperparameters from config.
+    """
     torch.manual_seed(seed)
 
-    model     = GraphSAGEModel(
-        in_channels     = train_data.num_node_features,
+    model = GraphSAGEModel(
+        in_channels     = config["in_channels"],
         hidden_channels = config["hidden_channels"],
         out_channels    = 1,
         num_layers      = config["num_layers"],
         dropout         = config["dropout"],
         use_batchnorm   = config["use_batchnorm"],
     )
-    base_lr       = config["lr"]
-    warmup_epochs = config.get("warmup_epochs", 100)
 
-    # Start with very small lr — warmup will increase it gradually
+    loader        = DataLoader(train_graphs,
+                               batch_size=config["batch_size"],
+                               shuffle=True)
+    base_lr       = config["lr"]
+    warmup_epochs = config["warmup_epochs"]
+
     optimizer = torch.optim.Adam(
         model.parameters(),
         lr           = base_lr / warmup_epochs,
         weight_decay = config["weight_decay"],
     )
 
-    # min_lr raised to 1e-5 to prevent lr collapsing near-zero
-    # which caused premature early stopping for bad seeds (e.g. seed=256)
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
         optimizer,
         mode     = "min",
@@ -111,67 +191,57 @@ def run_with_seed(seed, train_data, val_data, test_data, target_scaler,
 
     best_val_loss    = float("inf")
     patience_counter = 0
+    best_state       = None
+    stopped_epoch    = config["epochs"]
 
     for epoch in range(1, config["epochs"] + 1):
 
-        # Warmup: linearly increase lr from ~0 to base_lr over warmup_epochs
+        # Warmup
         if epoch <= warmup_epochs:
-            warmup_lr = base_lr * epoch / warmup_epochs
             for pg in optimizer.param_groups:
-                pg["lr"] = warmup_lr
+                pg["lr"] = base_lr * epoch / warmup_epochs
 
-        # Train
+        # Train one epoch
         model.train()
-        optimizer.zero_grad()
-        out  = model(train_data.x, train_data.edge_index)
-        loss = compute_loss(out, train_data.y, train_data.train_mask)
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(),
-                                       max_norm=config["grad_clip"])
-        optimizer.step()
+        for batch in loader:
+            optimizer.zero_grad()
+            out  = model(batch.x, batch.edge_index)
+            loss = compute_loss(out, batch.y, batch.train_mask)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(),
+                                           max_norm=config["grad_clip"])
+            optimizer.step()
 
         # Validate
-        model.eval()
-        with torch.no_grad():
-            val_out  = model(val_data.x, val_data.edge_index)
-            val_loss = compute_loss(val_out, val_data.y,
-                                    val_data.train_mask).item()
+        val_loss, _, _ = evaluate(model, val_graphs, target_scaler)
 
-        # Only step scheduler after warmup is complete
         if epoch > warmup_epochs:
             scheduler.step(val_loss)
 
         if val_loss < best_val_loss:
             best_val_loss    = val_loss
             patience_counter = 0
-            torch.save(model.state_dict(), checkpoint_path)
+            best_state       = copy.deepcopy(model.state_dict())
         else:
             patience_counter += 1
 
         if patience_counter >= config["patience"]:
+            stopped_epoch = epoch
             break
 
-    # Reload best checkpoint and evaluate
-    model.load_state_dict(torch.load(checkpoint_path, weights_only=True))
+    model.load_state_dict(best_state)
     model.eval()
 
-    with torch.no_grad():
-        test_out          = model(test_data.x, test_data.edge_index)
-        test_mae, test_rmse = compute_metrics(
-            test_out, test_data.y, test_data.train_mask, target_scaler
-        )
-        val_mae, val_rmse = compute_metrics(
-            model(val_data.x, val_data.edge_index),
-            val_data.y, val_data.train_mask, target_scaler
-        )
+    _, val_mae,  val_rmse  = evaluate(model, val_graphs,  target_scaler)
+    _, test_mae, test_rmse = evaluate(model, test_graphs, target_scaler)
 
     return {
-        "seed":      seed,
-        "val_mae":   val_mae,
-        "val_rmse":  val_rmse,
-        "test_mae":  test_mae,
-        "test_rmse": test_rmse,
-        "stopped_epoch": epoch,
+        "seed":          seed,
+        "val_mae":       val_mae,
+        "val_rmse":      val_rmse,
+        "test_mae":      test_mae,
+        "test_rmse":     test_rmse,
+        "stopped_epoch": stopped_epoch,
     }
 
 
@@ -184,7 +254,7 @@ def print_report(results: list, metric: str = "test_mae"):
     std    = np.std(values)
     min_v  = np.min(values)
     max_v  = np.max(values)
-    cv     = (std / mean) * 100  # coefficient of variation
+    cv     = (std / mean) * 100
 
     print(f"\n{'='*55}")
     print(f"SEED STABILITY REPORT  ({metric})")
@@ -196,7 +266,8 @@ def print_report(results: list, metric: str = "test_mae"):
     print(f"  Max:    {max_v:.4f}  (seed={results[np.argmax(values)]['seed']})")
     print(f"  CV:     {cv:.1f}%  (std/mean — lower is more stable)")
     print(f"\n  Per-seed results:")
-    print(f"  {'Seed':>6}  {'Val MAE':>9}  {'Test MAE':>10}  {'Test RMSE':>11}  {'Epoch':>6}")
+    print(f"  {'Seed':>6}  {'Val MAE':>9}  {'Test MAE':>10}"
+          f"  {'Test RMSE':>11}  {'Epoch':>6}")
     print(f"  {'-'*50}")
     for r in sorted(results, key=lambda x: x["seed"]):
         print(f"  {r['seed']:>6}  {r['val_mae']:>9.4f}  "
@@ -219,61 +290,68 @@ def print_report(results: list, metric: str = "test_mae"):
 # =========================
 # MAIN
 # =========================
-def run_stability(n_runs: int = 10, output_csv: str = "stability_results.csv"):
+def run_stability(n_runs: int = 10,
+                  model_path: str = None,
+                  output_csv: str = "stability_results.csv"):
 
+    # Default: trained_model.pt
+    if model_path is None:
+        model_path = str(Path(__file__).parent / "trained_model.pt")
+
+    if not Path(model_path).exists():
+        print(f"Checkpoint not found: {model_path}")
+        print("Run 'python train_gnn.py' first.")
+        return
+
+    # Config from checkpoint
+    config = load_config_from_checkpoint(model_path)
+
+    # Data loading
     data_path = validate()
-    print(f"Active dataset: {data_path}")
-    print("Loading graphs...")
+    print(f"\nActive dataset: {data_path}")
+    print("Building windowed graphs...")
 
-    train_data, val_data, test_data, _, _, _, target_scaler = \
-        build_graph_splits(data_path)
+    train_graphs, val_graphs, test_graphs, _, _, _, target_scaler = \
+        build_windowed_graphs(data_path, window_size=config["window_size"])
 
-    # Mirror these from train_gnn.py
-    config = {
-        "hidden_channels": 64,
-        "num_layers":      1,
-        "dropout":         0.1,
-        "lr":              0.005,
-        "weight_decay":    0.0001,
-        "grad_clip":       0.5,
-        "use_batchnorm":   True,
-        "epochs":          10000,
-        "patience":        150,
-        "warmup_epochs":   10,
-    }
+    print(f"  Train windows: {len(train_graphs)}")
+    print(f"  Val windows:   {len(val_graphs)}")
+    print(f"  Test windows:  {len(test_graphs)}")
+    print(f"  Nodes/graph:   {train_graphs[0].num_nodes}")
+    print(f"  Features:      {train_graphs[0].num_node_features}")
 
-    print(f"\nConfig: {config}")
-    print(f"Running {n_runs} seeds...\n")
+    # Checking: checkpoint in_channels == actual data feature number
+    actual_features = train_graphs[0].num_node_features
+    if config["in_channels"] != actual_features:
+        raise ValueError(
+            f"Feature mismatch: checkpoint expects {config['in_channels']} "
+            f"input features, but current data has {actual_features}. "
+            "Re-train the model on the current dataset."
+        )
 
+    print(f"\nRunning {n_runs} seeds...")
     seeds   = [0, 7, 42, 99, 123, 256, 512, 1024, 2026, 9999][:n_runs]
     results = []
 
     for i, seed in enumerate(seeds, 1):
-        print(f"[{i:02d}/{n_runs}] seed={seed}", end=" ... ", flush=True)
+        print(f"\n[{i:02d}/{n_runs}] seed={seed}", end=" ... ", flush=True)
         result = run_with_seed(
-            seed, train_data, val_data, test_data,
-            target_scaler, config
+            seed, train_graphs, val_graphs, test_graphs,
+            target_scaler, config,
         )
         results.append(result)
         print(f"val_mae={result['val_mae']:.4f}  "
-              f"test_mae={result['test_mae']:.4f}")
+              f"test_mae={result['test_mae']:.4f}  "
+              f"epoch={result['stopped_epoch']}")
 
-    # Print report
     print_report(results, metric="test_mae")
 
-    # Save CSV
     output_path = Path(__file__).parent / output_csv
     with open(output_path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=results[0].keys())
         writer.writeheader()
         writer.writerows(results)
-
     print(f"\nResults saved to: {output_path}")
-
-    # Cleanup
-    import os
-    if os.path.exists("stability_best.pt"):
-        os.remove("stability_best.pt")
 
 
 # =========================
@@ -290,10 +368,19 @@ if __name__ == "__main__":
         help="Number of seeds to test (max 10, default: 10)"
     )
     parser.add_argument(
+        "--model",
+        default=None,
+        help="Path to trained_model.pt checkpoint (default: same folder as this script)"
+    )
+    parser.add_argument(
         "--output",
         default="stability_results.csv",
         help="Output CSV filename (default: stability_results.csv)"
     )
     args = parser.parse_args()
 
-    run_stability(n_runs=min(args.runs, 10), output_csv=args.output)
+    run_stability(
+        n_runs     = min(args.runs, 10),
+        model_path = args.model,
+        output_csv = args.output,
+    )
