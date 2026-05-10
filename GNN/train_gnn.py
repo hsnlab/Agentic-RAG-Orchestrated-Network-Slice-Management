@@ -189,7 +189,7 @@ def run_training():
     print("Building windowed graphs...")
 
     # Tune window_size based on dataset size
-    WINDOW_SIZE = 150
+    WINDOW_SIZE = 1000
 
     train_graphs, val_graphs, test_graphs, \
     ip_to_idx, node_scaler, edge_scaler, target_scaler = \
@@ -210,7 +210,7 @@ def run_training():
     DROPOUT         = 0.1
     WEIGHT_DECAY    = 0.0001
     GRAD_CLIP       = 0.5
-    BATCH_SIZE      = 8
+    BATCH_SIZE      = 16
 
     model = GraphSAGEModel(
         in_channels     = train_graphs[0].num_node_features,

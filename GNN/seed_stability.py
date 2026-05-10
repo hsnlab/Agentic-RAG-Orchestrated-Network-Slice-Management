@@ -35,7 +35,7 @@ from graph_builder import build_windowed_graphs, inverse_target_scaler
 # =========================
 class GraphSAGEModel(nn.Module):
     def __init__(self, in_channels, hidden_channels, out_channels,
-                 num_layers=1, dropout=0.1, use_batchnorm=True):
+                 num_layers=3, dropout=0.3, use_batchnorm=True):
         super().__init__()
 
         self.dropout       = dropout
@@ -96,12 +96,12 @@ def load_config_from_checkpoint(model_path: str) -> dict:
         "dropout":         cfg["dropout"],
         "use_batchnorm":   cfg["use_batchnorm"],
         # Window size — from checkpoint if saved
-        "window_size":     checkpoint.get("window_size", 150),
+        "window_size":     checkpoint.get("window_size", 1000),
         # Training hyperparams — from train_config if saved, else defaults
         "lr":              train_cfg.get("lr",              0.0015),
         "weight_decay":    train_cfg.get("weight_decay",    0.0001),
         "grad_clip":       train_cfg.get("grad_clip",       0.5),
-        "batch_size":      train_cfg.get("batch_size",      8),
+        "batch_size":      train_cfg.get("batch_size",      16),
         "epochs":          train_cfg.get("epochs",          10000),
         "patience":        train_cfg.get("patience",        150),
         "warmup_epochs":   train_cfg.get("warmup_epochs",   100),
