@@ -144,7 +144,7 @@ def loss_fn(recon, x, mu, logvar):
 
     return recon_loss + 0.05 * kld
 
-epochs = 50
+epochs = 10
 batch_size = 64
 
 for epoch in range(epochs):
@@ -170,47 +170,95 @@ for epoch in range(epochs):
     print(f"Epoch {epoch+1} | Loss: {total_loss:.4f}")
 
 # =========================================================
-# 8. GENERATION
+# 8. CONTROL THREAD (STOP WITH Q)
+# =========================================================
+
+import threading
+import time
+
+class State:
+    def __init__(self):
+        self.running = True
+
+def control(state):
+    while state.running:
+        if input() == "q":
+            state.running = False
+            print("Stopping generation...")
+
+state = State()
+
+threading.Thread(
+    target=control,
+    args=(state,),
+    daemon=True
+).start()
+
+# =========================================================
+# 9. CSV INIT
+# =========================================================
+
+output_file = "generated_flows.csv"
+
+write_header = True
+
+# =========================================================
+# 10. STREAMING GENERATION LOOP
 # =========================================================
 
 model.eval()
 
-N_SAMPLES = 5000
-z = torch.randn(N_SAMPLES, latent_dim)
+print("\n[RUNNING STREAM GENERATOR]")
+print("Press 'q' + Enter to stop\n")
 
-with torch.no_grad():
-    gen = model.decode(z).numpy()
+while state.running:
 
-gen = scaler.inverse_transform(gen)
-gen = np.nan_to_num(gen)
+    # sample latent
+    z = torch.randn(1, latent_dim)
 
-gen_df = pd.DataFrame(gen, columns=feature_cols)
+    with torch.no_grad():
+        flow = model.decode(z).numpy()
 
-# =========================================================
-# 9. RESTORE ORIGINAL IPs (NEW)
-# =========================================================
+    flow = scaler.inverse_transform(flow)
+    flow = np.nan_to_num(flow)
 
-gen_df["Src IP"] = np.random.choice(src_ip_pool, size=len(gen_df))
-gen_df["Dst IP"] = np.random.choice(dst_ip_pool, size=len(gen_df))
+    df_row = pd.DataFrame(flow, columns=feature_cols)
 
-# =========================================================
-# 10. POSTPROCESSING
-# =========================================================
+    # =========================
+    # RESTORE IPs
+    # =========================
 
-gen_df["Protocol"] = gen_df["Protocol"].round().clip(0, 255)
+    df_row["Src IP"] = np.random.choice(src_ip_pool)
+    df_row["Dst IP"] = np.random.choice(dst_ip_pool)
 
-gen_df["Src Port"] = gen_df["Src Port"].clip(0, 65535).astype(int)
-gen_df["Dst Port"] = gen_df["Dst Port"].clip(0, 65535).astype(int)
+    # =========================
+    # POSTPROCESS
+    # =========================
 
-for col in log_cols:
-    gen_df[col] = np.expm1(gen_df[col].clip(lower=0))
+    df_row["Protocol"] = df_row["Protocol"].round().clip(0, 255)
 
-gen_df = gen_df.clip(lower=0)
+    df_row["Src Port"] = df_row["Src Port"].clip(0, 65535).astype(int)
+    df_row["Dst Port"] = df_row["Dst Port"].clip(0, 65535).astype(int)
 
-# =========================================================
-# 11. SAVE
-# =========================================================
+    for col in log_cols:
+        df_row[col] = np.expm1(df_row[col].clip(lower=0))
 
-gen_df.to_csv("generated_flows.csv", index=False)
+    numeric_cols = df_row.select_dtypes(include=[np.number]).columns
+    df_row[numeric_cols] = df_row[numeric_cols].clip(lower=0)
 
-print(f"Generated {len(gen_df)} flows → generated_flows.csv")
+    # =========================
+    # SAVE (APPEND MODE)
+    # =========================
+
+    df_row.to_csv(
+        output_file,
+        mode="a",
+        header=write_header,
+        index=False
+    )
+
+    write_header = False
+
+    print(df_row.iloc[0].to_dict())
+
+    time.sleep(0.05)
