@@ -366,17 +366,17 @@ ROLE_DISTRIBUTION = [
 
 ROLE_CONNECTIONS = {
 
-    "client": (4, 10),
+    "client": (3, 8),
 
-    "web_server": (10, 25),
+    "web_server": (6, 15),
 
-    "db_server": (5, 15),
+    "db_server": (3, 10),
 
-    "dns_server": (20, 60),
+    "dns_server": (10, 30),
 
-    "iot": (2, 6),
+    "iot": (2, 5),
 
-    "scanner": (20, 80)
+    "scanner": (10, 40)
 }
 
 # =========================================================
