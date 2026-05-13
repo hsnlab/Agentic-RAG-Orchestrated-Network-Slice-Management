@@ -1,5 +1,5 @@
 """
-Batch PCAP → CSV converter.
+Batch PCAP -> CSV converter.
 
 Converts all traffic_*.pcap files in the repo root
 to individual CSV files in GNN/data_csv/.
@@ -41,12 +41,12 @@ def convert_all(pcap_dir: str, csv_dir: str):
     results = []
 
     for pcap_path in pcap_files:
-        # traffic_AGV_normal.pcap → AGV_normal.csv
+        # traffic_AGV_normal.pcap -> AGV_normal.csv
         csv_name = pcap_path.stem.replace("traffic_", "") + ".csv"
         csv_path = csv_dir / csv_name
 
         print(f"{'='*50}")
-        print(f"Converting: {pcap_path.name} → {csv_name}")
+        print(f"Converting: {pcap_path.name} -> {csv_name}")
         print(f"{'='*50}")
 
         try:
@@ -68,7 +68,7 @@ def convert_all(pcap_dir: str, csv_dir: str):
         print(f"{pcap_name:<30} {csv_name:<25} {n_flows:>6}  {status}")
     print("="*65)
     print(f"\nCSVs saved to: {csv_dir.resolve()}")
-    print("Update GNN/config.py → ACTIVE_CSV to switch dataset.")
+    print("Update GNN/config.py -> ACTIVE_CSV to switch dataset.")
 
 
 if __name__ == "__main__":
@@ -76,7 +76,7 @@ if __name__ == "__main__":
     gnn_dir   = Path(__file__).parent
 
     parser = argparse.ArgumentParser(
-        description="Batch PCAP → CSV converter for all robot/scenario combinations"
+        description="Batch PCAP -> CSV converter for all robot/scenario combinations"
     )
     parser.add_argument(
         "--pcap_dir",

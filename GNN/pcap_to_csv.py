@@ -124,7 +124,7 @@ def compute_flow_stats(pkts: list, src_ip: str, dst_ip: str, proto: str) -> dict
 # =========================
 def aggregate_flows(packets) -> list[dict]:
     """
-    Packet list → flow list with total run time aggregation.
+    Packet list -> flow list with total run time aggregation.
     
     All packets of all combinations (src_ip, dst_ip, proto, dport)
     It is collected into a single flow for the entire duration of the PCAP.
@@ -158,7 +158,7 @@ def aggregate_flows(packets) -> list[dict]:
 # =========================
 def pcap_to_csv(pcap_path: str, csv_path: str) -> pd.DataFrame:
     """
-    Scan PCAP file → total time flow aggregation → CSV backup.
+    Scan PCAP file -> total time flow aggregation -> CSV backup.
     """
     print(f"Reading PCAP: {pcap_path}")
     packets = rdpcap(pcap_path)
@@ -193,7 +193,7 @@ def pcap_to_csv(pcap_path: str, csv_path: str) -> pd.DataFrame:
 # =========================
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="PCAP → CSV"
+        description="PCAP -> CSV"
     )
     parser.add_argument(
         "--pcap",

@@ -69,13 +69,13 @@ def evaluate(model, X, y, split_name="test"):
         print(f"    Max:  {y_max:.2f}")
         print(f"\n  Interpretation:")
         if mae_pct < 5:
-            print(f"    MAE {mae_pct:.1f}% of mean → Excellent")
+            print(f"    MAE {mae_pct:.1f}% of mean -> Excellent")
         elif mae_pct < 15:
-            print(f"    MAE {mae_pct:.1f}% of mean → Good")
+            print(f"    MAE {mae_pct:.1f}% of mean -> Good")
         elif mae_pct < 30:
-            print(f"    MAE {mae_pct:.1f}% of mean → Acceptable")
+            print(f"    MAE {mae_pct:.1f}% of mean -> Acceptable")
         else:
-            print(f"    MAE {mae_pct:.1f}% of mean → Weak")
+            print(f"    MAE {mae_pct:.1f}% of mean -> Weak")
 
     return mae, rmse, r2, medae, p95
 

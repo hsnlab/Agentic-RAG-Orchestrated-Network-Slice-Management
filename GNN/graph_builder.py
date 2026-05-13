@@ -31,7 +31,7 @@ EDGE_FEATURE_COLS = [
 
 
 # =========================
-# IP → NODE INDEX
+# IP -> NODE INDEX
 # =========================
 def build_ip_index(df: pd.DataFrame) -> dict:
     all_ips = pd.concat([df["Source IP"], df["Destination IP"]]).unique()
@@ -175,7 +175,7 @@ def apply_target_scaler(y: torch.Tensor, scaler: StandardScaler):
 
 
 # =========================
-# STATIC GRAPH CONVERSION (df → single graph)
+# STATIC GRAPH CONVERSION (df -> single graph)
 # =========================
 def df_to_graph(df: pd.DataFrame, ip_to_idx: dict,
                 node_scaler=None, edge_scaler=None, target_scaler=None,
@@ -205,7 +205,7 @@ def df_to_graph(df: pd.DataFrame, ip_to_idx: dict,
 
 
 # =========================
-# PIPELINE: CSV → 3 GRAPHS (static split)
+# PIPELINE: CSV -> 3 GRAPHS (static split)
 # =========================
 def build_graph_splits(data_path: str):
     df = preprocess(data_path)

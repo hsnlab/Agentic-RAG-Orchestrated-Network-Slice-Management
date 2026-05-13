@@ -29,6 +29,7 @@ from sla_decision import SLADecisionEngine, make_decisions_from_model, SLA_THRES
 
 
 VALID_SLICE_TYPES = list(SLA_THRESHOLDS.keys())
+DEFAULT_MODEL_PATH = str(Path(__file__).parent / "trained_model.pt")
 
 
 # =========================
@@ -117,40 +118,38 @@ def load_inference_data(data_path: str, ip_to_idx: dict,
 def print_summary(decisions_df: pd.DataFrame, engine: SLADecisionEngine):
     summary = engine.summary(decisions_df)
 
-    print(f"\n{'='*55}")
+    print(f"\n{'='*60}")
     print(f"SLA RISK SUMMARY — Slice: {summary['slice_type']}")
-    print(f"{'='*55}")
+    print(f"{'='*60}")
     print(f"  Total nodes evaluated: {summary['total_nodes']}")
-    print(f"  HIGH:   {summary['HIGH']:4d} nodes  ({summary['HIGH_pct']:5.1f}%)")
-    print(f"  MEDIUM: {summary['MEDIUM']:4d} nodes  ({summary['MEDIUM_pct']:5.1f}%)")
-    print(f"  LOW:    {summary['LOW']:4d} nodes  ({summary['LOW_pct']:5.1f}%)")
-    print(f"{'='*55}")
+    print(f"  HIGH:      {summary['HIGH']:4d} nodes  ({summary['HIGH_pct']:5.1f}%)")
+    print(f"  MEDIUM:    {summary['MEDIUM']:4d} nodes  ({summary['MEDIUM_pct']:5.1f}%)")
+    print(f"  LOW:       {summary['LOW']:4d} nodes  ({summary['LOW_pct']:5.1f}%)")
+    print(f"  Escalated: {summary['escalated']:4d} nodes  "
+          f"(secondary criterion raised the risk level)")
+    print(f"{'='*60}")
 
-    if summary["HIGH"] > 0:
-        print("\n  HIGH RISK NODES:")
-        for _, row in decisions_df[decisions_df["risk_level"] == "HIGH"].iterrows():
-            print(f"    {row['node_ip']:20} | "
+    for level in ["HIGH", "MEDIUM"]:
+        subset = decisions_df[decisions_df["risk_level"] == level]
+        if len(subset) == 0:
+            continue
+        print(f"\n  {level} RISK NODES:")
+        for _, row in subset.iterrows():
+            esc_tag = " [escalated]" if row.get("escalated", False) else ""
+            print(f"{row['node_ip']:20} | "
                   f"{row['predicted_bps']:10.2f} Bytes/s | "
-                  f"{row['capacity_ratio']*100:5.1f}% capacity")
-            print(f"    → {row['action']}")
-
-    if summary["MEDIUM"] > 0:
-        print("\n  MEDIUM RISK NODES:")
-        for _, row in decisions_df[decisions_df["risk_level"] == "MEDIUM"].iterrows():
-            print(f"    {row['node_ip']:20} | "
-                  f"{row['predicted_bps']:10.2f} Bytes/s | "
-                  f"{row['capacity_ratio']*100:5.1f}% capacity")
-            print(f"    → {row['action']}")
+                  f"{row['capacity_ratio']*100:5.1f}% capacity | "
+                  f"{row['primary_criterion']}{esc_tag}"
+                  f"\t--->\t{row['action']}")
 
 
 # =========================
 # SINGLE SLICE RUN
 # =========================
 def run_orchestration(slice_type: str = "eMBB",
-                      model_path: str = "trained_model.pt"):
-    """
-    Full inference pipeline for a single slice type.
-    """
+                      model_path: str = DEFAULT_MODEL_PATH):
+    """Full inference pipeline for a single slice type."""
+
     if not Path(model_path).exists():
         print(f"Model file not found: {model_path}")
         print("Run 'python GNN/train_gnn.py' first to train and save the model.")
@@ -176,7 +175,14 @@ def run_orchestration(slice_type: str = "eMBB",
     print("\n=== FULL DECISION TABLE ===")
     print(decisions_df.to_string(index=False))
 
-    engine = SLADecisionEngine(slice_type=slice_type)
+    # Engine re-instantiated for summary only — thresholds already printed
+    # during make_decisions_from_model
+    from sla_decision import DynamicThresholds
+    import numpy as np
+    engine = SLADecisionEngine(
+        slice_type      = slice_type,
+        predictions_bps = decisions_df["predicted_bps"].values,
+    )
     print_summary(decisions_df, engine)
 
     return decisions_df
@@ -185,7 +191,7 @@ def run_orchestration(slice_type: str = "eMBB",
 # =========================
 # ALL SLICES RUN
 # =========================
-def run_all_slices(model_path: str = "trained_model.pt"):
+def run_all_slices(model_path: str = DEFAULT_MODEL_PATH):
     """
     Run orchestration for all slice types using a single model
     and data load — avoids redundant I/O.
@@ -204,17 +210,19 @@ def run_all_slices(model_path: str = "trained_model.pt"):
     )
 
     for slice_type in VALID_SLICE_TYPES:
-        print(f"\n{'#'*55}")
+        print(f"\n{'#'*60}")
         print(f"# Slice: {slice_type}")
-        print(f"{'#'*55}")
+        print(f"{'#'*60}")
 
         decisions_df = make_decisions_from_model(
             model, test_data, target_scaler, ip_to_idx, slice_type=slice_type
         )
-
         print(decisions_df.to_string(index=False))
 
-        engine = SLADecisionEngine(slice_type=slice_type)
+        engine = SLADecisionEngine(
+            slice_type      = slice_type,
+            predictions_bps = decisions_df["predicted_bps"].values,
+        )
         print_summary(decisions_df, engine)
 
 
@@ -222,8 +230,6 @@ def run_all_slices(model_path: str = "trained_model.pt"):
 # ENTRY POINT
 # =========================
 if __name__ == "__main__":
-    DEFAULT_MODEL_PATH = str(Path(__file__).parent / "trained_model.pt")
-
     parser = argparse.ArgumentParser(
         description="GNN-based SLA risk orchestration"
     )
@@ -236,7 +242,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--model",
         default=DEFAULT_MODEL_PATH,
-        help="Path to trained model checkpoint (default: trained_model.pt)"
+        help="Path to trained model checkpoint"
     )
     parser.add_argument(
         "--all-slices",

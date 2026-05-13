@@ -143,9 +143,9 @@ def select_features(df: pd.DataFrame) -> pd.DataFrame:
 def categorize_port(df: pd.DataFrame) -> pd.DataFrame:
     """
     Replaces Source Port and Destination Port with categorical values:
-        0 = well-known  (0–1023)
-        1 = registered  (1024–49151)
-        2 = dynamic     (49152–65535)
+        0 = well-known  (0-1023)
+        1 = registered  (1024-49151)
+        2 = dynamic     (49152-65535)
 
     Only applied if port columns are present in the dataframe.
     """
@@ -206,10 +206,10 @@ def preprocess(path: str,
                fill_missing_features: bool = False) -> pd.DataFrame:
     """
     Full preprocessing pipeline:
-        load → standardize column names → clean → outlier filtering (optional)
-        → subnet aggregation (optional) → sparse row filtering → zero imputation
-        → feature selection → port categorization → protocol encoding
-        → log1p target transform
+        load -> standardize column names -> clean -> outlier filtering (optional)
+        -> subnet aggregation (optional) -> sparse row filtering -> zero imputation
+        -> feature selection -> port categorization -> protocol encoding
+        -> log1p target transform
 
     Args:
         path                  : Path to CSV file.

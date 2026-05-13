@@ -22,7 +22,7 @@ from pathlib import Path
 # ============================================================
 # EDIT THIS LINE TO SWITCH DATASET
 # ============================================================
-ACTIVE_CSV = "generated_flows.csv"
+ACTIVE_CSV = "flows.csv"
 # ============================================================
 
 # Resolved absolute path — do not edit
