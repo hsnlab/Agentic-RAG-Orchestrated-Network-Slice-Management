@@ -7,7 +7,7 @@ import torch.optim as optim
 from sklearn.preprocessing import StandardScaler
 
 # =========================================================
-# 1. LOAD REAL FLOW DATA
+# 1. LOAD DATA
 # =========================================================
 
 df = pd.read_csv(
@@ -18,10 +18,23 @@ df = pd.read_csv(
 df = df.replace([np.inf, -np.inf], np.nan).fillna(0)
 
 # =========================================================
-# 2. FEATURE SET (CIC FLOW FORMAT)
+# 2. IP → SUBNET FEATURES (NEW)
 # =========================================================
 
-feature_cols = [
+df["Src subnet"] = df["Src IP"].astype(str).apply(lambda x: ".".join(x.split(".")[:3]))
+df["Dst subnet"] = df["Dst IP"].astype(str).apply(lambda x: ".".join(x.split(".")[:3]))
+
+df = pd.get_dummies(df, columns=["Src subnet", "Dst subnet"])
+
+# keep original IPs for generation later
+src_ip_pool = df["Src IP"].values.copy()
+dst_ip_pool = df["Dst IP"].values.copy()
+
+# =========================================================
+# 3. FEATURE SET
+# =========================================================
+
+base_features = [
     "Flow Duration",
     "Flow Byts/s",
     "Flow Pkts/s",
@@ -40,23 +53,23 @@ feature_cols = [
     "Protocol"
 ]
 
+subnet_features = [c for c in df.columns if "subnet_" in c]
+
+feature_cols = base_features + subnet_features
+
 df["Protocol"] = df["Protocol"].astype(float)
 
 # =========================================================
-# 3. LOG TRANSFORM (only heavy-tailed features)
+# 4. LOG TRANSFORM
 # =========================================================
 
-log_cols = [
-    "Flow Duration",
-    "Flow Byts/s",
-    "Flow Pkts/s"
-]
+log_cols = ["Flow Duration", "Flow Byts/s", "Flow Pkts/s"]
 
 for col in log_cols:
     df[col] = np.log1p(df[col].clip(lower=0))
 
 # =========================================================
-# 4. NORMALIZATION
+# 5. NORMALIZATION
 # =========================================================
 
 scaler = StandardScaler()
@@ -64,7 +77,8 @@ X = scaler.fit_transform(df[feature_cols].values)
 X = torch.tensor(X, dtype=torch.float32)
 
 # =========================================================
-# 5. GENERATIVE MODEL (VAE)
+# 6. VAE MODEL
+# (UNCHANGED except input_dim)
 # =========================================================
 
 input_dim = X.shape[1]
@@ -75,7 +89,6 @@ class FlowVAE(nn.Module):
     def __init__(self):
         super().__init__()
 
-        # encoder
         self.enc = nn.Sequential(
             nn.Linear(input_dim, 128),
             nn.ReLU(),
@@ -88,7 +101,6 @@ class FlowVAE(nn.Module):
         self.mu = nn.Linear(32, latent_dim)
         self.logvar = nn.Linear(32, latent_dim)
 
-        # decoder
         self.dec = nn.Sequential(
             nn.Linear(latent_dim, 64),
             nn.ReLU(),
@@ -116,7 +128,7 @@ class FlowVAE(nn.Module):
         return self.decode(z), mu, logvar
 
 # =========================================================
-# 6. TRAIN
+# 7. TRAIN
 # =========================================================
 
 model = FlowVAE()
@@ -158,7 +170,7 @@ for epoch in range(epochs):
     print(f"Epoch {epoch+1} | Loss: {total_loss:.4f}")
 
 # =========================================================
-# 7. GENERATE NEW FLOWS
+# 8. GENERATION
 # =========================================================
 
 model.eval()
@@ -170,13 +182,19 @@ with torch.no_grad():
     gen = model.decode(z).numpy()
 
 gen = scaler.inverse_transform(gen)
-
 gen = np.nan_to_num(gen)
 
 gen_df = pd.DataFrame(gen, columns=feature_cols)
 
 # =========================================================
-# 8. POSTPROCESSING (CIC FORMAT FIXES)
+# 9. RESTORE ORIGINAL IPs (NEW)
+# =========================================================
+
+gen_df["Src IP"] = np.random.choice(src_ip_pool, size=len(gen_df))
+gen_df["Dst IP"] = np.random.choice(dst_ip_pool, size=len(gen_df))
+
+# =========================================================
+# 10. POSTPROCESSING
 # =========================================================
 
 gen_df["Protocol"] = gen_df["Protocol"].round().clip(0, 255)
@@ -187,11 +205,10 @@ gen_df["Dst Port"] = gen_df["Dst Port"].clip(0, 65535).astype(int)
 for col in log_cols:
     gen_df[col] = np.expm1(gen_df[col].clip(lower=0))
 
-# fix negatives
 gen_df = gen_df.clip(lower=0)
 
 # =========================================================
-# 9. SAVE
+# 11. SAVE
 # =========================================================
 
 gen_df.to_csv("generated_flows.csv", index=False)
