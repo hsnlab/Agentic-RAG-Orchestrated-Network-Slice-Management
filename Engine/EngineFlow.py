@@ -623,7 +623,7 @@ SESSION_TYPES = {
 
     "scan": {
         "duration": (50, 250),
-        "drift": 1.03
+        "drift": 1.006
     }
 }
 
@@ -693,12 +693,12 @@ def generate_session():
         # STRUCTURED TEMPORAL EVOLUTION
         # =================================================
 
-        eps_scale = 0.02
+        eps_scale = 0.01
 
         # bursty behavior
 
         if random.random() < src.burst_prob:
-            eps_scale *= 10
+            eps_scale *= 4
 
         eps = (
             torch.randn(1, latent_dim)
