@@ -3,6 +3,8 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.optim as optim
+import threading
+import time
 
 from sklearn.preprocessing import StandardScaler
 
@@ -18,23 +20,17 @@ df = pd.read_csv(
 df = df.replace([np.inf, -np.inf], np.nan).fillna(0)
 
 # =========================================================
-# 2. IP → SUBNET FEATURES (NEW)
+# 2. KEEP IPs (metadata only)
 # =========================================================
 
-df["Src subnet"] = df["Src IP"].astype(str).apply(lambda x: ".".join(x.split(".")[:3]))
-df["Dst subnet"] = df["Dst IP"].astype(str).apply(lambda x: ".".join(x.split(".")[:3]))
-
-df = pd.get_dummies(df, columns=["Src subnet", "Dst subnet"])
-
-# keep original IPs for generation later
 src_ip_pool = df["Src IP"].values.copy()
 dst_ip_pool = df["Dst IP"].values.copy()
 
 # =========================================================
-# 3. FEATURE SET
+# 3. FEATURES (CIC FORMAT ONLY)
 # =========================================================
 
-base_features = [
+feature_cols = [
     "Flow Duration",
     "Flow Byts/s",
     "Flow Pkts/s",
@@ -52,10 +48,6 @@ base_features = [
     "Dst Port",
     "Protocol"
 ]
-
-subnet_features = [c for c in df.columns if "subnet_" in c]
-
-feature_cols = base_features + subnet_features
 
 df["Protocol"] = df["Protocol"].astype(float)
 
@@ -78,7 +70,6 @@ X = torch.tensor(X, dtype=torch.float32)
 
 # =========================================================
 # 6. VAE MODEL
-# (UNCHANGED except input_dim)
 # =========================================================
 
 input_dim = X.shape[1]
@@ -128,14 +119,13 @@ class FlowVAE(nn.Module):
         return self.decode(z), mu, logvar
 
 # =========================================================
-# 7. TRAIN
+# 7. TRAINING
 # =========================================================
 
 model = FlowVAE()
 optimizer = optim.Adam(model.parameters(), lr=1e-3)
 
 def loss_fn(recon, x, mu, logvar):
-
     recon_loss = nn.functional.mse_loss(recon, x)
 
     kld = -0.5 * torch.mean(
@@ -144,7 +134,7 @@ def loss_fn(recon, x, mu, logvar):
 
     return recon_loss + 0.05 * kld
 
-epochs = 10
+epochs = 60
 batch_size = 64
 
 for epoch in range(epochs):
@@ -170,11 +160,8 @@ for epoch in range(epochs):
     print(f"Epoch {epoch+1} | Loss: {total_loss:.4f}")
 
 # =========================================================
-# 8. CONTROL THREAD (STOP WITH Q)
+# 8. STREAM GENERATOR CONTROL
 # =========================================================
-
-import threading
-import time
 
 class State:
     def __init__(self):
@@ -184,7 +171,7 @@ def control(state):
     while state.running:
         if input() == "q":
             state.running = False
-            print("Stopping generation...")
+            print("Stopping generator...")
 
 state = State()
 
@@ -195,25 +182,44 @@ threading.Thread(
 ).start()
 
 # =========================================================
-# 9. CSV INIT
+# 9. OUTPUT CONFIG
 # =========================================================
 
 output_file = "generated_flows.csv"
-
 write_header = True
 
+output_cols = [
+    "Src IP",
+    "Src Port",
+    "Dst IP",
+    "Dst Port",
+    "Protocol",
+    "Flow Duration",
+    "Flow Byts/s",
+    "Flow Pkts/s",
+    "Flow IAT Mean",
+    "Flow IAT Std",
+    "Fwd IAT Mean",
+    "Fwd IAT Std",
+    "Bwd IAT Mean",
+    "Bwd IAT Std",
+    "Active Mean",
+    "Active Std",
+    "Idle Mean",
+    "Idle Std"
+]
+
 # =========================================================
-# 10. STREAMING GENERATION LOOP
+# 10. GENERATION LOOP
 # =========================================================
 
 model.eval()
 
-print("\n[RUNNING STREAM GENERATOR]")
+print("\n[RUNNING FLOW GENERATOR]")
 print("Press 'q' + Enter to stop\n")
 
 while state.running:
 
-    # sample latent
     z = torch.randn(1, latent_dim)
 
     with torch.no_grad():
@@ -224,17 +230,11 @@ while state.running:
 
     df_row = pd.DataFrame(flow, columns=feature_cols)
 
-    # =========================
-    # RESTORE IPs
-    # =========================
-
+    # ---------------- IPs ----------------
     df_row["Src IP"] = np.random.choice(src_ip_pool)
     df_row["Dst IP"] = np.random.choice(dst_ip_pool)
 
-    # =========================
-    # POSTPROCESS
-    # =========================
-
+    # ---------------- POSTPROCESS ----------------
     df_row["Protocol"] = df_row["Protocol"].round().clip(0, 255)
 
     df_row["Src Port"] = df_row["Src Port"].clip(0, 65535).astype(int)
@@ -246,15 +246,16 @@ while state.running:
     numeric_cols = df_row.select_dtypes(include=[np.number]).columns
     df_row[numeric_cols] = df_row[numeric_cols].clip(lower=0)
 
-    # =========================
-    # SAVE (APPEND MODE)
-    # =========================
+    # ---------------- FORMAT FIX ----------------
+    df_row = df_row[output_cols]
 
+    # ---------------- SAVE ----------------
     df_row.to_csv(
         output_file,
         mode="a",
         header=write_header,
-        index=False
+        index=False,
+        sep=";"
     )
 
     write_header = False
