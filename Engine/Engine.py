@@ -162,6 +162,7 @@ class PacketBuilder:
 class SimulationState:
     def __init__(self):
         self.running = True
+        self.paused = False
 
 
 # =========================
@@ -191,7 +192,14 @@ def control(state,generator):
             state.running = False
             print("\nStopping simulation...")
         elif cmd == 'n':
-            print("\n New configuration")
+            state.paused= True
+            print("\n Please enter the new congiguration as before\n")
+            robot,scenario = select_configuration()
+            generator.update_configuration(robot,scenario)
+            
+            state.paused = False
+            print("\n Generation resumed")
+
 
 
 # =========================
@@ -203,6 +211,10 @@ def packet_process(env, generator, output, state):
     
     while state.running:
         
+        if state.paused:
+            yield env.timeout(0.1)
+            continue
+
         packet = generator.generate(pid, env.now)
         print(packet)
         
@@ -285,7 +297,8 @@ if __name__ == "__main__":
     print(f"\n[RUNNING] {robot_type} | {scenario} scenario")
     print(f"[OUTPUT] {output_file}")
     print("[CONTROL] Press 'q' + Enter to stop and save\n")
-    print("[CONTROL] Press 'n' + Enter to change the profiles")  
+    print("[CONTROL] Press 'n' + Enter to change the profiles\n")  
+
     
     
     try:
