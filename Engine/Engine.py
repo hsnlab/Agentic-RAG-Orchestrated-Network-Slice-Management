@@ -285,6 +285,7 @@ if __name__ == "__main__":
     print(f"\n[RUNNING] {robot_type} | {scenario} scenario")
     print(f"[OUTPUT] {output_file}")
     print("[CONTROL] Press 'q' + Enter to stop and save\n")
+    print("[CONTROL] Press 'n' + Enter to change the profiles")  
     
     
     try:
