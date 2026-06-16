@@ -184,29 +184,34 @@ class PcapOutput:
 # CONTROL
 # =========================
 
-def control(state,generator):
+def control(state,generator,output_manager):
     print("started")
     while state.running:
         cmd = input()
         if cmd == 'q':
             state.running = False
-            print("\nStopping simulation...")
+            
         elif cmd == 'n':
             state.paused= True
             print("\n Please enter the new congiguration as before\n")
             robot,scenario = select_configuration()
+            output_manager.output.close()
+            new_file=f"traffic_{robot}_{scenario}.pcap"
+            output_manager.output=PcapOutput(new_file)
             generator.update_configuration(robot,scenario)
-            
+            print(f"[NEW OUTPUT] {new_file}")            
             state.paused = False
-            print("\n Generation resumed")
-
+            
+class OutputManager:
+    def __init__(self,output):
+        self.output = output
 
 
 # =========================
 # PACKET GENERATION PROCESS
 # =========================
 
-def packet_process(env, generator, output, state):
+def packet_process(env, generator, output_manager, state):
     pid = 0
     
     while state.running:
@@ -220,7 +225,7 @@ def packet_process(env, generator, output, state):
         
         
         scapy_pkt = PacketBuilder.build(packet)
-        output.write(scapy_pkt)
+        output_manager.output.write(scapy_pkt)
         
         pid += 1
         
@@ -286,13 +291,15 @@ if __name__ == "__main__":
     
     generator = PacketGenerator(robot_type, scenario)
     output = PcapOutput(output_file)
+    output_manager = OutputManager(output)
+
     
     
-    control_thread = threading.Thread(target=control, args=(state,generator), daemon=True)
+    control_thread = threading.Thread(target=control, args=(state,generator,output_manager), daemon=True)
     control_thread.start()
     
     
-    env.process(packet_process(env, generator, output, state))
+    env.process(packet_process(env, generator, output_manager, state))
     
     print(f"\n[RUNNING] {robot_type} | {scenario} scenario")
     print(f"[OUTPUT] {output_file}")
@@ -307,5 +314,5 @@ if __name__ == "__main__":
         state.running = False
     
     
-    output.close()
+    output_manager.output.close()
     print(f"\n[SAVED] {output_file}")
