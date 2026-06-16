@@ -51,7 +51,23 @@ class PacketGenerator:
         self.slice_weights = ROBOT_TRAFFIC[robot_type][scenario]
         total = sum(self.slice_weights.values())
         self.slice_probs = {k: v/total for k, v in self.slice_weights.items()}
+
+    def update_configuration(self,robot_type,scenario):
+        self.robot_type = robot_type
+        self.scenario = scenario
+
+        self.slice_weights = ROBOT_TRAFFIC[robot_type][scenario]
+        total = sum(self.slice_weights.values())
+
+        self.slice_probs = {
+                k: v/total
+                for k,v in self.slice_weights.items()
+
+       }
         
+        print(f"\n[CONFIG UPDATED] Robot={robot_type}, Scenario={scenario}")
+
+
     def _get_interarrival_time(self, slice_type):
 
         sla = SLA_PROFILES[slice_type]
@@ -167,13 +183,15 @@ class PcapOutput:
 # CONTROL
 # =========================
 
-def control(state):
-    """Kilépés 'q' billentyűre"""
+def control(state,generator):
+    print("started")
     while state.running:
         cmd = input()
         if cmd == 'q':
             state.running = False
             print("\nStopping simulation...")
+        elif cmd == 'n':
+            print("\n New configuration")
 
 
 # =========================
@@ -258,7 +276,7 @@ if __name__ == "__main__":
     output = PcapOutput(output_file)
     
     
-    control_thread = threading.Thread(target=control, args=(state,), daemon=True)
+    control_thread = threading.Thread(target=control, args=(state,generator), daemon=True)
     control_thread.start()
     
     
