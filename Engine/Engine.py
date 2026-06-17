@@ -10,6 +10,30 @@ from scapy.utils import PcapWriter
 
 from config.robot_profiles import ROBOT_TRAFFIC
 from config.sla_profiles import SLA_PROFILES
+from influxdb_client import InfluxDBClient, Point
+from influxdb_client.client.write_api import SYNCHRONOUS
+
+
+class InfluxWriter:
+    
+    def __init__(self):
+        self.bucket = "testdata"
+        self.org = "home"
+        self.client = InfluxDBClient(url="http://localhost:8086", token ="5zbCQobqcq3Cv5xo0KV_CTyL89gzIYJov6nHzj1LEelL-IH9LglLEy9aZ_kW5gJPKVtMmUh2iM7hfY1cDMlZRA==", org=self.org)
+        self.write_api = self.client.write_api(write_options=SYNCHRONOUS)
+
+    def save_packet(self, packet):
+        point = (
+            Point("packet")
+            .tag("src_ip", packet.src_ip)
+            .tag("dst_ip", packet.dst_ip)
+            .tag("protocol", packet.protocol)
+            .tag("qos", packet.qos)
+            .field("packet_id", packet.id)
+            .field("size", packet.size)
+        )
+        self.write_api.write(bucket=self.bucket, org=self.org, record=point)
+
 
 
 # =========================
@@ -221,6 +245,7 @@ def packet_process(env, generator, output_manager, state):
             continue
 
         packet = generator.generate(pid, env.now)
+        influx.save_packet(packet)
         print(packet)
         
         
@@ -285,13 +310,14 @@ if __name__ == "__main__":
     output_file = f"traffic_{robot_type}_{scenario}.pcap"
     
     
-    env = simpy.rt.RealtimeEnvironment(factor=1.0)
+    env = simpy.Environment()
     state = SimulationState()
     
     
     generator = PacketGenerator(robot_type, scenario)
     output = PcapOutput(output_file)
     output_manager = OutputManager(output)
+    influx = InfluxWriter()
 
     
     

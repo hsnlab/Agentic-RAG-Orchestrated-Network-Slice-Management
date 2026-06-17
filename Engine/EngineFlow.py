@@ -7,6 +7,32 @@ import threading
 import time
 
 from sklearn.preprocessing import StandardScaler
+from influxdb_client import InfluxDBClient, Point
+from influxdb_client.client.write_api import SYNCHRONOUS
+
+
+class InfluxWriter:
+    
+    def __init__(self):
+        self.bucket = "testdata"
+        self.org = "home"
+        self.client = InfluxDBClient(url="http://localhost:8086", token ="5zbCQobqcq3Cv5xo0KV_CTyL89gzIYJov6nHzj1LEelL-IH9LglLEy9aZ_kW5gJPKVtMmUh2iM7hfY1cDMlZRA==", org=self.org)
+        self.write_api = self.client.write_api(write_options=SYNCHRONOUS)
+
+    def save_flows(self, row):
+        point = (
+        Point("flow")
+        .tag("src_ip", row["Src IP"])
+        .tag("dst_ip", row["Dst IP"])
+        .tag("protocol", str(row["Protocol"]))
+        .field("flow_duration", float(row["Flow Duration"]))
+        .field("flow_bytes_per_sec", float(row["Flow Byts/s"]))
+        .field("flow_packets_per_sec", float(row["Flow Pkts/s"]))
+        .field("src_port", int(row["Src Port"]))
+        .field("dst_port", int(row["Dst Port"]))
+    )
+        self.write_api.write(bucket=self.bucket, org=self.org, record=point)
+
 
 # =========================================================
 # 1. LOAD DATA
@@ -167,8 +193,9 @@ class State:
     def __init__(self):
         self.running = True
 
-def control(state):
-    while state.running:
+def control(state):   
+    while state.running:       
+        
         if input() == "q":
             state.running = False
             print("Stopping generator...")
@@ -218,6 +245,7 @@ model.eval()
 print("\n[RUNNING FLOW GENERATOR]")
 print("Press 'q' + Enter to stop\n")
 
+influx = InfluxWriter()
 while state.running:
 
     z = torch.randn(1, latent_dim)
@@ -261,5 +289,8 @@ while state.running:
     write_header = False
 
     print(df_row.iloc[0].to_dict())
+    influx.save_flows(df_row.iloc[0].to_dict())
+    influx.write_api.close()
+    influx.client.close()
 
     time.sleep(0.05)
