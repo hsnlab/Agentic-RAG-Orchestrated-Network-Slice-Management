@@ -53,8 +53,15 @@ PORT_LABELS = [0, 1, 2]  # 0=well-known, 1=registered, 2=dynamic
 
 def load_data(path: str) -> pd.DataFrame:
     # Automatically detect separator: try ';' first, then ','. Or force ';' for your file.
-    df = pd.read_csv(path, sep=',')
-    return df
+    with open(path, "r", encoding="utf-8") as f:
+        first_line = f.readline()
+
+    if ";" in first_line and "," not in first_line:
+        sep = ";"
+    else:
+        sep = ","
+    
+    return pd.read_csv(path, sep=sep)
 
 
 # Data cleaning
@@ -184,6 +191,7 @@ def standardize_column_names(df: pd.DataFrame) -> pd.DataFrame:
     Rename common variations to the expected canonical names.
     """
     df = df.copy()
+    df.columns = df.columns.str.strip()
     rename_map = {
         "Flow Byts/s": "Flow Bytes/s",
         "Flow Pkts/s": "Flow Packets/s",
@@ -222,7 +230,8 @@ def preprocess(path: str,
     """
     df = load_data(path)
     df = standardize_column_names(df)
-
+    #print(df.columns.tolist())
+    
     # Optional: fill any missing numerical feature columns with 0.0
     # (e.g. when running on a real flows.csv that lacks some features)
     if fill_missing_features:

@@ -189,7 +189,7 @@ def run_training():
     print("Building windowed graphs...")
 
     # Tune window_size based on dataset size
-    WINDOW_SIZE = 1000
+    WINDOW_SIZE = 1250
 
     train_graphs, val_graphs, test_graphs, \
     ip_to_idx, node_scaler, edge_scaler, target_scaler = \
@@ -206,8 +206,8 @@ def run_training():
     # Tune these after running hparam_sweep.py
     LR              = 0.0015
     HIDDEN_CHANNELS = 64
-    NUM_LAYERS      = 1
-    DROPOUT         = 0.1
+    NUM_LAYERS      = 3
+    DROPOUT         = 0.3
     WEIGHT_DECAY    = 0.0001
     GRAD_CLIP       = 0.5
     BATCH_SIZE      = 16
@@ -270,13 +270,13 @@ def run_training():
     print(f"    Max:  {y_max:.2f}")
     print(f"\n  Interpretation:")
     if mae_pct < 5:
-        print(f"    MAE {mae_pct:.1f}% of mean → Excellent")
+        print(f"    MAE {mae_pct:.1f}% of mean -> Excellent")
     elif mae_pct < 15:
-        print(f"    MAE {mae_pct:.1f}% of mean → Good")
+        print(f"    MAE {mae_pct:.1f}% of mean -> Good")
     elif mae_pct < 30:
-        print(f"    MAE {mae_pct:.1f}% of mean → Acceptable")
+        print(f"    MAE {mae_pct:.1f}% of mean -> Acceptable")
     else:
-        print(f"    MAE {mae_pct:.1f}% of mean → Weak")
+        print(f"    MAE {mae_pct:.1f}% of mean -> Weak")
 
     # Save model
     MODEL_SAVE_PATH = Path(__file__).parent / "trained_model.pt"

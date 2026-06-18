@@ -94,7 +94,7 @@ def scale_features(X_train, X_val, X_test):
 # =========================
 # WINDOWED PIPELINE
 # =========================
-def run_pipeline(data_path, model_type="rf", window_size=1000):
+def run_pipeline(data_path, model_type="rf", window_size=1250):
     """
     Windowed baseline pipeline — eliminates target leakage.
 
@@ -161,5 +161,5 @@ def run_pipeline(data_path, model_type="rf", window_size=1000):
 # =========================
 if __name__ == "__main__":
     data_path = validate()
-    run_pipeline(data_path, model_type="rf", window_size= 50)
+    run_pipeline(data_path, model_type="rf", window_size= 750)
     
