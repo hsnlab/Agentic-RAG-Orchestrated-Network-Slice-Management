@@ -4,6 +4,8 @@ import random
 import threading
 import sys
 sys.path.append("..")
+from datetime import UTC, datetime
+
 
 from scapy.all import IP, TCP, UDP, ICMP
 from scapy.utils import PcapWriter
@@ -17,7 +19,7 @@ from influxdb_client.client.write_api import SYNCHRONOUS
 class InfluxWriter:
     
     def __init__(self):
-        self.bucket = "testdata"
+        self.bucket = "timestamp"
         self.org = "home"
         self.client = InfluxDBClient(url="http://localhost:8086", token ="5zbCQobqcq3Cv5xo0KV_CTyL89gzIYJov6nHzj1LEelL-IH9LglLEy9aZ_kW5gJPKVtMmUh2iM7hfY1cDMlZRA==", org=self.org)
         self.write_api = self.client.write_api(write_options=SYNCHRONOUS)
@@ -29,8 +31,11 @@ class InfluxWriter:
             .tag("dst_ip", packet.dst_ip)
             .tag("protocol", packet.protocol)
             .tag("qos", packet.qos)
+            .tag("robot", robot_type)
+            .tag("scenario", scenario)
             .field("packet_id", packet.id)
             .field("size", packet.size)
+            .time(packet.timestamp)
         )
         self.write_api.write(bucket=self.bucket, org=self.org, record=point)
 
@@ -61,7 +66,13 @@ class Packet:
         self.size = size
 
     def __repr__(self):
-        return f"[{self.timestamp:8.3f}s] Pkt {self.id:05d} | {self.protocol:5} | {self.qos:5} | {self.size:4d}B"
+        return (
+            f"[{self.timestamp.strftime('%Y-%m-%d %H:%M:%S')}] "
+            f"Pkt {self.id:05d} | "
+            f"{self.protocol:5} | "
+            f"{self.qos:5} | "
+            f"{self.size:4d}B"
+    )
 
 
 # =========================
@@ -175,7 +186,7 @@ class PacketBuilder:
         else:
             pkt = ip / payload
             
-        pkt.time = packet.timestamp
+        pkt.time = packet.timestamp.timestamp()
         return pkt
 
 
@@ -220,7 +231,8 @@ def control(state,generator,output_manager):
             print("\n Please enter the new congiguration as before\n")
             robot,scenario = select_configuration()
             output_manager.output.close()
-            new_file=f"traffic_{robot}_{scenario}.pcap"
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M")
+            new_file = f"traffic_{robot}_{scenario}_{timestamp}.pcap"
             output_manager.output=PcapOutput(new_file)
             generator.update_configuration(robot,scenario)
             print(f"[NEW OUTPUT] {new_file}")            
@@ -244,7 +256,7 @@ def packet_process(env, generator, output_manager, state):
             yield env.timeout(0.1)
             continue
 
-        packet = generator.generate(pid, env.now)
+        packet = generator.generate(pid,datetime.now(UTC))
         influx.save_packet(packet)
         print(packet)
         
@@ -307,7 +319,8 @@ if __name__ == "__main__":
     robot_type, scenario = select_configuration()
     
     
-    output_file = f"traffic_{robot_type}_{scenario}.pcap"
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M")
+    output_file = f"traffic_{robot_type}_{scenario}_{timestamp}.pcap"
     
     
     env = simpy.Environment()
