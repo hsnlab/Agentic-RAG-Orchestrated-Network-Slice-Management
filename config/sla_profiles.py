@@ -13,7 +13,7 @@ SLA_PROFILES = {
 
         "packet_size": (800, 1500),
         "packets_per_sec": (100, 300,50),
-        "protocols": ["TCP", "QUIC"],
+        "protocols": ["TCP", "QUIC", "HTTP"],
         "src_ip_range": ("10.0.0.", 1, 100),
         "dst_ip_range": ("10.0.1.", 1, 100)
     },

@@ -23,19 +23,22 @@ class InfluxWriter:
         self.org = "home"
         self.client = InfluxDBClient(url="http://localhost:8086", token ="5zbCQobqcq3Cv5xo0KV_CTyL89gzIYJov6nHzj1LEelL-IH9LglLEy9aZ_kW5gJPKVtMmUh2iM7hfY1cDMlZRA==", org=self.org)
         self.write_api = self.client.write_api(write_options=SYNCHRONOUS)
+        self.measurement_name = (
+        f"packet_{datetime.now().strftime('%Y_%m_%d_%H_%M')}"
+        )
 
     def save_packet(self, packet):
         point = (
-            Point("packet")
+            Point(self.measurement_name)
             .tag("src_ip", packet.src_ip)
             .tag("dst_ip", packet.dst_ip)
             .tag("protocol", packet.protocol)
             .tag("qos", packet.qos)
-            .tag("robot", robot_type)
-            .tag("scenario", scenario)
+            .tag("size", packet.size)
+            .tag("timestamp", packet.timestamp)
             .field("packet_id", packet.id)
-            .field("size", packet.size)
-            .time(packet.timestamp)
+            
+            
         )
         self.write_api.write(bucket=self.bucket, org=self.org, record=point)
 

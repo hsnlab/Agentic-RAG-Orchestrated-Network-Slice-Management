@@ -5,6 +5,7 @@ import torch.nn as nn
 import torch.optim as optim
 import threading
 import time
+from datetime import datetime, UTC
 
 from sklearn.preprocessing import StandardScaler
 from influxdb_client import InfluxDBClient, Point
@@ -14,20 +15,29 @@ from influxdb_client.client.write_api import SYNCHRONOUS
 class InfluxWriter:
     
     def __init__(self):
-        self.bucket = "testdata"
+        self.bucket = "timestamp"
         self.org = "home"
         self.client = InfluxDBClient(url="http://localhost:8086", token ="5zbCQobqcq3Cv5xo0KV_CTyL89gzIYJov6nHzj1LEelL-IH9LglLEy9aZ_kW5gJPKVtMmUh2iM7hfY1cDMlZRA==", org=self.org)
         self.write_api = self.client.write_api(write_options=SYNCHRONOUS)
+        self.measurement_name = (
+        f"flow_{datetime.now().strftime('%Y_%m_%d_%H_%M')}"
+        )
 
     def save_flows(self, row):
         point = (
-        Point("flow")
+        Point(self.measurement_name)
         .tag("src_ip", row["Src IP"])
         .tag("dst_ip", row["Dst IP"])
         .tag("protocol", str(row["Protocol"]))
-        .field("flow_duration", float(row["Flow Duration"]))
-        .field("flow_bytes_per_sec", float(row["Flow Byts/s"]))
-        .field("flow_packets_per_sec", float(row["Flow Pkts/s"]))
+        .tag("flow_iat_mean", float(row["Flow IAT Mean"]))
+        .tag("flow_iat_std", float(row["Flow IAT Std"]))
+        .tag("flow_duration", float(row["Flow Duration"]))
+        .tag("flow_active_mean", float(row["Active Mean"]))
+        .tag("flow_active_std", float(row["Active Std"]))
+        .tag("flow_idle_mean", float(row["Idle Mean"]))
+        .tag("flow_idle_std", float(row["Idle Std"]))
+        .tag("flow_bytes_per_sec", float(row["Flow Byts/s"]))
+        .tag("flow_packets_per_sec", float(row["Flow Pkts/s"]))
         .field("src_port", int(row["Src Port"]))
         .field("dst_port", int(row["Dst Port"]))
     )
@@ -212,7 +222,8 @@ threading.Thread(
 # 9. OUTPUT CONFIG
 # =========================================================
 
-output_file = "generated_flows.csv"
+timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M")
+output_file = f"generated_flows_{timestamp}.csv"
 write_header = True
 
 output_cols = [
@@ -247,6 +258,7 @@ print("Press 'q' + Enter to stop\n")
 
 influx = InfluxWriter()
 while state.running:
+    generation_start = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
 
     z = torch.randn(1, latent_dim)
 
@@ -290,7 +302,14 @@ while state.running:
 
     print(df_row.iloc[0].to_dict())
     influx.save_flows(df_row.iloc[0].to_dict())
-    influx.write_api.close()
-    influx.client.close()
+    
 
     time.sleep(0.05)
+
+try:
+    influx.write_api.close()
+    influx.client.close()
+except Exception as e:
+    print(e)
+
+del influx
