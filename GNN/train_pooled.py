@@ -7,6 +7,10 @@ different domains, whatever you pass in), then evaluates generalization
 on one or more held-out CSVs.
 
 Design notes:
+- Training logic (model, loss, scaler type, hyperparameters) is kept
+  identical to train_gnn.py so results are directly comparable. The
+  only structural differences are multi-file pooling, per-file windowing,
+  and the richer evaluation/reporting layer.
 - Each input file is windowed SEPARATELY (own local ip_to_idx, own
   consecutive (feature_window_t, target_window_t+1) pairs), then pooled.
   Raw flow rows are never concatenated across files before windowing —
@@ -15,38 +19,23 @@ Design notes:
 - Within each file, windows are split into train/val by time order
   BEFORE pooling (not a global shuffle), so validation stays "later in
   time" relative to training within each file's own timeline.
-- node_scaler / edge_scaler / target_scaler are fit on the POOLED
-  training windows only (not just the first window of one file, which
-  is what the original build_windowed_graphs does).
+- node_scaler / edge_scaler / target_scaler (all StandardScaler, matching
+  train_gnn.py) are fit on the POOLED training windows concatenated —
+  better quantile estimates than fitting on one window of one file.
 - Holdout file(s) are preprocessed and windowed the same way, then
   scaled with the scalers fit on the pooled training set (never refit)
   and evaluated with the trained model — a genuine train/test split.
-- Reporting reuses the overflow-safe metrics from eval.py (log1p-space
-  MAE/RMSE that can't overflow, clipped Bytes/s metrics, clip-rate
-  diagnostics).
+- Reporting uses overflow-safe metrics: log1p-space MAE/RMSE (can't
+  overflow, best for cross-run comparison) plus clipped Bytes/s metrics
+  with clip-rate diagnostics.
 - Holdout files are evaluated and reported BOTH individually and pooled,
-  so a result that's dominated by one weird file is visible rather than
-  averaged away.
+  so a result dominated by one weird file is visible rather than averaged.
 - Random seed is fixed (--seed, default 42) so two runs with the same
   arguments are actually comparable — without this, weight init and
-  DataLoader shuffling alone produce different results every run, which
-  is easy to mistake for the effect of something you changed on purpose
-  (file order, a hyperparameter, etc.).
+  DataLoader shuffling alone produce different results every run.
 - --domain-tags lets you label which files are which domain (e.g. "iot
   iot iot general") purely for REPORTING. Training is unaffected — still
-  one shared model, one shared scaler set, pooled together exactly as
-  before. This just lets you see a validation breakdown per domain
-  instead of one number that hides how the pool is composed.
-- Target scaler is now QuantileTransformer(output_distribution="normal")
-  instead of StandardScaler.  StandardScaler left high-traffic flows
-  (>1 MB/s) at |z| >> 3 in a multimodal log1p distribution, giving them
-  <2% of the MSE gradient — causing the model to plateau at a mean-
-  prediction of the dominant low-traffic mode.  QuantileTransformer maps
-  every quantile to equal density so the model gets balanced gradient
-  signal across quiet AND bursty flows.
-- Loss is now weighted MSE: spike nodes (QT-scaled target > SPIKE_Z) get
-  SPIKE_W× the base weight.  Tune SPIKE_Z / SPIKE_W near the top of this
-  file.  Default: SPIKE_Z=1.0 (top ~16% of nodes), SPIKE_W=3.0.
+  one shared model, one shared scaler set, pooled exactly as before.
 
 Usage:
     python train_pooled.py \
@@ -61,62 +50,14 @@ import random
 import numpy as np
 import torch
 from torch_geometric.data import Data
-from sklearn.preprocessing import QuantileTransformer
+import torch.nn.functional as F
 
 from preprocessing import preprocess
 from graph_builder import (
-    build_ip_index, build_node_features, build_edges, build_edge_weights,
-    build_node_targets, build_train_mask,
-    fit_scaler, apply_scaler, fit_edge_scaler, apply_edge_scaler,
-    apply_target_scaler, inverse_target_scaler,
+    build_ip_index, build_node_features, build_edges, build_edge_weights, build_node_targets, build_train_mask,
+    fit_scaler, apply_scaler, fit_edge_scaler, apply_edge_scaler, fit_target_scaler, apply_target_scaler, inverse_target_scaler,
 )
-from train_gnn import GraphSAGEModel, train_model, get_device
-
-
-# =========================
-# REPLACEMENT: QuantileTransformer target scaler
-# =========================
-# The original StandardScaler leaves high-traffic flows (log1p > 14, i.e. >1 MB/s)
-# at |z| >> 3, so MSE gives them <2% of the total gradient signal.  The model then
-# finds a local minimum by accurately predicting quiet flows and ignoring spikes
-# entirely — which is exactly the plateau seen in training curves.
-#
-# QuantileTransformer maps the target to N(0,1) via rank-based mapping regardless
-# of the input distribution's shape.  Every quantile band contributes equally to
-# the gradient, so the model is forced to learn high-traffic behaviour too.
-def fit_target_scaler(y: torch.Tensor):
-    scaler = QuantileTransformer(
-        output_distribution="normal",
-        n_quantiles=min(1000, len(y)),
-        subsample=int(2e5),
-        random_state=0,
-    )
-    y_scaled = scaler.fit_transform(y.cpu().numpy())
-    return torch.tensor(y_scaled, dtype=torch.float), scaler
-
-
-# =========================
-# REPLACEMENT: Weighted MSE loss
-# =========================
-# After QT the target is ~N(0,1).  Nodes whose scaled target exceeds SPIKE_Z
-# are "spike" nodes; they get SPIKE_W× the base MSE weight so the model cannot
-# minimise the loss by ignoring them.
-#
-# Tuning guide:
-#   SPIKE_Z = 1.0  →  top ~16% of nodes by traffic (aggressive; good starting point)
-#   SPIKE_Z = 1.5  →  top ~7%  of nodes (focus on rarer but larger spikes)
-#   SPIKE_W = 3.0  →  spike nodes are 3× more important than quiet nodes
-#   SPIKE_W = 5.0  →  use if R² on high-traffic nodes is still poor after first run
-SPIKE_Z = 1.0
-SPIKE_W = 3.0
-
-def compute_loss(pred, y, mask):
-    p, t = pred[mask], y[mask]
-    weights = torch.where(t > SPIKE_Z,
-                          torch.full_like(t, SPIKE_W),
-                          torch.ones_like(t))
-    return (weights * (p - t) ** 2).mean()
-
+from train_gnn import GraphSAGEModel, train_model, get_device, compute_loss, evaluate_detailed, print_results
 
 # =========================
 # HYPERPARAMETERS (matched to train_gnn.py's run_training() for a fair
@@ -179,7 +120,7 @@ def build_raw_windows(path, window_size):
     return raw_windows
 
 
-def split_windows(raw_windows, train_ratio=0.85):
+def split_windows(raw_windows, train_ratio=0.80):
     n = len(raw_windows)
     cut = int(n * train_ratio)
     return raw_windows[:cut], raw_windows[cut:]
@@ -237,73 +178,6 @@ def windows_to_graphs(raw_windows, node_scaler, edge_scaler, target_scaler):
 
 
 # =========================
-# EVALUATION (overflow-safe, same approach as eval.py)
-# =========================
-@torch.no_grad()
-def evaluate_detailed(model, graphs, target_scaler, clip_log1p=50.0, device=None):
-    model.eval()
-    all_preds, all_true = [], []
-    total_loss = 0.0
-
-    for data in graphs:
-        if device is not None:
-            data = data.to(device)
-        out = model(data.x, data.edge_index)
-        total_loss += compute_loss(out, data.y, data.train_mask).item()
-        all_preds.append(out[data.train_mask])
-        all_true.append(data.y[data.train_mask])
-
-    preds = torch.cat(all_preds)
-    true = torch.cat(all_true)
-
-    pred_log1p = inverse_target_scaler(preds, target_scaler, apply_expm1=False)
-    y_log1p = inverse_target_scaler(true, target_scaler, apply_expm1=False)
-
-    mae_log1p = torch.mean(torch.abs(pred_log1p - y_log1p)).item()
-    rmse_log1p = torch.sqrt(torch.mean((pred_log1p - y_log1p) ** 2)).item()
-
-    frac_clipped_pred = (pred_log1p > clip_log1p).float().mean().item()
-
-    pred_clipped = torch.clamp(pred_log1p, max=clip_log1p)
-    y_clipped = torch.clamp(y_log1p, max=clip_log1p)
-    pred_orig = torch.from_numpy(np.expm1(pred_clipped.double().numpy()))
-    y_orig = torch.from_numpy(np.expm1(y_clipped.double().numpy()))
-
-    mae = torch.mean(torch.abs(pred_orig - y_orig)).item()
-    rmse = torch.sqrt(torch.mean((pred_orig - y_orig) ** 2)).item()
-    median_ae = torch.median(torch.abs(pred_orig - y_orig)).item()
-    ss_res = torch.sum((y_orig - pred_orig) ** 2)
-    ss_tot = torch.sum((y_orig - y_orig.mean()) ** 2)
-    r2 = (1 - ss_res / ss_tot).item() if ss_tot > 0 else float("nan")
-    p95 = torch.quantile(torch.abs(pred_orig - y_orig), 0.95).item()
-
-    return {
-        "loss": total_loss / max(len(graphs), 1),
-        "mae_log1p": mae_log1p, "rmse_log1p": rmse_log1p,
-        "mae": mae, "rmse": rmse, "median_ae": median_ae, "r2": r2, "p95": p95,
-        "y_mean": y_orig.mean().item(), "n_windows": len(graphs),
-        "frac_clipped_pred": frac_clipped_pred,
-    }
-
-
-def print_results(tag, r):
-    print(f"\n=== {tag} ===")
-    print(f"  Windows:        {r['n_windows']}")
-    print(f"  Loss (scaled):  {r['loss']:.4f}")
-    print(f"  MAE (log1p):    {r['mae_log1p']:.4f}   <- safest cross-domain metric, never overflows")
-    print(f"  RMSE (log1p):   {r['rmse_log1p']:.4f}")
-    print(f"  Predictions clipped: {100*r['frac_clipped_pred']:.2f}%")
-    print(f"  MAE:            {r['mae']:.2f} Bytes/s")
-    print(f"  Median AE:      {r['median_ae']:.2f} Bytes/s")
-    print(f"  RMSE:           {r['rmse']:.2f} Bytes/s")
-    print(f"  R2:             {r['r2']:.3f}")
-    print(f"  P95 error:      {r['p95']:.2f} Bytes/s")
-    print(f"  Target mean:    {r['y_mean']:.2f} Bytes/s")
-    if r["y_mean"] > 0:
-        print(f"  MAE % of mean:  {100 * r['mae'] / r['y_mean']:.1f}%")
-
-
-# =========================
 # MAIN
 # =========================
 def main(args):
@@ -338,8 +212,6 @@ def main(args):
 
     # Patch train_gnn's compute_loss so train_model (which imports it at the top
     # of that module) uses our weighted MSE instead of the original plain MSE.
-    import train_gnn as _tg
-    _tg.compute_loss = compute_loss
 
     print("\nTraining on pooled data...")
     model = train_model(

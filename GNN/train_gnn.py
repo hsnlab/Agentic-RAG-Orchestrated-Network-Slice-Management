@@ -5,6 +5,7 @@ from torch import nn
 from torch_geometric.nn import SAGEConv
 from torch_geometric.nn import GATConv
 from torch_geometric.loader import DataLoader
+import numpy as np
 from pathlib import Path
 
 from gnn_config import validate
@@ -98,7 +99,6 @@ def train_epoch(model, loader, optimizer, grad_clip=0.5, device=None):
         n_batches  += 1
 
     return total_loss / max(n_batches, 1)
-
 
 # =========================
 # EVALUATION (list of graphs)
@@ -203,6 +203,162 @@ def train_model(model, train_graphs, val_graphs, scaler,
     model.load_state_dict(best_state)
     return model
 
+@torch.no_grad()
+def evaluate_detailed(model, graphs, scaler, clip_log1p=50.0, device=None):
+    model.eval()
+
+    all_preds = []
+    all_true = []
+    total_loss = 0.0
+
+    for data in graphs:
+        if device is not None:
+            data = data.to(device)
+
+        out = model(data.x, data.edge_index)
+
+        total_loss += compute_loss(
+            out,
+            data.y,
+            data.train_mask
+        ).item()
+
+        all_preds.append(out[data.train_mask])
+        all_true.append(data.y[data.train_mask])
+
+    preds = torch.cat(all_preds)
+    true = torch.cat(all_true)
+
+    pred_log1p = inverse_target_scaler(
+        preds,
+        scaler,
+        apply_expm1=False
+    )
+
+    true_log1p = inverse_target_scaler(
+        true,
+        scaler,
+        apply_expm1=False
+    )
+
+    abs_err_log = torch.abs(pred_log1p - true_log1p)
+
+    mae_log1p = abs_err_log.mean().item()
+    rmse_log1p = torch.sqrt(
+        ((pred_log1p - true_log1p) ** 2).mean()
+    ).item()
+
+    median_ae_log1p = torch.median(abs_err_log).item()
+    p95_log1p = torch.quantile(abs_err_log, 0.95).item()
+
+    ss_res_log = torch.sum(
+        (true_log1p - pred_log1p) ** 2
+    )
+
+    ss_tot_log = torch.sum(
+        (true_log1p - true_log1p.mean()) ** 2
+    )
+
+    r2_log1p = (
+        (1 - ss_res_log / ss_tot_log).item()
+        if ss_tot_log > 0
+        else float("nan")
+    )
+
+    frac_clipped = (
+        pred_log1p > clip_log1p
+    ).float().mean().item()
+
+    pred_orig = torch.from_numpy(
+        np.expm1(
+            torch.clamp(
+                pred_log1p,
+                max=clip_log1p
+            ).double().cpu().numpy()
+        )
+    )
+
+    true_orig = torch.from_numpy(
+        np.expm1(
+            torch.clamp(
+                true_log1p,
+                max=clip_log1p
+            ).double().cpu().numpy()
+        )
+    )
+
+    abs_err = torch.abs(pred_orig - true_orig)
+
+    mae = abs_err.mean().item()
+
+    rmse = torch.sqrt(
+        ((pred_orig - true_orig) ** 2).mean()
+    ).item()
+
+    median_ae = torch.median(abs_err).item()
+
+    p95 = torch.quantile(abs_err.float(), 0.95).item()
+
+    ss_res = torch.sum(
+        (true_orig - pred_orig) ** 2
+    )
+
+    ss_tot = torch.sum(
+        (true_orig - true_orig.mean()) ** 2
+    )
+
+    r2 = (
+        (1 - ss_res / ss_tot).item()
+        if ss_tot > 0
+        else float("nan")
+    )
+
+    return {
+        "loss": total_loss / max(len(graphs), 1),
+
+        "mae_log1p": mae_log1p,
+        "rmse_log1p": rmse_log1p,
+        "median_ae_log1p": median_ae_log1p,
+        "p95_log1p": p95_log1p,
+        "r2_log1p": r2_log1p,
+
+        "mae": mae,
+        "rmse": rmse,
+        "median_ae": median_ae,
+        "p95": p95,
+        "r2": r2,
+
+        "y_mean": true_orig.mean().item(),
+        "n_windows": len(graphs),
+        "frac_clipped_pred": frac_clipped,
+    }
+
+def print_results(tag, r):
+    print(f"\n=== {tag} ===")
+    print(f"  Windows:        {r['n_windows']}")
+    print(f"  Loss (scaled):  {r['loss']:.4f}")
+
+    print("\n  -- Log1p space --")
+    print(f"  MAE:            {r['mae_log1p']:.4f}")
+    print(f"  Median AE:      {r['median_ae_log1p']:.4f}")
+    print(f"  RMSE:           {r['rmse_log1p']:.4f}")
+    print(f"  R2:             {r['r2_log1p']:.4f}")
+    print(f"  P95 error:      {r['p95_log1p']:.4f}")
+
+    print("\n  -- Bytes/s space --")
+    print(f"  Predictions clipped: {100*r['frac_clipped_pred']:.2f}%")
+    print(f"  MAE:            {r['mae']:.2f} Bytes/s")
+    print(f"  Median AE:      {r['median_ae']:.2f} Bytes/s")
+    print(f"  RMSE:           {r['rmse']:.2f} Bytes/s")
+    print(f"  R2:             {r['r2']:.4f}")
+    print(f"  P95 error:      {r['p95']:.2f} Bytes/s")
+    print(f"  Target mean:    {r['y_mean']:.2f} Bytes/s")
+
+    if r["y_mean"] > 0:
+        print(
+            f"  MAE % of mean:  "
+            f"{100*r['mae']/r['y_mean']:.1f}%"
+        )
 
 # =========================
 # MAIN RUN
@@ -265,100 +421,14 @@ def run_training():
     )
 
     print("\nEvaluating on test set...")
-    test_loss, test_mae, test_rmse = evaluate(model, test_graphs, target_scaler, device=device)
-
-    # -------------------------------------------------------
-    # Collect ALL test predictions in one pass so we can compute
-    # every metric from the same tensors.
-    # -------------------------------------------------------
-    model.eval()
-    all_preds_scaled, all_true_scaled = [], []
-    with torch.no_grad():
-        for data in test_graphs:
-            data = data.to(device)
-            out = model(data.x, data.edge_index)
-            all_preds_scaled.append(out[data.train_mask])
-            all_true_scaled.append(data.y[data.train_mask])
-
-    preds_scaled = torch.cat(all_preds_scaled)   # StandardScaler space
-    true_scaled  = torch.cat(all_true_scaled)
-
-    # --- log1p space (undo StandardScaler only, keep log1p)  ---------------
-    # Safe cross-run comparison metric: can never overflow, directly comparable
-    # across models trained with the same scaler.
-    pred_log1p = inverse_target_scaler(preds_scaled, target_scaler, apply_expm1=False)
-    true_log1p = inverse_target_scaler(true_scaled,  target_scaler, apply_expm1=False)
-
-    mae_log1p    = torch.mean(torch.abs(pred_log1p - true_log1p)).item()
-    rmse_log1p   = torch.sqrt(torch.mean((pred_log1p - true_log1p) ** 2)).item()
-    median_log1p = torch.median(torch.abs(pred_log1p - true_log1p)).item()
-    ss_res_l     = torch.sum((true_log1p - pred_log1p) ** 2)
-    ss_tot_l     = torch.sum((true_log1p - true_log1p.mean()) ** 2)
-    r2_log1p     = (1 - ss_res_l / ss_tot_l).item() if ss_tot_l > 0 else float("nan")
-    p95_log1p    = torch.quantile(torch.abs(pred_log1p - true_log1p), 0.95).item()
-
-    # --- real Bytes/s space (undo StandardScaler + expm1) ------------------
-    # Clip in log1p space before expm1 to guard against extreme predictions
-    # blowing up to inf/nan on out-of-distribution test data.
-    CLIP = 50.0
-    pred_orig = torch.from_numpy(
-        __import__("numpy").expm1(torch.clamp(pred_log1p, max=CLIP).double().numpy())
+    results = evaluate_detailed(
+        model,
+        test_graphs,
+        target_scaler,
+        device=device,
     )
-    true_orig = torch.from_numpy(
-        __import__("numpy").expm1(torch.clamp(true_log1p, max=CLIP).double().numpy())
-    )
-    frac_clipped = (pred_log1p > CLIP).float().mean().item()
 
-    mae_orig    = torch.mean(torch.abs(pred_orig - true_orig)).item()
-    rmse_orig   = torch.sqrt(torch.mean((pred_orig - true_orig) ** 2)).item()
-    median_orig = torch.median(torch.abs(pred_orig - true_orig)).item()
-    ss_res_o    = torch.sum((true_orig - pred_orig) ** 2)
-    ss_tot_o    = torch.sum((true_orig - true_orig.mean()) ** 2)
-    r2_orig     = (1 - ss_res_o / ss_tot_o).item() if ss_tot_o > 0 else float("nan")
-    p95_orig    = torch.quantile(torch.abs(pred_orig - true_orig).float(), 0.95).item()
-    y_mean      = true_orig.mean().item()
-    y_std       = true_orig.std().item()
-    y_min       = true_orig.min().item()
-    y_max       = true_orig.max().item()
-
-    mae_pct    = (mae_orig  / y_mean) * 100 if y_mean > 0 else float("nan")
-    rmse_pct   = (rmse_orig / y_mean) * 100 if y_mean > 0 else float("nan")
-    median_pct = (median_orig / y_mean) * 100 if y_mean > 0 else float("nan")
-
-    print("\n=== FINAL TEST RESULTS ===")
-    print(f"  Dataset:        {data_path}")
-    print(f"  Test Loss:      {test_loss:.4f}  (Huber, scaled space)")
-
-    print(f"\n  -- log1p space (undo scaler only — overflow-safe, best for cross-run comparison) --")
-    print(f"  MAE:            {mae_log1p:.4f}")
-    print(f"  RMSE:           {rmse_log1p:.4f}")
-    print(f"  Median AE:      {median_log1p:.4f}")
-    print(f"  R²:             {r2_log1p:.4f}")
-    print(f"  P95 error:      {p95_log1p:.4f}")
-
-    print(f"\n  -- Bytes/s (undo scaler + expm1, clipped at log1p={CLIP:.0f} before expm1) --")
-    if frac_clipped > 0:
-        print(f"  Predictions clipped: {100*frac_clipped:.2f}%  "
-              f"(those Bytes/s metrics understate true error for clipped predictions)")
-    print(f"  MAE:            {mae_orig:.2f} Bytes/s  ({mae_pct:.1f}% of mean)")
-    print(f"  Median AE:      {median_orig:.2f} Bytes/s  ({median_pct:.1f}% of mean)")
-    print(f"  RMSE:           {rmse_orig:.2f} Bytes/s  ({rmse_pct:.1f}% of mean)")
-    print(f"  R²:             {r2_orig:.4f}")
-    print(f"  P95 error:      {p95_orig:.2f} Bytes/s")
-
-    print(f"\n  -- Target distribution (real Bytes/s) --")
-    print(f"  Mean:           {y_mean:.2f}")
-    print(f"  Std:            {y_std:.2f}")
-    print(f"  Min:            {y_min:.2f}")
-    print(f"  Max:            {y_max:.2f}")
-    print(f"  RMSE/Std ratio: {rmse_orig/y_std:.3f}")
-
-    print(f"\n  -- Interpretation --")
-    grade = ("Excellent" if mae_pct < 5 else
-             "Good"      if mae_pct < 15 else
-             "Acceptable" if mae_pct < 30 else
-             "Weak")
-    print(f"  MAE {mae_pct:.1f}% of mean -> {grade}")
+    print_results("FINAL TEST RESULTS", results)
 
     # Save model
     MODEL_SAVE_PATH = Path(__file__).parent / "trained_model.pt"
