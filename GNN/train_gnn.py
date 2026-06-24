@@ -3,14 +3,30 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 from torch_geometric.nn import SAGEConv
+from torch_geometric.nn import GATConv
 from torch_geometric.loader import DataLoader
 from pathlib import Path
 
-from config import validate
+from gnn_config import validate
 from graph_builder import (
     build_windowed_graphs,
     inverse_target_scaler,
 )
+
+
+def get_device():
+    """Pick the best available device. Prefers CUDA, then MPS (Apple Silicon),
+    then falls back to CPU. Call once and pass the result around — don't
+    re-detect inside tight loops."""
+    if torch.cuda.is_available():
+        device = torch.device("cuda")
+    elif torch.backends.mps.is_available():
+        device = torch.device("mps")
+    else:
+        device = torch.device("cpu")
+    print(f"Device: {device}"
+          + (f" ({torch.cuda.get_device_name(0)})" if device.type == "cuda" else ""))
+    return device
 
 
 # =========================
@@ -18,7 +34,7 @@ from graph_builder import (
 # =========================
 class GraphSAGEModel(nn.Module):
     def __init__(self, in_channels, hidden_channels, out_channels,
-                 num_layers=1, dropout=0.1, use_batchnorm=True):
+                 num_layers=1, dropout=0.1, use_batchnorm=True): #heads=4, for GAT
         super().__init__()
 
         self.dropout       = dropout
@@ -26,11 +42,11 @@ class GraphSAGEModel(nn.Module):
         self.convs         = nn.ModuleList()
         self.bns           = nn.ModuleList()
 
-        self.convs.append(SAGEConv(in_channels, hidden_channels))
+        self.convs.append(SAGEConv(in_channels, hidden_channels)) #self.convs.append(GATConv(in_channels, hidden_channels // heads, heads=heads)) 
         self.bns.append(nn.BatchNorm1d(hidden_channels))
 
         for _ in range(num_layers - 1):
-            self.convs.append(SAGEConv(hidden_channels, hidden_channels))
+            self.convs.append(SAGEConv(hidden_channels, hidden_channels)) #self.convs.append(GATConv(hidden_channels, hidden_channels // heads, heads=heads))
             self.bns.append(nn.BatchNorm1d(hidden_channels))
 
         self.lin = nn.Linear(hidden_channels, out_channels)
@@ -49,6 +65,7 @@ class GraphSAGEModel(nn.Module):
 # LOSS + METRICS
 # =========================
 def compute_loss(pred, y, mask):
+    #return F.huber_loss(pred[mask], y[mask], delta= 0.25)
     return F.mse_loss(pred[mask], y[mask])
 
 
@@ -63,12 +80,14 @@ def compute_metrics(pred, y, mask, scaler):
 # =========================
 # TRAIN ONE EPOCH (DataLoader)
 # =========================
-def train_epoch(model, loader, optimizer, grad_clip=0.5):
+def train_epoch(model, loader, optimizer, grad_clip=0.5, device=None):
     model.train()
     total_loss = 0.0
     n_batches  = 0
 
     for batch in loader:
+        if device is not None:
+            batch = batch.to(device)
         optimizer.zero_grad()
         out = model(batch.x, batch.edge_index)
         loss = compute_loss(out, batch.y, batch.train_mask)
@@ -85,12 +104,14 @@ def train_epoch(model, loader, optimizer, grad_clip=0.5):
 # EVALUATION (list of graphs)
 # =========================
 @torch.no_grad()
-def evaluate(model, graphs, scaler):
+def evaluate(model, graphs, scaler, device=None):
     model.eval()
     all_preds, all_true = [], []
     total_loss = 0.0
 
     for data in graphs:
+        if device is not None:
+            data = data.to(device)
         out  = model(data.x, data.edge_index)
         loss = compute_loss(out, data.y, data.train_mask)
         total_loss += loss.item()
@@ -116,7 +137,11 @@ def evaluate(model, graphs, scaler):
 # =========================
 def train_model(model, train_graphs, val_graphs, scaler,
                 epochs=10000, lr=0.0015, weight_decay=0.0001,
-                patience=150, grad_clip=0.5, batch_size=8):
+                patience=150, grad_clip=0.5, batch_size=8, device=None):
+
+    if device is None:
+        device = get_device()
+    model = model.to(device)
 
     loader    = DataLoader(train_graphs, batch_size=batch_size, shuffle=True)
     warmup_epochs = 100
@@ -148,8 +173,8 @@ def train_model(model, train_graphs, val_graphs, scaler,
             for pg in optimizer.param_groups:
                 pg["lr"] = warmup_lr
 
-        train_loss              = train_epoch(model, loader, optimizer, grad_clip)
-        val_loss, val_mae, val_rmse = evaluate(model, val_graphs, scaler)
+        train_loss              = train_epoch(model, loader, optimizer, grad_clip, device=device)
+        val_loss, val_mae, val_rmse = evaluate(model, val_graphs, scaler, device=device)
 
         if epoch > warmup_epochs:
             scheduler.step(val_loss)
@@ -184,12 +209,13 @@ def train_model(model, train_graphs, val_graphs, scaler,
 # =========================
 def run_training():
     data_path = validate()
+    device = get_device()
 
     print(f"Active dataset: {data_path}")
     print("Building windowed graphs...")
 
     # Tune window_size based on dataset size
-    WINDOW_SIZE = 1250
+    WINDOW_SIZE =750
 
     train_graphs, val_graphs, test_graphs, \
     ip_to_idx, node_scaler, edge_scaler, target_scaler = \
@@ -235,48 +261,104 @@ def run_training():
         patience     = 150,
         grad_clip    = GRAD_CLIP,
         batch_size   = BATCH_SIZE,
+        device       = device,
     )
 
     print("\nEvaluating on test set...")
-    test_loss, test_mae, test_rmse = evaluate(model, test_graphs, target_scaler)
+    test_loss, test_mae, test_rmse = evaluate(model, test_graphs, target_scaler, device=device)
 
-    # Collect all test predictions for scale context
+    # -------------------------------------------------------
+    # Collect ALL test predictions in one pass so we can compute
+    # every metric from the same tensors.
+    # -------------------------------------------------------
     model.eval()
-    all_true = []
+    all_preds_scaled, all_true_scaled = [], []
     with torch.no_grad():
         for data in test_graphs:
-            y_orig = inverse_target_scaler(
-                data.y[data.train_mask], target_scaler
-            )
-            all_true.append(y_orig)
+            data = data.to(device)
+            out = model(data.x, data.edge_index)
+            all_preds_scaled.append(out[data.train_mask])
+            all_true_scaled.append(data.y[data.train_mask])
 
-    y_all    = torch.cat(all_true)
-    y_mean   = y_all.mean().item()
-    y_std    = y_all.std().item()
-    y_min    = y_all.min().item()
-    y_max    = y_all.max().item()
-    mae_pct  = (test_mae  / y_mean) * 100 if y_mean > 0 else float("nan")
-    rmse_pct = (test_rmse / y_mean) * 100 if y_mean > 0 else float("nan")
+    preds_scaled = torch.cat(all_preds_scaled)   # StandardScaler space
+    true_scaled  = torch.cat(all_true_scaled)
+
+    # --- log1p space (undo StandardScaler only, keep log1p)  ---------------
+    # Safe cross-run comparison metric: can never overflow, directly comparable
+    # across models trained with the same scaler.
+    pred_log1p = inverse_target_scaler(preds_scaled, target_scaler, apply_expm1=False)
+    true_log1p = inverse_target_scaler(true_scaled,  target_scaler, apply_expm1=False)
+
+    mae_log1p    = torch.mean(torch.abs(pred_log1p - true_log1p)).item()
+    rmse_log1p   = torch.sqrt(torch.mean((pred_log1p - true_log1p) ** 2)).item()
+    median_log1p = torch.median(torch.abs(pred_log1p - true_log1p)).item()
+    ss_res_l     = torch.sum((true_log1p - pred_log1p) ** 2)
+    ss_tot_l     = torch.sum((true_log1p - true_log1p.mean()) ** 2)
+    r2_log1p     = (1 - ss_res_l / ss_tot_l).item() if ss_tot_l > 0 else float("nan")
+    p95_log1p    = torch.quantile(torch.abs(pred_log1p - true_log1p), 0.95).item()
+
+    # --- real Bytes/s space (undo StandardScaler + expm1) ------------------
+    # Clip in log1p space before expm1 to guard against extreme predictions
+    # blowing up to inf/nan on out-of-distribution test data.
+    CLIP = 50.0
+    pred_orig = torch.from_numpy(
+        __import__("numpy").expm1(torch.clamp(pred_log1p, max=CLIP).double().numpy())
+    )
+    true_orig = torch.from_numpy(
+        __import__("numpy").expm1(torch.clamp(true_log1p, max=CLIP).double().numpy())
+    )
+    frac_clipped = (pred_log1p > CLIP).float().mean().item()
+
+    mae_orig    = torch.mean(torch.abs(pred_orig - true_orig)).item()
+    rmse_orig   = torch.sqrt(torch.mean((pred_orig - true_orig) ** 2)).item()
+    median_orig = torch.median(torch.abs(pred_orig - true_orig)).item()
+    ss_res_o    = torch.sum((true_orig - pred_orig) ** 2)
+    ss_tot_o    = torch.sum((true_orig - true_orig.mean()) ** 2)
+    r2_orig     = (1 - ss_res_o / ss_tot_o).item() if ss_tot_o > 0 else float("nan")
+    p95_orig    = torch.quantile(torch.abs(pred_orig - true_orig).float(), 0.95).item()
+    y_mean      = true_orig.mean().item()
+    y_std       = true_orig.std().item()
+    y_min       = true_orig.min().item()
+    y_max       = true_orig.max().item()
+
+    mae_pct    = (mae_orig  / y_mean) * 100 if y_mean > 0 else float("nan")
+    rmse_pct   = (rmse_orig / y_mean) * 100 if y_mean > 0 else float("nan")
+    median_pct = (median_orig / y_mean) * 100 if y_mean > 0 else float("nan")
 
     print("\n=== FINAL TEST RESULTS ===")
-    print(f"  Dataset:   {data_path}")
-    print(f"  Test Loss: {test_loss:.4f}")
-    print(f"  Test MAE:  {test_mae:.2f} Bytes/s  ({mae_pct:.1f}% of mean)")
-    print(f"  Test RMSE: {test_rmse:.2f} Bytes/s  ({rmse_pct:.1f}% of mean)")
-    print(f"\n  Target scale (Flow Bytes/s — next window):")
-    print(f"    Mean: {y_mean:.2f}")
-    print(f"    Std:  {y_std:.2f}")
-    print(f"    Min:  {y_min:.2f}")
-    print(f"    Max:  {y_max:.2f}")
-    print(f"\n  Interpretation:")
-    if mae_pct < 5:
-        print(f"    MAE {mae_pct:.1f}% of mean -> Excellent")
-    elif mae_pct < 15:
-        print(f"    MAE {mae_pct:.1f}% of mean -> Good")
-    elif mae_pct < 30:
-        print(f"    MAE {mae_pct:.1f}% of mean -> Acceptable")
-    else:
-        print(f"    MAE {mae_pct:.1f}% of mean -> Weak")
+    print(f"  Dataset:        {data_path}")
+    print(f"  Test Loss:      {test_loss:.4f}  (Huber, scaled space)")
+
+    print(f"\n  -- log1p space (undo scaler only — overflow-safe, best for cross-run comparison) --")
+    print(f"  MAE:            {mae_log1p:.4f}")
+    print(f"  RMSE:           {rmse_log1p:.4f}")
+    print(f"  Median AE:      {median_log1p:.4f}")
+    print(f"  R²:             {r2_log1p:.4f}")
+    print(f"  P95 error:      {p95_log1p:.4f}")
+
+    print(f"\n  -- Bytes/s (undo scaler + expm1, clipped at log1p={CLIP:.0f} before expm1) --")
+    if frac_clipped > 0:
+        print(f"  Predictions clipped: {100*frac_clipped:.2f}%  "
+              f"(those Bytes/s metrics understate true error for clipped predictions)")
+    print(f"  MAE:            {mae_orig:.2f} Bytes/s  ({mae_pct:.1f}% of mean)")
+    print(f"  Median AE:      {median_orig:.2f} Bytes/s  ({median_pct:.1f}% of mean)")
+    print(f"  RMSE:           {rmse_orig:.2f} Bytes/s  ({rmse_pct:.1f}% of mean)")
+    print(f"  R²:             {r2_orig:.4f}")
+    print(f"  P95 error:      {p95_orig:.2f} Bytes/s")
+
+    print(f"\n  -- Target distribution (real Bytes/s) --")
+    print(f"  Mean:           {y_mean:.2f}")
+    print(f"  Std:            {y_std:.2f}")
+    print(f"  Min:            {y_min:.2f}")
+    print(f"  Max:            {y_max:.2f}")
+    print(f"  RMSE/Std ratio: {rmse_orig/y_std:.3f}")
+
+    print(f"\n  -- Interpretation --")
+    grade = ("Excellent" if mae_pct < 5 else
+             "Good"      if mae_pct < 15 else
+             "Acceptable" if mae_pct < 30 else
+             "Weak")
+    print(f"  MAE {mae_pct:.1f}% of mean -> {grade}")
 
     # Save model
     MODEL_SAVE_PATH = Path(__file__).parent / "trained_model.pt"

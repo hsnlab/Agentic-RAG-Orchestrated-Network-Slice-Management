@@ -6,7 +6,7 @@ from sklearn.linear_model import LinearRegression
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
-from config import validate
+from gnn_config import validate
 from preprocessing import preprocess
 from features import (
     create_windowed_dataset,

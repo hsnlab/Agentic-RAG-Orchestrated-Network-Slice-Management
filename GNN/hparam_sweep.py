@@ -21,7 +21,7 @@ import torch.nn.functional as F
 from torch import nn
 from torch_geometric.nn import SAGEConv
 
-from config import validate
+from gnn_config import validate
 from graph_builder import build_graph_splits, inverse_target_scaler
 
 

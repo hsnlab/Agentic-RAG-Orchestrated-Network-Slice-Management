@@ -262,7 +262,7 @@ def preprocess(path: str,
 # DEBUG / STANDALONE RUN
 # =========================
 if __name__ == "__main__":
-    from config import validate
+    from gnn_config import validate
     path = validate()
 
     df = preprocess(path)

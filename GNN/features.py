@@ -93,7 +93,7 @@ def split_X_y(df: pd.DataFrame):
 
 # Debug/Run
 if __name__ == "__main__":
-    from config import validate
+    from gnn_config import validate
     from preprocessing import preprocess
 
     path = validate()

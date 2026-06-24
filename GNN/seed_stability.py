@@ -26,7 +26,7 @@ from torch import nn
 from torch_geometric.loader import DataLoader
 from torch_geometric.nn import SAGEConv
 
-from config import validate
+from gnn_config import validate
 from graph_builder import build_windowed_graphs, inverse_target_scaler
 
 
@@ -276,14 +276,13 @@ def print_report(results: list, metric: str = "test_mae"):
 
     print(f"\n  Stability assessment:")
     if cv < 5:
-        print(f"  CV {cv:.1f}% → Excellent — results are highly consistent")
+        print(f"  CV {cv:.1f}% -> Excellent - results are highly consistent")
     elif cv < 15:
-        print(f"  CV {cv:.1f}% → Good — minor seed sensitivity")
+        print(f"  CV {cv:.1f}% -> Good - minor seed sensitivity")
     elif cv < 30:
-        print(f"  CV {cv:.1f}% → Moderate — consider averaging over seeds")
+        print(f"  CV {cv:.1f}% -> Moderate - consider averaging over seeds")
     else:
-        print(f"  CV {cv:.1f}% → High sensitivity — model is unstable, "
-              f"investigate architecture or data")
+        print(f"  CV {cv:.1f}% -> High sensitivity - model is unstable")
     print(f"{'='*55}")
 
 

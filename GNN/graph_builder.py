@@ -5,7 +5,7 @@ from torch_geometric.data import Data
 from sklearn.preprocessing import StandardScaler, RobustScaler
 from typing import Tuple
 
-from config import validate
+from gnn_config import validate
 from preprocessing import preprocess
 from features import time_based_split
 
@@ -64,7 +64,7 @@ def build_node_features(df: pd.DataFrame, ip_to_idx: dict) -> torch.Tensor:
 # INVERSE TARGET SCALER (with optional expm1)
 # =========================
 def inverse_target_scaler(y: torch.Tensor, scaler: StandardScaler, apply_expm1: bool = False) -> torch.Tensor:
-    y_orig = scaler.inverse_transform(y.detach().numpy())
+    y_orig = scaler.inverse_transform(y.detach().cpu().numpy())
     if apply_expm1:
         y_orig = np.expm1(y_orig)
     return torch.tensor(y_orig, dtype=torch.float)
@@ -151,27 +151,27 @@ def build_train_mask(df: pd.DataFrame, ip_to_idx: dict) -> torch.Tensor:
 # =========================
 def fit_scaler(x: torch.Tensor):
     scaler = StandardScaler()
-    x_scaled = scaler.fit_transform(x.numpy())
+    x_scaled = scaler.fit_transform(x.cpu().numpy())
     return torch.tensor(x_scaled, dtype=torch.float), scaler
 
 def apply_scaler(x: torch.Tensor, scaler: StandardScaler):
-    return torch.tensor(scaler.transform(x.numpy()), dtype=torch.float)
+    return torch.tensor(scaler.transform(x.cpu().numpy()), dtype=torch.float)
 
 def fit_edge_scaler(attr: torch.Tensor):
     scaler = RobustScaler()
-    scaled = scaler.fit_transform(attr.numpy())
+    scaled = scaler.fit_transform(attr.cpu().numpy())
     return torch.tensor(scaled, dtype=torch.float), scaler
 
 def apply_edge_scaler(attr: torch.Tensor, scaler: RobustScaler):
-    return torch.tensor(scaler.transform(attr.numpy()), dtype=torch.float)
+    return torch.tensor(scaler.transform(attr.cpu().numpy()), dtype=torch.float)
 
 def fit_target_scaler(y: torch.Tensor):
     scaler = StandardScaler()
-    y_scaled = scaler.fit_transform(y.numpy())
+    y_scaled = scaler.fit_transform(y.cpu().numpy())
     return torch.tensor(y_scaled, dtype=torch.float), scaler
 
 def apply_target_scaler(y: torch.Tensor, scaler: StandardScaler):
-    return torch.tensor(scaler.transform(y.numpy()), dtype=torch.float)
+    return torch.tensor(scaler.transform(y.cpu().numpy()), dtype=torch.float)
 
 
 # =========================

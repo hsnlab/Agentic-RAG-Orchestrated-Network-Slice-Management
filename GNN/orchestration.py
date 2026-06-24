@@ -20,7 +20,7 @@ import torch
 import pandas as pd
 from pathlib import Path
 
-from config import validate
+from gnn_config import validate
 from preprocessing import preprocess
 from features import time_based_split
 from graph_builder import build_ip_index, df_to_graph
