@@ -25,6 +25,9 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 import json
 import os
+from sentence_transformers import SentenceTransformer
+import chromadb
+
 
 
 
@@ -67,6 +70,7 @@ class InfluxWriter:
             org=self.org,
             record=point
         )
+
 
 
 # =========================
@@ -216,17 +220,27 @@ SLA analysis:
 This slice supports {f['robot_type']} traffic under {f['scenario']} conditions.
 """
 
+model = SentenceTransformer(
+    "all-MiniLM-L6-v2"
+)
+
+client = chromadb.PersistentClient(
+    path="./vector_db"
+)
+
+collection = client.get_or_create_collection(
+    "slice_snapshots"
+)
+
 def snapshot_loop(collector, generator):
     snapshot_dir = "snapshots"
     if not os.path.exists(snapshot_dir):
         os.makedirs(snapshot_dir)
 
     while True:
-
         time.sleep(60)
 
         for slice_type in ["URLLC", "eMBB", "mMTC"]:
-
             features = build_features(
                 packets=collector.packets,
                 slice_type=slice_type,
@@ -235,17 +249,29 @@ def snapshot_loop(collector, generator):
             )
 
             if features:
-
-                print(features)
+                # 1. JSON mentés
                 timestamp = datetime.now().strftime("%Y%m%d_%H%M")
                 filename = f"{snapshot_dir}/snapshot_{slice_type}_{timestamp}.json"
                 with open(filename, "w", encoding="utf-8") as f:
-                    json.dump(features, f, indent=4,ensure_ascii=False)
-                
+                    json.dump(features, f, indent=4, ensure_ascii=False)
                 print(f"[SNAPSHOT SAVED] {filename}")
 
+                # 2. RAG dokumentum és Embedding
                 doc = build_rag_document(features)
+                embedding = model.encode(doc)
 
+                # A változó itt van definiálva
+                snapshot_id = f"{slice_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+
+                # Az add hívásnak ugyanazon a szinten kell lennie, mint a snapshot_id-nak
+                collection.add(
+                    ids=[snapshot_id],
+                    documents=[doc],
+                    metadatas=[features],
+                    embeddings=[embedding.tolist()]
+                )
+
+                print(f"[EMBEDDED] {snapshot_id}")
                 print(doc)
 
         collector.clear()
