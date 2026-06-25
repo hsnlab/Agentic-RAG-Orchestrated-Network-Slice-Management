@@ -14,6 +14,7 @@ from scapy.utils import PcapWriter
 
 from config.robot_profiles import ROBOT_TRAFFIC
 from config.sla_profiles import SLA_PROFILES
+import decision_engine
 from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.write_api import SYNCHRONOUS
 
@@ -119,6 +120,22 @@ class FeatureCollector:
 
     def clear(self):
         self.packets = []
+
+def retrieve_similar_snapshots(features, k=5):
+
+    doc = build_rag_document(features)
+
+    query_embedding = model.encode(doc)
+
+    results = collection.query(
+        query_embeddings=[query_embedding.tolist()],
+        n_results=k,
+        where={
+            "slice_type": features["slice_type"]
+        }
+    )
+
+    return results
 
 
 def build_features(
@@ -255,9 +272,24 @@ def snapshot_loop(collector, generator):
                 with open(filename, "w", encoding="utf-8") as f:
                     json.dump(features, f, indent=4, ensure_ascii=False)
                 print(f"[SNAPSHOT SAVED] {filename}")
+                results = retrieve_similar_snapshots(features)
+
+            print("\n===== RETRIEVAL =====")
+
+            for doc in results["documents"][0]:
+                print(doc[:300])
+                print("----------------")
 
                 # 2. RAG dokumentum és Embedding
                 doc = build_rag_document(features)
+                retrieved_docs = retrieve_context(doc)
+
+                decision = decision_engine.make_decision(
+                    features,
+                    retrieved_docs
+                )
+
+                print(decision)
                 embedding = model.encode(doc)
 
                 # A változó itt van definiálva
@@ -276,10 +308,20 @@ def snapshot_loop(collector, generator):
 
         collector.clear()
 
+def retrieve_context(query_text):
+
+    emb = model.encode(query_text)
+
+    results = collection.query(
+        query_embeddings=[emb.tolist()],
+        n_results=5
+    )
+
+    return results["documents"][0]
+
 # =========================
 # MODELL
 # =========================
-
 class Packet:
     def __init__(self, pid, timestamp, src_ip, dst_ip, protocol, qos, size):
         self.id = pid

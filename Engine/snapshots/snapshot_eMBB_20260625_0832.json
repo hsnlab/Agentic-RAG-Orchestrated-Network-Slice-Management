@@ -1,0 +1,15 @@
+{
+    "slice_type": "eMBB",
+    "robot_type": "AGV",
+    "scenario": "emergency",
+    "packet_count": 104,
+    "pps": 1.7333333333333334,
+    "avg_packet_size": 1137.1634615384614,
+    "max_packet_size": 1494,
+    "udp_ratio": 0.0,
+    "quic_ratio": 0.28846153846153844,
+    "tcp_ratio": 0.38461538461538464,
+    "unique_src_ips": 64,
+    "unique_dst_ips": 72,
+    "load_ratio": 0.034666666666666665
+}

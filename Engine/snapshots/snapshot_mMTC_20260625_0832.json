@@ -1,0 +1,15 @@
+{
+    "slice_type": "mMTC",
+    "robot_type": "AGV",
+    "scenario": "emergency",
+    "packet_count": 95,
+    "pps": 1.5833333333333333,
+    "avg_packet_size": 100.30526315789474,
+    "max_packet_size": 149,
+    "udp_ratio": 1.0,
+    "quic_ratio": 0.0,
+    "tcp_ratio": 0.0,
+    "unique_src_ips": 63,
+    "unique_dst_ips": 57,
+    "load_ratio": 0.07916666666666666
+}

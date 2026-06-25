@@ -1,0 +1,15 @@
+{
+    "slice_type": "URLLC",
+    "robot_type": "AGV",
+    "scenario": "emergency",
+    "packet_count": 1981,
+    "pps": 33.016666666666666,
+    "avg_packet_size": 129.8278647147905,
+    "max_packet_size": 200,
+    "udp_ratio": 0.5058051489146895,
+    "quic_ratio": 0.49419485108531047,
+    "tcp_ratio": 0.0,
+    "unique_src_ips": 100,
+    "unique_dst_ips": 100,
+    "load_ratio": 0.33016666666666666
+}

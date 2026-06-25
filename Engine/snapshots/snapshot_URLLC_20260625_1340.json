@@ -1,0 +1,15 @@
+{
+    "slice_type": "URLLC",
+    "robot_type": "Drone",
+    "scenario": "peak",
+    "packet_count": 367,
+    "pps": 6.116666666666666,
+    "avg_packet_size": 128.25885558583107,
+    "max_packet_size": 200,
+    "udp_ratio": 0.49318801089918257,
+    "quic_ratio": 0.5068119891008175,
+    "tcp_ratio": 0.0,
+    "unique_src_ips": 96,
+    "unique_dst_ips": 95,
+    "load_ratio": 0.012233333333333332
+}
