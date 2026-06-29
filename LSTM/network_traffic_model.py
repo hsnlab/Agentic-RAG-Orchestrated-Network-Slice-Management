@@ -11,18 +11,18 @@ Pipeline
 --------
 1. Load & preprocess real data via preprocessing.py  (or use synthetic fallback)
 2. Sort by time, extract Flow Bytes/s as a 1-D temporal series
-3. Fuzzy C-Means (FCM) clustering  → 5 clusters
-4. Weighted Exponential Smoothing (WES) per cluster  → 5 predictors
-5. Combine predictors → Pn, normalise
+3. Fuzzy C-Means (FCM) clustering  -> 5 clusters
+4. Weighted Exponential Smoothing (WES) per cluster  -> 5 predictors
+5. Combine predictors -> Pn, normalise
 6. LSTM model trained on sliding-window sequences
 7. Evaluate MSE / RMSE / MAE / Pearson R  +  save plots
 
 Transfer Learning
 -----------------
-Two-phase training for general → IoT domain adaptation:
+Two-phase training for general -> IoT domain adaptation:
 
-  Phase 1 — pretrain() on general internet traffic (full pipeline above)
-  Phase 2 — finetune() on IoT data:
+  Phase 1 - pretrain() on general internet traffic (full pipeline above)
+  Phase 2 - finetune() on IoT data:
       • Re-runs FCM + WES on IoT data (IoT has different cluster structure)
       • Stage A: freeze LSTM layers, train only the regression head (fc1/fc2)
       • Stage B: unfreeze all layers, train at a low LR  (set full_epochs=0 to skip)
@@ -45,14 +45,14 @@ Usage
 # With synthetic data (no CSV needed):
     run_pipeline()
 
-# CLI — single domain:
+# CLI - single domain:
     python network_traffic_model.py --data flows.csv --save-dir my_outputs
 
-# CLI — transfer learning:
+# CLI - transfer learning:
     python network_traffic_model.py --mode transfer \\
         --general general.csv --iot iot.csv --save-dir outputs_tl
 
-# CLI — fine-tune only (skip pre-train):
+# CLI - fine-tune only (skip pre-train):
     python network_traffic_model.py --mode transfer \\
         --iot iot.csv --pretrained ckpt/pretrained.pt
 """
@@ -93,7 +93,7 @@ def load_from_csv(
 ) -> np.ndarray:
     """
     Load a network-flow CSV and return a 1-D float32 array of `target_col`
-    values in temporal order, ready for FCM → WES → LSTM.
+    values in temporal order, ready for FCM -> WES -> LSTM.
 
     Parameters
     ----------
@@ -103,7 +103,7 @@ def load_from_csv(
                        already log-transformed.
     time_col         : Optional timestamp column for explicit chronological
                        sorting. If None, original row order is kept.
-    filter_outliers  : Passed to preprocess(). Defaults to False — IQR
+    filter_outliers  : Passed to preprocess(). Defaults to False - IQR
                        filtering removes rows, which breaks temporal continuity
                        and discards genuine burst events. remove_negatives()
                        still runs and is safe to keep.
@@ -136,7 +136,7 @@ def load_from_csv(
         df = df.sort_values(time_col).reset_index(drop=True)
         print(f"      Sorted by '{time_col}'.")
     else:
-        print("      No time_col specified — using original row order.")
+        print("      No time_col specified - using original row order.")
 
     series = np.clip(df[target_col].values.astype(np.float32), 0, None)
     print(f"      Series length: {len(series)}  |  "
@@ -188,7 +188,7 @@ def fcm_cluster(
 
 
 def assign_clusters(U: np.ndarray) -> np.ndarray:
-    """Hard assignment — each sample → cluster with highest membership."""
+    """Hard assignment - each sample -> cluster with highest membership."""
     return np.argmax(U, axis=0)
 
 
@@ -212,7 +212,7 @@ def build_cluster_predictors(
     alpha: float = 0.5,
 ):
     """
-    For each cluster k:  cluster_series_k = U[k] * data  →  WES  →  P_k
+    For each cluster k:  cluster_series_k = U[k] * data  ->  WES  ->  P_k
     Combined predictor:  Pn = P1 + P2 + … + Pk
 
     Returns (predictors of shape (n_clusters, n), Pn of shape (n,))
@@ -228,7 +228,7 @@ def build_cluster_predictors(
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 4.  Normalisation  (Eq. 5 — scale to [0, 2])
+# 4.  Normalisation  (Eq. 5 - scale to [0, 2])
 # ──────────────────────────────────────────────────────────────────────────────
 
 def log_normalise(Pn: np.ndarray) -> np.ndarray:
@@ -245,22 +245,99 @@ def minmax_normalise(Pn: np.ndarray) -> np.ndarray:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 5.  Sequence preparation
+# 4b.  Delta-target transform  (Δy = y[t] - y[t-1])
 # ──────────────────────────────────────────────────────────────────────────────
 
-def make_sequences(series: np.ndarray, lookback: int = 24):
+def to_delta(series: np.ndarray) -> tuple[np.ndarray, float]:
+    """
+    First-difference the series so the model learns increments instead of
+    levels.  The initial value is stored so reconstruction is exact.
+
+    Parameters
+    ----------
+    series : 1-D float32 normalised series of length N.
+
+    Returns
+    -------
+    delta  : float32 array of length N-1  (Δy[t] = y[t] - y[t-1])
+    y0     : float  – series[0], needed to invert the transform.
+    """
+    delta = np.diff(series.astype(np.float32))
+    return delta, float(series[0])
+
+
+def from_delta(delta_pred: np.ndarray, y0: float) -> np.ndarray:
+    """
+    Reconstruct level predictions from predicted increments via cumulative sum.
+
+    Parameters
+    ----------
+    delta_pred : Predicted Δy values, shape (N,) or (N, horizon).
+    y0         : The last *known* level before the first predicted increment.
+                 For training sequences this is series[lookback-1]; for the
+                 test set it is the last training observation.
+
+    Returns
+    -------
+    levels : float32 array of the same shape as delta_pred.
+    """
+    if delta_pred.ndim == 1:
+        return np.concatenate([[y0], y0 + np.cumsum(delta_pred)])[1:].astype(np.float32)
+    # multi-step: each row is an independent horizon; reconstruct row-wise
+    # y0 for row i is the level at the anchor point of that window
+    # (caller must pass a 1-D array of per-row anchors in this case)
+    raise ValueError(
+        "Pass a 1-D array of anchor values for multi-step delta reconstruction; "
+        "use from_delta_ms() instead."
+    )
+
+
+def from_delta_ms(delta_pred: np.ndarray, anchors: np.ndarray) -> np.ndarray:
+    """
+    Reconstruct multi-step level predictions from predicted increments.
+
+    Parameters
+    ----------
+    delta_pred : (N, horizon)  – predicted increments for each window.
+    anchors    : (N,)          – y[t-1] (the last input value) for each window,
+                                 used as the starting level for cumsum.
+
+    Returns
+    -------
+    levels : (N, horizon) float32 array of reconstructed level predictions.
+    """
+    # cumsum along the horizon axis, then add each window's anchor
+    cum = np.cumsum(delta_pred, axis=1)          # (N, horizon)
+    return (cum + anchors[:, np.newaxis]).astype(np.float32)
+
+
+
+
+def make_sequences(series: np.ndarray, lookback: int = 24, horizon: int = 1):
     """
     Sliding-window sequences for LSTM.
-    Returns X of shape (N, lookback, 1) and y of shape (N,).
+
+    Parameters
+    ----------
+    series   : 1-D float32 array.
+    lookback : Number of past time steps fed as input.
+    horizon  : Number of future steps to predict.
+               horizon=1  -> y shape (N,)          [single-step, backward-compatible]
+               horizon>1  -> y shape (N, horizon)  [multi-step direct]
+
+    Returns
+    -------
+    X : (N, lookback, 1)
+    y : (N,) if horizon==1, else (N, horizon)
     """
     X, y = [], []
-    for i in range(lookback, len(series)):
+    for i in range(lookback, len(series) - horizon + 1):
         X.append(series[i - lookback:i])
-        y.append(series[i])
+        target = series[i:i + horizon]
+        y.append(target[0] if horizon == 1 else target)
     X = np.array(X, dtype=np.float32)[:, :, np.newaxis]  # (N, lookback, 1)
-    y = np.array(y, dtype=np.float32)
+    y = np.array(y, dtype=np.float32)                     # (N,) or (N, horizon)
     return X, y
-
 
 # ──────────────────────────────────────────────────────────────────────────────
 # 6.  PyTorch LSTM model
@@ -273,11 +350,20 @@ class TrafficLSTM(nn.Module):
     Architecture mirrors Table 4 of the paper (adapted for CPU training):
       Layer 1 : LSTM(input=1, hidden=num_hidden)  + Dropout
       Layer 2 : LSTM(input=num_hidden, hidden=num_hidden//2)  + Dropout
-      Head    : Linear(num_hidden//2 → 32) → ReLU → Linear(32 → 1)
+      Head    : Linear(num_hidden//2 -> 32) -> ReLU -> Linear(32 -> horizon)
+
+    Parameters
+    ----------
+    num_hidden : Hidden units in the first LSTM layer.
+    dropout    : Dropout rate applied after each LSTM layer.
+    horizon    : Number of future steps predicted simultaneously.
+                 horizon=1  -> output shape (batch,)   [single-step]
+                 horizon>1  -> output shape (batch, horizon)  [multi-step direct]
     """
 
-    def __init__(self, num_hidden: int = 128, dropout: float = 0.2):
+    def __init__(self, num_hidden: int = 128, dropout: float = 0.2, horizon: int = 1):
         super().__init__()
+        self.horizon = horizon
         self.lstm1   = nn.LSTM(input_size=1, hidden_size=num_hidden,
                                batch_first=True)
         self.drop1   = nn.Dropout(dropout)
@@ -285,23 +371,31 @@ class TrafficLSTM(nn.Module):
                                hidden_size=num_hidden // 2,
                                batch_first=True)
         self.drop2   = nn.Dropout(dropout)
+        self.attention = nn.Linear(num_hidden // 2, 1)
         self.fc1     = nn.Linear(num_hidden // 2, 32)
         self.relu    = nn.ReLU()
-        self.fc2     = nn.Linear(32, 1)
+        self.fc2     = nn.Linear(32, horizon)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # x: (batch, lookback, 1)
         out, _ = self.lstm1(x)           # (batch, lookback, num_hidden)
         out    = self.drop1(out)
+
         out, _ = self.lstm2(out)         # (batch, lookback, num_hidden//2)
         out    = self.drop2(out)
-        out    = out[:, -1, :]           # take last time step
-        out    = self.relu(self.fc1(out))
-        return self.fc2(out).squeeze(-1) # (batch,)
+
+        # Attention
+        weights = torch.softmax(self.attention(out), dim=1)
+        context = torch.sum(weights * out, dim=1)
+
+        context = self.relu(self.fc1(context))
+        out = self.fc2(context)          # (batch, horizon)
+        # Squeeze trailing dim only for single-step to stay backward-compatible
+        return out.squeeze(-1) if self.horizon == 1 else out
 
 
-def build_lstm(num_hidden: int = 128, dropout: float = 0.2) -> TrafficLSTM:
-    return TrafficLSTM(num_hidden=num_hidden, dropout=dropout)
+def build_lstm(num_hidden: int = 128, dropout: float = 0.2, horizon: int = 1) -> TrafficLSTM:
+    return TrafficLSTM(num_hidden=num_hidden, dropout=dropout, horizon=horizon)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -315,12 +409,20 @@ def train_model(
     epochs: int = 60,
     batch_size: int = 120,
     lr: float = 1e-3,
+    weight_decay: float = 1e-5,
     val_split: float = 0.1,
     patience: int = 8,
     device: torch.device | None = None,
+    trainable_only: bool = False,
 ) -> dict:
     """
     Train the LSTM with Adam + MSE loss + early stopping on validation loss.
+
+    Parameters
+    ----------
+    trainable_only : If True, the optimizer only covers parameters where
+                     requires_grad=True (used during head-only fine-tuning so
+                     that L2 weight decay is not applied to frozen LSTM weights).
 
     Returns a history dict with keys 'train_loss' and 'val_loss'.
     """
@@ -328,14 +430,14 @@ def train_model(
         device = _device()
     model = model.to(device)
 
-    # Validation split (no shuffling — preserve temporal order)
+    # Validation split (no shuffling - preserve temporal order)
     n_val   = max(1, int(len(X_train) * val_split))
     n_tr    = len(X_train) - n_val
     X_tr, X_val = X_train[:n_tr], X_train[n_tr:]
     y_tr, y_val = y_train[:n_tr], y_train[n_tr:]
 
     def to_loader(X, y, shuffle=False):
-        # Keep tensors on CPU — batches are moved to device inside the loop.
+        # Keep tensors on CPU - batches are moved to device inside the loop.
         # Moving the full dataset to GPU upfront causes OOM on large inputs.
         ds = TensorDataset(
             torch.from_numpy(X),  # CPU
@@ -345,14 +447,20 @@ def train_model(
             ds,
             batch_size=batch_size,
             shuffle=shuffle,
-            pin_memory=(device.type == "cuda"),  # speeds up CPU→GPU transfers
+            pin_memory=(device.type == "cuda"),  # speeds up CPU->GPU transfers
         )
 
     train_loader = to_loader(X_tr,  y_tr,  shuffle=False)
     val_loader   = to_loader(X_val, y_val, shuffle=False)
 
-    optimiser  = torch.optim.Adam(model.parameters(), lr=lr)
+    params = (
+        [p for p in model.parameters() if p.requires_grad]
+        if trainable_only
+        else model.parameters()
+    )
+    optimiser = torch.optim.Adam(params, lr=lr, weight_decay=weight_decay)
     criterion  = nn.MSELoss()
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimiser, mode="min", factor=0.5, patience=3, min_lr=1e-6)
     history    = {"train_loss": [], "val_loss": []}
     best_val   = float("inf")
     best_state = None
@@ -367,6 +475,7 @@ def train_model(
             optimiser.zero_grad()
             loss = criterion(model(xb), yb)
             loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimiser.step()
             tr_losses.append(loss.item())
         tr_loss = float(np.mean(tr_losses))
@@ -379,7 +488,9 @@ def train_model(
                 xb, yb = xb.to(device, non_blocking=True), yb.to(device, non_blocking=True)
                 val_losses.append(criterion(model(xb), yb).item())
         val_loss = float(np.mean(val_losses))
+        scheduler.step(val_loss)
 
+        current_lr = optimiser.param_groups[0]["lr"]
         history["train_loss"].append(tr_loss)
         history["val_loss"].append(val_loss)
 
@@ -397,7 +508,10 @@ def train_model(
 
         if epoch % 10 == 0 or epoch == 1:
             print(f"      Epoch {epoch:3d}/{epochs}  "
-                  f"train={tr_loss:.6f}  val={val_loss:.6f}")
+                f"train={tr_loss:.6f}  "
+                f"val={val_loss:.6f}  "
+                f"lr={current_lr:.2e}"
+            )
 
     # Restore best weights
     if best_state is not None:
@@ -473,7 +587,7 @@ def plot_results(
     os.makedirs(save_dir, exist_ok=True)
     plt.style.use("seaborn-v0_8-darkgrid")
 
-    # 1 — Raw series + Pn
+    # 1 - Raw series + Pn
     fig, axes = plt.subplots(2, 1, figsize=(14, 8))
     axes[0].plot(raw_series, color="#2196F3", lw=0.8, alpha=0.85, label=target_col)
     axes[0].set_title(f"Input Series: {target_col}", fontsize=13, fontweight="bold")
@@ -488,7 +602,7 @@ def plot_results(
     fig.savefig(f"{save_dir}/01_series_and_pn.png", dpi=150)
     plt.close()
 
-    # 2 — Five cluster predictors
+    # 2 - Five cluster predictors
     n_clusters = len(predictors)
     fig, axes = plt.subplots(n_clusters, 1, figsize=(14, 3 * n_clusters))
     colors = ["#3F51B5", "#009688", "#FF5722", "#9C27B0", "#FFC107"]
@@ -503,7 +617,7 @@ def plot_results(
     fig.savefig(f"{save_dir}/02_five_predictors.png", dpi=150, bbox_inches="tight")
     plt.close()
 
-    # 3 — Training performance
+    # 3 - Training performance
     fig, axes = plt.subplots(1, 2, figsize=(14, 5))
     axes[0].plot(train_true, label="Observed",  color="#2196F3", lw=0.9)
     axes[0].plot(train_pred, label="Predicted", color="#FF5722", lw=0.9, alpha=0.8)
@@ -521,7 +635,7 @@ def plot_results(
     fig.savefig(f"{save_dir}/03_training_performance.png", dpi=150)
     plt.close()
 
-    # 4 — Testing performance
+    # 4 - Testing performance
     fig, axes = plt.subplots(1, 2, figsize=(14, 5))
     axes[0].plot(test_true, label="Observed",  color="#2196F3", lw=0.9)
     axes[0].plot(test_pred, label="Predicted", color="#4CAF50", lw=0.9, alpha=0.8)
@@ -539,7 +653,7 @@ def plot_results(
     fig.savefig(f"{save_dir}/04_testing_performance.png", dpi=150)
     plt.close()
 
-    # 5 — Regression plot
+    # 5 - Regression plot
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
     for ax, true, pred, title, color in [
         (axes[0], train_true, train_pred,
@@ -562,7 +676,7 @@ def plot_results(
     fig.savefig(f"{save_dir}/05_regression_plot.png", dpi=150)
     plt.close()
 
-    # 6 — Metrics bar chart
+    # 6 - Metrics bar chart
     fig, ax = plt.subplots(figsize=(10, 5))
     names = ["MSE", "RMSE", "MAE", "SE"]
     x, w  = np.arange(len(names)), 0.35
@@ -584,7 +698,7 @@ def plot_results(
     fig.savefig(f"{save_dir}/06_metrics_summary.png", dpi=150)
     plt.close()
 
-    # 7 — Training loss curve
+    # 7 - Training loss curve
     fig, ax = plt.subplots(figsize=(10, 4))
     ax.plot(history["train_loss"], label="Train loss",      color="#3F51B5")
     ax.plot(history["val_loss"],   label="Validation loss", color="#FF5722")
@@ -594,7 +708,7 @@ def plot_results(
     fig.savefig(f"{save_dir}/07_training_loss.png", dpi=150)
     plt.close()
 
-    print(f"\n✓ All plots saved to  {save_dir}/")
+    print(f"\nAll plots saved to  {save_dir}/")
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -603,7 +717,7 @@ def plot_results(
 
 def run_pipeline(
     # ── Data ──────────────────────────────────────────────────────────────────
-    data_path: str | None = None,       # CSV path; None → synthetic fallback
+    data_path: str | None = None,       # CSV path; None -> synthetic fallback
     target_col: str = "Flow Bytes/s",   # Column to predict
     time_col: str | None = None,        # Timestamp column for sorting
     filter_outliers: bool = False,      # False = skip IQR filter (recommended)
@@ -618,6 +732,7 @@ def run_pipeline(
     epochs: int = 60,
     batch_size: int = 120,
     lr: float = 1e-3,
+    weight_decay: float = 1e-5,
     train_ratio: float = 0.8,
     patience: int = 8,
     # ── Misc ──────────────────────────────────────────────────────────────────
@@ -635,7 +750,7 @@ def run_pipeline(
     target_col       : Column name of the univariate series to predict.
     time_col         : Timestamp column for chronological row sorting.
     filter_outliers  : Enable IQR outlier removal (not recommended for time
-                       series — drops rows and breaks temporal continuity).
+                       series - drops rows and breaks temporal continuity).
     use_preprocessing: Set False to skip preprocessing.py (CSV already clean).
     already_log      : True (default) when preprocessing.py was used, because
                        it applies log1p to Flow Bytes/s. Skips the redundant
@@ -674,7 +789,7 @@ def run_pipeline(
             use_preprocessing=use_preprocessing,
         )
     else:
-        print(f"\n[1/6] No data_path — generating synthetic traffic (n={n_synthetic}) …")
+        print(f"\n[1/6] No data_path - generating synthetic traffic (n={n_synthetic}) …")
         series     = generate_synthetic_traffic(n=n_synthetic, seed=seed)
         already_log = False
         print(f"      Min: {series.min():.1f}  Max: {series.max():.1f}")
@@ -687,10 +802,10 @@ def run_pipeline(
     for k in range(n_clusters):
         print(f"      Cluster {k+1}: {(labels == k).sum()} samples")
 
-    # ── Step 3: WES per cluster → Pn ─────────────────────────────────────────
+    # ── Step 3: WES per cluster -> Pn ─────────────────────────────────────────
     print(f"\n[3/6] Weighted Exponential Smoothing  (α={wes_alpha}) …")
     predictors, Pn = build_cluster_predictors(series, U, n_clusters, wes_alpha)
-    print(f"      Pn  →  Min: {Pn.min():.4f}  Max: {Pn.max():.4f}")
+    print(f"      Pn  ->  Min: {Pn.min():.4f}  Max: {Pn.max():.4f}")
 
     # ── Step 4: Normalise ─────────────────────────────────────────────────────
     print("\n[4/6] Normalising Pn …")
@@ -705,7 +820,7 @@ def run_pipeline(
     split   = int(len(X) * train_ratio)
     X_train, X_test = X[:split], X[split:]
     y_train, y_test = y[:split], y[split:]
-    print(f"      Total: {len(X)}  →  Train: {len(X_train)}  |  Test: {len(X_test)}")
+    print(f"      Total: {len(X)}  ->  Train: {len(X_train)}  |  Test: {len(X_test)}")
 
     # ── Step 6: Train + evaluate ──────────────────────────────────────────────
     print(f"\n[6/6] Training LSTM  "
@@ -715,7 +830,7 @@ def run_pipeline(
     history = train_model(
         model, X_train, y_train,
         epochs=epochs, batch_size=batch_size,
-        lr=lr, patience=patience, device=device,
+        lr=lr, weight_decay=weight_decay, patience=patience, device=device,
     )
 
     train_pred = predict(model, X_train, device=device)
@@ -750,7 +865,7 @@ def save_model(model: TrafficLSTM, path: str) -> None:
     """Save model weights to disk."""
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     torch.save(model.state_dict(), path)
-    print(f"  ✓ Model saved → {path}")
+    print(f"Model saved -> {path}")
 
 
 def load_model(
@@ -761,12 +876,12 @@ def load_model(
     """Load model weights from disk into a new TrafficLSTM instance."""
     model = TrafficLSTM(num_hidden=num_hidden, dropout=dropout)
     model.load_state_dict(torch.load(path, map_location="cpu"))
-    print(f"  ✓ Weights loaded ← {path}")
+    print(f"Weights loaded ← {path}")
     return model
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 13.  Transfer learning — shared helper
+# 13.  Transfer learning - shared helper
 # ──────────────────────────────────────────────────────────────────────────────
 
 def _build_pn_norm(
@@ -777,7 +892,7 @@ def _build_pn_norm(
     label: str = "",
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
-    Run FCM → WES → normalise on `series`.
+    Run FCM -> WES -> normalise on `series`.
 
     Returns
     -------
@@ -806,7 +921,7 @@ def _build_pn_norm(
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 14.  Transfer learning — head-only fine-tune training loop
+# 14.  Transfer learning - head-only fine-tune training loop
 # ──────────────────────────────────────────────────────────────────────────────
 
 def _train_head_only(
@@ -816,8 +931,9 @@ def _train_head_only(
     epochs: int,
     batch_size: int,
     lr: float,
-    patience: int,
-    device: torch.device,
+    weight_decay: float = 0.0,
+    patience: int = 8,
+    device: torch.device = None,
 ) -> dict:
     """
     Freeze LSTM layers; train only fc1 and fc2 (regression head).
@@ -839,7 +955,9 @@ def _train_head_only(
     history = train_model(
         model, X_train, y_train,
         epochs=epochs, batch_size=batch_size,
-        lr=lr, patience=patience, device=device,
+        lr=lr, weight_decay=weight_decay,
+        patience=patience, device=device,
+        trainable_only=True,  # only optimise unfrozen params
     )
 
     # Re-enable all gradients for any subsequent full fine-tune pass
@@ -850,7 +968,7 @@ def _train_head_only(
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 15.  Phase 1 — Pre-train on general internet traffic
+# 15.  Phase 1 - Pre-train on general internet traffic
 # ──────────────────────────────────────────────────────────────────────────────
 
 def pretrain(
@@ -868,6 +986,7 @@ def pretrain(
     epochs: int = 60,
     batch_size: int = 120,
     lr: float = 1e-3,
+    weight_decay: float = 1e-5,
     train_ratio: float = 0.8,
     patience: int = 8,
     seed: int = 42,
@@ -878,12 +997,12 @@ def pretrain(
     """
     Full pre-training on general internet traffic.
 
-    Runs the complete FCM → WES → LSTM pipeline with all layers trainable.
+    Runs the complete FCM -> WES -> LSTM pipeline with all layers trainable.
     Saves weights to `save_path` if provided so Phase 2 can load them.
 
     Parameters
     ----------
-    data_path  : Path to general-traffic CSV.  None → synthetic fallback.
+    data_path  : Path to general-traffic CSV.  None -> synthetic fallback.
     save_path  : Where to write pretrained weights (.pt).
     (all others mirror run_pipeline)
 
@@ -896,7 +1015,7 @@ def pretrain(
     device = _device()
 
     print("=" * 62)
-    print("  PHASE 1 — Pre-train on General Internet Traffic")
+    print("  PHASE 1 - Pre-train on General Internet Traffic")
     print(f"  Device: {device}")
     print("=" * 62)
 
@@ -912,7 +1031,7 @@ def pretrain(
         )
         already_log = use_preprocessing
     else:
-        print(f"\n[1/5] No data_path — using synthetic traffic (n={n_synthetic}) …")
+        print(f"\n[1/5] No data_path - using synthetic traffic (n={n_synthetic}) …")
         series      = generate_synthetic_traffic(n=n_synthetic, seed=seed)
         already_log = False
         print(f"      Min: {series.min():.1f}  Max: {series.max():.1f}")
@@ -923,25 +1042,25 @@ def pretrain(
     )
 
     print(f"\n[3/5] Building sequences (lookback={lookback}) …")
-    X, y  = make_sequences(Pn_norm, lookback=lookback)
+    X, y = make_sequences(Pn_norm, lookback=lookback)
     split = int(len(X) * train_ratio)
     X_train, X_test = X[:split], X[split:]
     y_train, y_test = y[:split], y[split:]
-    print(f"      Total: {len(X)}  →  Train: {len(X_train)}  |  Test: {len(X_test)}")
+    print(f"      Total: {len(X)}  ->  Train: {len(X_train)}  |  Test: {len(X_test)}")
 
     print(f"\n[4/5] Training LSTM (hidden={lstm_hidden}, lr={lr}, epochs={epochs}) …")
     model   = build_lstm(num_hidden=lstm_hidden, dropout=lstm_dropout)
     history = train_model(
         model, X_train, y_train,
         epochs=epochs, batch_size=batch_size,
-        lr=lr, patience=patience, device=device,
+        lr=lr, weight_decay=weight_decay, patience=patience, device=device,
     )
 
     print("\n[5/5] Evaluating …")
     train_pred    = predict(model, X_train, device=device)
     test_pred     = predict(model, X_test,  device=device)
-    metrics_train = evaluate(y_train, train_pred, "Pre-train — Training")
-    metrics_test  = evaluate(y_test,  test_pred,  "Pre-train — Test")
+    metrics_train = evaluate(y_train, train_pred, "Pre-train - Training")
+    metrics_test  = evaluate(y_test,  test_pred,  "Pre-train - Test")
 
     plot_results(
         raw_series=series,   Pn_norm=Pn_norm,
@@ -959,7 +1078,7 @@ def pretrain(
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 16.  Phase 2 — Fine-tune on IoT traffic
+# 16.  Phase 2 - Fine-tune on IoT traffic
 # ──────────────────────────────────────────────────────────────────────────────
 
 def finetune(
@@ -980,6 +1099,7 @@ def finetune(
     head_lr: float = 5e-4,
     full_epochs: int = 20,
     full_lr: float = 1e-4,
+    full_weight_decay: float = 1e-5,
     batch_size: int = 64,
     train_ratio: float = 0.8,
     patience: int = 8,
@@ -1003,7 +1123,7 @@ def finetune(
 
     Why FCM is re-run on IoT data
     ------------------------------
-    IoT flows are low-bandwidth, periodic, and protocol-uniform — fundamentally
+    IoT flows are low-bandwidth, periodic, and protocol-uniform  -fundamentally
     different cluster structure from general internet traffic.  Reusing general
     centroids would produce a distorted Pn signal before the LSTM sees it.
 
@@ -1023,7 +1143,7 @@ def finetune(
     device = _device()
 
     print("=" * 62)
-    print("  PHASE 2 — Fine-tune on IoT Traffic")
+    print("  PHASE 2 - Fine-tune on IoT Traffic")
     print(f"  Device: {device}")
     print("=" * 62)
 
@@ -1049,29 +1169,29 @@ def finetune(
     )
 
     print(f"\n[3/5] Building sequences (lookback={lookback}) …")
-    X, y  = make_sequences(Pn_norm, lookback=lookback)
+    X, y = make_sequences(Pn_norm, lookback=lookback)
     split = int(len(X) * train_ratio)
     X_train, X_test = X[:split], X[split:]
     y_train, y_test = y[:split], y[split:]
-    print(f"      Total: {len(X)}  →  Train: {len(X_train)}  |  Test: {len(X_test)}")
+    print(f"      Total: {len(X)}  ->  Train: {len(X_train)}  |  Test: {len(X_test)}")
 
-    print(f"\n[4/5] Stage A — Head-only fine-tune "
+    print(f"\n[4/5] Stage A - Head-only fine-tune "
           f"(epochs={head_epochs}, lr={head_lr}) …")
     history_a = _train_head_only(
         model, X_train, y_train,
         epochs=head_epochs, batch_size=batch_size,
-        lr=head_lr, patience=patience, device=device,
+        lr=head_lr, weight_decay=0.0, patience=patience, device=device,
     )
 
     history_b: dict = {"train_loss": [], "val_loss": []}
     if full_epochs > 0:
         total = sum(p.numel() for p in model.parameters())
-        print(f"\n[4b]  Stage B — Full fine-tune "
+        print(f"\n[4b]  Stage B - Full fine-tune "
               f"(epochs={full_epochs}, lr={full_lr}, params={total:,}) …")
         history_b = train_model(
             model, X_train, y_train,
             epochs=full_epochs, batch_size=batch_size,
-            lr=full_lr, patience=patience, device=device,
+            lr=full_lr, weight_decay=full_weight_decay, patience=patience, device=device,
         )
 
     combined_history = {
@@ -1082,8 +1202,8 @@ def finetune(
     print("\n[5/5] Evaluating fine-tuned model on IoT data …")
     train_pred    = predict(model, X_train, device=device)
     test_pred     = predict(model, X_test,  device=device)
-    metrics_train = evaluate(y_train, train_pred, "Fine-tune — Training (IoT)")
-    metrics_test  = evaluate(y_test,  test_pred,  "Fine-tune — Test (IoT)")
+    metrics_train = evaluate(y_train, train_pred, "Fine-tune - Training (IoT)")
+    metrics_test  = evaluate(y_test,  test_pred,  "Fine-tune - Test (IoT)")
 
     plot_results(
         raw_series=series,   Pn_norm=Pn_norm,
@@ -1101,7 +1221,7 @@ def finetune(
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 17.  Transfer learning — end-to-end convenience wrapper
+# 17.  Transfer learning - end-to-end convenience wrapper
 # ──────────────────────────────────────────────────────────────────────────────
 
 def pretrain_and_finetune(
@@ -1124,6 +1244,7 @@ def pretrain_and_finetune(
     # Pre-train
     pretrain_epochs: int = 60,
     pretrain_lr: float = 1e-3,
+    pretrain_weight_decay: float = 1e-5,
     pretrain_batch: int = 120,
     pretrained_weights: str | None = None,  # skip Phase 1 if supplied
     # Fine-tune
@@ -1131,6 +1252,7 @@ def pretrain_and_finetune(
     head_lr: float = 5e-4,
     full_epochs: int = 20,
     full_lr: float = 1e-4,
+    full_weight_decay: float = 1e-5,
     finetune_batch: int = 64,
 ) -> tuple[TrafficLSTM, dict, dict]:
     """
@@ -1138,9 +1260,9 @@ def pretrain_and_finetune(
 
     Parameters
     ----------
-    general_data_path  : CSV for pre-training (None → synthetic).
-    iot_data_path      : CSV for fine-tuning  (None → skips Phase 2).
-    pretrained_weights : Path to an existing .pt file — skips Phase 1 if given.
+    general_data_path  : CSV for pre-training (None -> synthetic).
+    iot_data_path      : CSV for fine-tuning  (None -> skips Phase 2).
+    pretrained_weights : Path to an existing .pt file - skips Phase 1 if given.
 
     Returns
     -------
@@ -1154,7 +1276,7 @@ def pretrain_and_finetune(
 
     # ── Phase 1 ───────────────────────────────────────────────────────────────
     if pretrained_weights:
-        print(f"\n→ Skipping Phase 1; loading weights from '{pretrained_weights}'")
+        print(f"\n-> Skipping Phase 1; loading weights from '{pretrained_weights}'")
         model            = load_model(pretrained_weights, num_hidden=lstm_hidden,
                                       dropout=lstm_dropout)
         pretrain_metrics: dict = {}
@@ -1172,6 +1294,7 @@ def pretrain_and_finetune(
             epochs           = pretrain_epochs,
             batch_size       = pretrain_batch,
             lr               = pretrain_lr,
+            weight_decay     = pretrain_weight_decay,
             train_ratio      = train_ratio,
             patience         = patience,
             seed             = seed,
@@ -1182,7 +1305,7 @@ def pretrain_and_finetune(
 
     # ── Phase 2 ───────────────────────────────────────────────────────────────
     if iot_data_path is None:
-        print("\n⚠  No iot_data_path supplied — skipping Phase 2.")
+        print("\nNo iot_data_path supplied - skipping Phase 2.")
         return model, pretrain_metrics, {}
 
     model = finetune(
@@ -1225,7 +1348,7 @@ if __name__ == "__main__":
     # ── Mode ──────────────────────────────────────────────────────────────────
     parser.add_argument("--mode", choices=["single", "transfer"], default="single",
                         help="'single' = original run_pipeline; "
-                             "'transfer' = pretrain → finetune  (default: single)")
+                             "'transfer' = pretrain -> finetune  (default: single)")
     # ── Single-domain args ────────────────────────────────────────────────────
     parser.add_argument("--data",        type=str,   default=None,
                         help="[single] Path to CSV (omit for synthetic data)")
@@ -1236,14 +1359,15 @@ if __name__ == "__main__":
                              "for time series)")
     parser.add_argument("--epochs",      type=int,   default=60)
     parser.add_argument("--lr",          type=float, default=1e-3)
+    parser.add_argument("--weight-decay", type=float, default=1e-5)
     parser.add_argument("--batch",       type=int,   default=120)
     # ── Transfer learning args ────────────────────────────────────────────────
     parser.add_argument("--general",          type=str,   default=None,
-                        help="[transfer] General-traffic CSV  (None → synthetic)")
+                        help="[transfer] General-traffic CSV  (None -> synthetic)")
     parser.add_argument("--iot",              type=str,   default=None,
                         help="[transfer] IoT-traffic CSV")
     parser.add_argument("--pretrained",       type=str,   default=None,
-                        help="[transfer] Existing .pt weights — skips Phase 1")
+                        help="[transfer] Existing .pt weights - skips Phase 1")
     parser.add_argument("--pretrain-epochs",  type=int,   default=60)
     parser.add_argument("--pretrain-lr",      type=float, default=1e-3)
     parser.add_argument("--pretrain-batch",   type=int,   default=120)
@@ -1282,15 +1406,17 @@ if __name__ == "__main__":
             patience           = args.patience,
             seed               = args.seed,
             save_dir           = args.save_dir,
-            pretrained_weights = args.pretrained,
-            pretrain_epochs    = args.pretrain_epochs,
-            pretrain_lr        = args.pretrain_lr,
-            pretrain_batch     = args.pretrain_batch,
-            head_epochs        = args.head_epochs,
-            head_lr            = args.head_lr,
-            full_epochs        = args.full_epochs,
-            full_lr            = args.full_lr,
-            finetune_batch     = args.ft_batch,
+            pretrained_weights     = args.pretrained,
+            pretrain_epochs        = args.pretrain_epochs,
+            pretrain_lr            = args.pretrain_lr,
+            pretrain_weight_decay  = args.weight_decay,
+            pretrain_batch         = args.pretrain_batch,
+            head_epochs            = args.head_epochs,
+            head_lr                = args.head_lr,
+            full_epochs            = args.full_epochs,
+            full_lr                = args.full_lr,
+            full_weight_decay      = args.weight_decay,
+            finetune_batch         = args.ft_batch,
         )
     else:
         run_pipeline(
@@ -1308,6 +1434,7 @@ if __name__ == "__main__":
             epochs           = args.epochs,
             batch_size       = args.batch,
             lr               = args.lr,
+            weight_decay     = args.weight_decay,
             train_ratio      = args.train_ratio,
             patience         = args.patience,
             seed             = args.seed,
