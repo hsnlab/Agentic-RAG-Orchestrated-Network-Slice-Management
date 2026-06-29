@@ -1,0 +1,20 @@
+{
+    "parameter": "userSpeed",
+    "standard_name":"Movement dynamics",
+    "description": "Supported UE mobility.",
+    "type":"integer",
+    "unit": "km/h",
+    "slice_type":"embb",
+    "recommended": "0-500",
+    "api_field":"userSpeed",
+    "source": {
+        "document": "GSMA NG.116"
+    },
+    "keywords" :[
+        "speed",
+        "velocity",
+        "mobility",
+        "km/h"
+    ]
+
+}

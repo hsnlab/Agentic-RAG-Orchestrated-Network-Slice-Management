@@ -1,0 +1,19 @@
+{
+    "concept": "Area Traffic Capacity",
+    "description": "Maximum aggregate traffic supported per geographical area.",
+    "importance": "high",
+    "applies_to": [
+        "embb"
+    ],
+    "related_api_fields": [
+        "areaTrafficCapUL",
+        "areaTrafficCapDL"
+    ],
+    "related_concepts": [
+        "Network Capacity",
+        "Area Throughput"
+    ],
+    "source": {
+        "document": "GSMA NG.116"
+    }
+}

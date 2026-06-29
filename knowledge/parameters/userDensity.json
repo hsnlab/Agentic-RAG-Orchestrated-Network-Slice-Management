@@ -1,0 +1,32 @@
+{
+    "parameter": "userDensity",
+    "api_field": "userDensity",
+
+    "standard_name": "User Density",
+
+    "description": "Expected number of simultaneously active users per square kilometer supported by the network slice.",
+
+    "type": "integer",
+
+    "unit": "users/km²",
+
+    "slice_types": [
+        "embb"
+    ],
+
+    "recommended": {
+        "embb": "100-100000"
+    },
+
+    "source": {
+        "document": "GSMA NG.116"
+    },
+
+    "keywords": [
+        "density",
+        "users",
+        "capacity",
+        "subscriber density",
+        "UE density"
+    ]
+}

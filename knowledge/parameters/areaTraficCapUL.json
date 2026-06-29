@@ -1,0 +1,25 @@
+{
+    "parameter":"areaTrafficCapUL",
+    "standard_name":"Uplink capacity",
+
+    "description":"Area traffic capacity in uplink.",
+
+    "type":"integer",
+
+    "unit":"Mbps/km2",
+
+    "slice_types":[
+        "embb"
+    ],
+    "recommended": "100-1000000",
+    "api_field":"areaTrafficCapUL",
+    "source": {
+        "document": "GSMA NG.116"
+    },
+    "keywords":[
+        "network-capacity",
+        "limit",
+        "traffic-limit",
+        "dl-up-throughput"
+    ]
+}

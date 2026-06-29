@@ -1,0 +1,26 @@
+{
+    "parameter": "expDataRateDL",
+    "standard_name":"Throughput Downlink",
+    "description": "Expected downlink throughput per UE.",
+    "type": "integer",
+    "unit": "Mbps",
+    "slice_type":[
+        "embb",
+        "urllc"
+    ],
+    "recommended": {
+        "urllc": "10-100",
+        "embb": "100-1000"
+    },
+    "api_field": "expDataRateDL",
+    "source": {
+        "document": "GSMA NG.116"
+    },
+    "keywords":[
+        "expected-speed",
+        "target",
+        "rate",
+        "dl-up-throughput",
+        "target-rate"
+    ]
+}

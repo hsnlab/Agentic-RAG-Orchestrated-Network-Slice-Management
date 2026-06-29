@@ -1,0 +1,23 @@
+{
+    "parameter": "latency",
+    "description": "Expected end-to-end latency.",
+    "standard_name": "Latency",
+    "type": "integer",
+    "unit": "ms",
+    "slice_type":["embb","urllc"],
+    "recommended": {
+        "urllc": "1-10",
+        "embb": "10-100"
+    },
+    "source": {
+        "document": "GSMA NG.116"
+    },
+    "api_field": "latency",
+    "keywords":[
+        "latency",
+        "network-delay",
+        "delay",
+        "response",
+        "response-time"
+    ] 
+}

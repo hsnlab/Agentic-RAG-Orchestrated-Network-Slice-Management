@@ -1,0 +1,17 @@
+{
+    "parameter": "jitter",
+    "description": "Expected end-to-end jitter.",
+    "standard_name": "Jitter",
+    "type": "integer",
+    "unit": "ms",
+    "slice_type": "urllc",
+    "recommended": "As low as possible (<1-5 ms for URLLC use cases)",
+    "api_field": "jitter",
+    "keywords":[
+        "qos",
+        "jitter",
+        "delay",
+        "packet-delay"
+]
+    
+}

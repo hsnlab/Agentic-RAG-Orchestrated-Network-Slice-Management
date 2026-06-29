@@ -1,0 +1,26 @@
+{
+    "parameter":"trafficType",
+    "standard_name":"qos class identifier",
+
+    "description":
+        "Expected type of the traffic",
+
+    "type":"integer",
+
+    "unit":"string",
+    
+    "slice_type":[
+        "embb",
+        "urllc"
+    ],
+
+    "api_field":"trafficType",
+    "keyword":[
+        "traffic-class",
+        "class",
+        "service-type",
+        "service",
+        "qos"
+
+    ]
+}
