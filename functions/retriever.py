@@ -1,0 +1,133 @@
+import chromadb
+from sentence_transformers import SentenceTransformer
+
+
+class KnowledgeRetriever:
+
+    def __init__(
+        self,
+        db_path="chroma_db",
+        collection_name="network_slice_knowledge",
+        model_name="BAAI/bge-base-en-v1.5"
+    ):
+
+        self.model = SentenceTransformer(model_name)
+
+        self.client = chromadb.PersistentClient(path="../chroma_db")
+
+        self.collection = self.client.get_collection(
+            collection_name
+        )
+
+    ############################################################
+
+    def retrieve(
+        self,
+        query: str,
+        top_k: int = 5,
+        category: str | None = None
+    ):
+
+        query_embedding = self.model.encode(
+            query,
+            normalize_embeddings=True
+        ).tolist()
+
+        kwargs = {
+            "query_embeddings": [query_embedding],
+            "n_results": top_k
+        }
+
+        if category is not None:
+            kwargs["where"] = {
+                "category": category
+            }
+
+        results = self.collection.query(**kwargs)
+
+        documents = []
+
+        ids = results["ids"][0]
+        docs = results["documents"][0]
+        metas = results["metadatas"][0]
+        distances = results["distances"][0]
+
+        for idx, doc, meta, dist in zip(
+            ids,
+            docs,
+            metas,
+            distances
+        ):
+
+            documents.append(
+                {
+                    "id": idx,
+                    "document": doc,
+                    "metadata": meta,
+                    "distance": dist
+                }
+            )
+
+        return documents
+
+    ############################################################
+
+    def retrieve_api(self, query, top_k=2):
+
+        return self.retrieve(
+            query=query,
+            top_k=top_k,
+            category="api"
+        )
+
+    ############################################################
+
+    def retrieve_parameters(self, query, top_k=5):
+
+        return self.retrieve(
+            query=query,
+            top_k=top_k,
+            category="parameters"
+        )
+
+    ############################################################
+
+    def retrieve_standards(self, query, top_k=5):
+
+        return self.retrieve(
+            query=query,
+            top_k=top_k,
+            category="standards"
+        )
+
+
+##########################################################################
+
+if __name__ == "__main__":
+
+    retriever = KnowledgeRetriever()
+
+    query = "Create an URLLC slice for industrial robots."
+
+    print("=" * 80)
+    print(query)
+    print("=" * 80)
+
+    docs = retriever.retrieve(query)
+
+    for d in docs:
+
+        print("\n")
+        print("-" * 80)
+
+        print("ID:")
+        print(d["id"])
+
+        print("\nCategory:")
+        print(d["metadata"]["category"])
+
+        print("\nDistance:")
+        print(d["distance"])
+
+        print("\nDocument:")
+        print(d["document"][:400])
