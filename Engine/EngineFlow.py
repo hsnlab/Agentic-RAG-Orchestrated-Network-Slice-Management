@@ -49,7 +49,7 @@ class InfluxWriter:
 # =========================================================
 
 df = pd.read_csv(
-    r"C:\Users\bence\Desktop\édes istenem\Agentic-RAG-Orchestrated-Network-Slice-Management\Engine\flows.csv",
+    r"C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\Engine\flows.csv",
     sep=';'
 )
 
@@ -170,7 +170,7 @@ def loss_fn(recon, x, mu, logvar):
 
     return recon_loss + 0.05 * kld
 
-epochs = 60
+epochs = 10
 batch_size = 64
 
 for epoch in range(epochs):
@@ -227,6 +227,7 @@ output_file = f"generated_flows_{timestamp}.csv"
 write_header = True
 
 output_cols = [
+    "Timestamp",
     "Src IP",
     "Src Port",
     "Dst IP",
@@ -269,6 +270,7 @@ while state.running:
     flow = np.nan_to_num(flow)
 
     df_row = pd.DataFrame(flow, columns=feature_cols)
+    df_row["Timestamp"] = generation_start
 
     # ---------------- IPs ----------------
     df_row["Src IP"] = np.random.choice(src_ip_pool)
