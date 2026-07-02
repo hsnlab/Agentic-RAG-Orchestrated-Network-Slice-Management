@@ -3,6 +3,8 @@ import chromadb
 from sentence_transformers import SentenceTransformer
 from loader import load_documents
 from tqdm import tqdm
+from knowledge_profiles import choose_profile
+
 
 
 ##########################################################################
@@ -118,7 +120,13 @@ Keywords:
 # Load docs
 ##########################################################################
 
-documents = load_documents()
+profile = choose_profile()
+
+documents = load_documents(
+    categories=profile["categories"],
+    include_files=profile.get("include_files")
+)
+
 
 
 ##########################################################################
