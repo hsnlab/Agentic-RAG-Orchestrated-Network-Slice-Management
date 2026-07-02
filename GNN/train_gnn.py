@@ -15,6 +15,9 @@ from graph_builder import (
 )
 
 
+from fusion import LSTMContextFusion
+
+
 def get_device():
     """Pick the best available device. Prefers CUDA, then MPS (Apple Silicon),
     then falls back to CPU. Call once and pass the result around — don't
@@ -62,12 +65,60 @@ class GraphSAGEModel(nn.Module):
                 x = F.dropout(x, p=self.dropout, training=self.training)
         return self.lin(x)
 
+
+class FusedGraphSAGEModel(nn.Module):
+    """
+    GraphSAGEModel + LSTM context fusion. Identical conv stack; after the
+    last conv+bn+relu, node embeddings are modulated (FiLM, default) or
+    concatenated with that window's LSTM context vector before the final
+    linear head.
+
+    forward() expects a `context` tensor per call:
+      - training via PyG DataLoader batch: pass batch.context (shape
+        (batch_size, ctx_dim)) and batch.batch (node->graph index); the
+        model gathers context[batch] internally.
+      - evaluating a single ungathered Data object: pass data.context
+        (shape (1, ctx_dim)) and batch=None; it's broadcast to all nodes.
+    """
+
+    def __init__(self, in_channels, hidden_channels, out_channels,
+                 lstm_context_dim, num_layers=1, dropout=0.1,
+                 use_batchnorm=True, fusion_mode="film"):
+        super().__init__()
+        self.dropout       = dropout
+        self.use_batchnorm = use_batchnorm
+        self.convs         = nn.ModuleList()
+        self.bns           = nn.ModuleList()
+
+        self.convs.append(SAGEConv(in_channels, hidden_channels))
+        self.bns.append(nn.BatchNorm1d(hidden_channels))
+        for _ in range(num_layers - 1):
+            self.convs.append(SAGEConv(hidden_channels, hidden_channels))
+            self.bns.append(nn.BatchNorm1d(hidden_channels))
+
+        self.fusion = LSTMContextFusion(lstm_context_dim, hidden_channels, mode=fusion_mode)
+        self.lin = nn.Linear(hidden_channels, out_channels)
+
+    def forward(self, x, edge_index, context, batch=None):
+        for i, (conv, bn) in enumerate(zip(self.convs, self.bns)):
+            x = conv(x, edge_index)
+            if self.use_batchnorm:
+                x = bn(x)
+            x = F.relu(x)
+            if i < len(self.convs) - 1:
+                x = F.dropout(x, p=self.dropout, training=self.training)
+
+        if batch is not None:
+            context = context[batch]          # (num_nodes, ctx_dim) per-node gather
+        x = self.fusion(x, context)            # context.dim()==1 case handled inside
+        return self.lin(x)
+
 # =========================
 # LOSS + METRICS
 # =========================
 def compute_loss(pred, y, mask):
-    #return F.huber_loss(pred[mask], y[mask], delta= 0.25)
-    return F.mse_loss(pred[mask], y[mask])
+    return F.huber_loss(pred[mask], y[mask], delta= 0.25)
+    #return F.mse_loss(pred[mask], y[mask])
 
 
 def compute_metrics(pred, y, mask, scaler):
@@ -81,7 +132,7 @@ def compute_metrics(pred, y, mask, scaler):
 # =========================
 # TRAIN ONE EPOCH (DataLoader)
 # =========================
-def train_epoch(model, loader, optimizer, grad_clip=0.5, device=None):
+def train_epoch(model, loader, optimizer, grad_clip=0.5, device=None, fused=False):
     model.train()
     total_loss = 0.0
     n_batches  = 0
@@ -90,7 +141,10 @@ def train_epoch(model, loader, optimizer, grad_clip=0.5, device=None):
         if device is not None:
             batch = batch.to(device)
         optimizer.zero_grad()
-        out = model(batch.x, batch.edge_index)
+        if fused:
+            out = model(batch.x, batch.edge_index, batch.context, batch.batch)
+        else:
+            out = model(batch.x, batch.edge_index)
         loss = compute_loss(out, batch.y, batch.train_mask)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=grad_clip)
@@ -104,7 +158,7 @@ def train_epoch(model, loader, optimizer, grad_clip=0.5, device=None):
 # EVALUATION (list of graphs)
 # =========================
 @torch.no_grad()
-def evaluate(model, graphs, scaler, device=None):
+def evaluate(model, graphs, scaler, device=None, fused=False):
     model.eval()
     all_preds, all_true = [], []
     total_loss = 0.0
@@ -112,7 +166,10 @@ def evaluate(model, graphs, scaler, device=None):
     for data in graphs:
         if device is not None:
             data = data.to(device)
-        out  = model(data.x, data.edge_index)
+        if fused:
+            out = model(data.x, data.edge_index, data.context, batch=None)
+        else:
+            out = model(data.x, data.edge_index)
         loss = compute_loss(out, data.y, data.train_mask)
         total_loss += loss.item()
 
@@ -137,7 +194,8 @@ def evaluate(model, graphs, scaler, device=None):
 # =========================
 def train_model(model, train_graphs, val_graphs, scaler,
                 epochs=10000, lr=0.0015, weight_decay=0.0001,
-                patience=150, grad_clip=0.5, batch_size=8, device=None):
+                patience=150, grad_clip=0.5, batch_size=8, device=None,
+                fused=False):
 
     if device is None:
         device = get_device()
@@ -173,8 +231,8 @@ def train_model(model, train_graphs, val_graphs, scaler,
             for pg in optimizer.param_groups:
                 pg["lr"] = warmup_lr
 
-        train_loss              = train_epoch(model, loader, optimizer, grad_clip, device=device)
-        val_loss, val_mae, val_rmse = evaluate(model, val_graphs, scaler, device=device)
+        train_loss              = train_epoch(model, loader, optimizer, grad_clip, device=device, fused=fused)
+        val_loss, val_mae, val_rmse = evaluate(model, val_graphs, scaler, device=device, fused=fused)
 
         if epoch > warmup_epochs:
             scheduler.step(val_loss)
@@ -204,7 +262,7 @@ def train_model(model, train_graphs, val_graphs, scaler,
     return model
 
 @torch.no_grad()
-def evaluate_detailed(model, graphs, scaler, clip_log1p=50.0, device=None):
+def evaluate_detailed(model, graphs, scaler, clip_log1p=50.0, device=None, fused=False):
     model.eval()
 
     all_preds = []
@@ -215,7 +273,10 @@ def evaluate_detailed(model, graphs, scaler, clip_log1p=50.0, device=None):
         if device is not None:
             data = data.to(device)
 
-        out = model(data.x, data.edge_index)
+        if fused:
+            out = model(data.x, data.edge_index, data.context, batch=None)
+        else:
+            out = model(data.x, data.edge_index)
 
         total_loss += compute_loss(
             out,

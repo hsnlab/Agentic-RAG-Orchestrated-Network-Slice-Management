@@ -224,7 +224,14 @@ def build_graph_splits(data_path: str):
 # =========================
 def window_to_graph(feature_df, target_df, ip_to_idx,
                     node_scaler=None, edge_scaler=None, target_scaler=None,
-                    fit=False):
+                    fit=False, context_vec=None):
+    """
+    context_vec : Optional 1-D array (num_hidden//2,) — the LSTM's
+                  attention-pooled context as-of this window's boundary
+                  (see fusion.py). Stored as data.context, shape (1, D),
+                  which PyG's DataLoader batches into (batch_size, D);
+                  gather per-node via data.context[data.batch] in the model.
+    """
     x = build_node_features(feature_df, ip_to_idx)
     edge_index, edge_attr = build_edges(feature_df, ip_to_idx)
     edge_weight = build_edge_weights(feature_df, ip_to_idx)
@@ -243,33 +250,77 @@ def window_to_graph(feature_df, target_df, ip_to_idx,
         if target_scaler is not None:
             y = apply_target_scaler(y, target_scaler)
 
+    kwargs = {}
+    if context_vec is not None:
+        kwargs["context"] = torch.tensor(context_vec, dtype=torch.float).unsqueeze(0)
+
     data = Data(x=x, edge_index=edge_index, edge_attr=edge_attr,
                 edge_weight=edge_weight, y=y, train_mask=mask,
-                num_nodes=len(ip_to_idx))
+                num_nodes=len(ip_to_idx), **kwargs)
     return data, node_scaler, edge_scaler, target_scaler
 
 
-def build_windowed_graphs(data_path: str, window_size: int = 1000):
-    from features import create_windowed_dataset, split_windowed_dataset
+def build_windowed_graphs_from_df(
+    df: pd.DataFrame,
+    window_size: int = 750,
+    ip_to_idx: dict = None,
+    lstm_model=None,
+    lstm_series: np.ndarray = None,
+    lstm_lookback: int = 50,
+    lstm_device=None,
+):
+    """
+    Same windowing logic as build_windowed_graphs, but takes an
+    already-preprocessed dataframe directly instead of re-running
+    preprocess() internally. Use this (not build_windowed_graphs) for
+    fusion, so the GNN's flow index and the LSTM's series index are
+    guaranteed to refer to the same dataframe — see fusion.load_canonical_df.
 
-    df = preprocess(data_path)
+    Optional LSTM fusion
+    ---------------------
+    Pass lstm_model + lstm_series (the same "Flow Bytes/s" series, in the
+    same flow order as `df`) to attach an as-of context vector to every
+    window's Data object as `data.context`. Each window pair is built from
+    df.iloc[i:i+window_size] (features) / df.iloc[i+window_size:i+2*window_size]
+    (targets); the as-of boundary for window i is flow index i+window_size —
+    the last feature flow the GNN sees before it has to predict the next
+    window, which is exactly the point the LSTM should summarize "recent
+    dynamics" as of.
+
+    If lstm_model/lstm_series are None, behaves exactly like before
+    (data.context is simply absent).
+    """
     print(f"Total flows: {len(df)}")
-    ip_to_idx = build_ip_index(df)
+    if ip_to_idx is None:
+        ip_to_idx = build_ip_index(df)
     print(f"Total unique nodes: {len(ip_to_idx)}")
 
-    # Build window pairs (feature window t, target window t+1)
     n = len(df)
     pairs = []
+    boundaries = []
     for i in range(0, n - window_size, window_size):
-        current = df.iloc[i:i+window_size]
-        nxt = df.iloc[i+window_size:i+2*window_size]
+        current = df.iloc[i:i + window_size]
+        nxt = df.iloc[i + window_size:i + 2 * window_size]
         if len(nxt) < window_size:
             break
         pairs.append((current, nxt))
+        boundaries.append(i + window_size)  # last feature-flow index of this window
     print(f"Total window pairs: {len(pairs)}")
 
     if len(pairs) < 3:
         raise ValueError("Not enough windows for train/val/test split.")
+
+    contexts = None
+    if lstm_model is not None:
+        if lstm_series is None:
+            raise ValueError("lstm_series is required when lstm_model is given.")
+        from fusion import extract_context_at_indices
+        boundaries_arr = np.array(boundaries, dtype=np.int64)
+        contexts = extract_context_at_indices(
+            lstm_model, lstm_series, boundaries_arr,
+            lookback=lstm_lookback, device=lstm_device,
+        )
+        print(f"LSTM context attached: {contexts.shape[0]} windows x {contexts.shape[1]} dims")
 
     n_w = len(pairs)
     train_end = int(n_w * 0.8)
@@ -279,24 +330,41 @@ def build_windowed_graphs(data_path: str, window_size: int = 1000):
     test_pairs = pairs[val_end:]
     print(f"Train: {len(train_pairs)} | Val: {len(val_pairs)} | Test: {len(test_pairs)}")
 
+    def ctx_slice(a, b):
+        return contexts[a:b] if contexts is not None else [None] * (b - a)
+
+    train_ctx = ctx_slice(0, train_end)
+    val_ctx   = ctx_slice(train_end, val_end)
+    test_ctx  = ctx_slice(val_end, n_w)
+
     # Fit scalers on first train window
     first_feat, first_tgt = train_pairs[0]
-    _, ns, es, ts = window_to_graph(first_feat, first_tgt, ip_to_idx, fit=True)
+    _, ns, es, ts = window_to_graph(first_feat, first_tgt, ip_to_idx,
+                                    fit=True, context_vec=train_ctx[0])
 
-    def convert(pairs):
+    def convert(pairs, ctxs):
         graphs = []
-        for f, t in pairs:
+        for (f, t), c in zip(pairs, ctxs):
             g, _, _, _ = window_to_graph(f, t, ip_to_idx,
-                                         node_scaler=ns, edge_scaler=es, target_scaler=ts)
+                                         node_scaler=ns, edge_scaler=es, target_scaler=ts,
+                                         context_vec=c)
             graphs.append(g)
         return graphs
 
-    train_graphs = convert(train_pairs)
-    val_graphs = convert(val_pairs)
-    test_graphs = convert(test_pairs)
+    train_graphs = convert(train_pairs, train_ctx)
+    val_graphs = convert(val_pairs, val_ctx)
+    test_graphs = convert(test_pairs, test_ctx)
 
     print(f"Nodes/graph: {train_graphs[0].num_nodes} | Edges/graph: {train_graphs[0].num_edges}")
     return train_graphs, val_graphs, test_graphs, ip_to_idx, ns, es, ts
+
+
+def build_windowed_graphs(data_path: str, window_size: int = 1000):
+    """Backward-compatible CSV-path entry point (no LSTM fusion). For fusion,
+    use fusion.load_canonical_df() + build_windowed_graphs_from_df() instead,
+    so the LSTM and GNN share one preprocess() call."""
+    df = preprocess(data_path)
+    return build_windowed_graphs_from_df(df, window_size=window_size)
 
 
 # =========================

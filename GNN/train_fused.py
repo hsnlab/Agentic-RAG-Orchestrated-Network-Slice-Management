@@ -1,0 +1,173 @@
+"""
+train_fused.py
+===============
+End-to-end training/inference for the LSTM+GNN fused model.
+
+Training
+--------
+1. Load ONE canonical preprocessed dataframe (fusion.load_canonical_df) —
+   this is what fixes the filter_outliers mismatch between the LSTM and
+   GNN pipelines; both derive from this single object.
+2. Load the LSTM checkpoint for the target domain (general or fine-tuned
+   IoT — whichever matches `df`).
+3. Build GNN windows via graph_builder.build_windowed_graphs_from_df,
+   passing the LSTM model + series so each window's Data object gets a
+   data.context vector attached (the as-of join from fusion.py).
+4. Train FusedGraphSAGEModel. The LSTM is frozen during this stage (see
+   note below) — only the GNN + fusion layer learn.
+
+Inference
+---------
+Same shape: build the window's graph + as-of LSTM context the same way,
+call model(x, edge_index, context, batch=None), inverse-transform.
+
+Why the LSTM stays frozen here
+-------------------------------
+Your LSTM went through a two-phase transfer-learning process (general
+pretrain -> IoT fine-tune) to fix a specific domain-shift problem. Training
+GNN loss gradients back into it here would optimize it for "produce
+context useful to the GNN" rather than "accurately model IoT dynamics" —
+undoing that work. Start frozen; only consider unfreezing at a very low LR
+once the fused model is stable, and treat it as a separate, deliberate
+experiment rather than the default.
+"""
+
+import numpy as np
+import torch
+from pathlib import Path
+
+from gnn_config import validate
+from network_traffic_model import load_model as load_lstm, _build_pn_norm
+from fusion import load_canonical_df
+from graph_builder import build_windowed_graphs_from_df
+from train_gnn import (
+    FusedGraphSAGEModel, train_model, evaluate_detailed, print_results, get_device,
+)
+
+
+def build_lstm_series(df, n_clusters: int = 5, wes_alpha: float = 0.5):
+    """
+    The LSTM does NOT train on raw "Flow Bytes/s" — it trains on Pn_norm,
+    the output of FCM clustering -> weighted exponential smoothing ->
+    min-max normalize to [0,2] (network_traffic_model._build_pn_norm).
+    Feeding it raw Flow Bytes/s values would put it far outside the input
+    distribution its weights were fit to. n_clusters/wes_alpha MUST match
+    whatever was used when the checkpoint was pretrained/fine-tuned — these
+    aren't stored in the checkpoint (load_model only restores LSTM
+    weights), so this has to be re-run consistently by whoever calls it.
+
+    df["Flow Bytes/s"] is already log1p'd by preprocess(), so already_log=True.
+    """
+    raw = df["Flow Bytes/s"].values.astype(np.float32)
+    _, _, pn_norm = _build_pn_norm(
+        raw, n_clusters=n_clusters, wes_alpha=wes_alpha,
+        already_log=True, label="Fusion",
+    )
+    return pn_norm
+
+
+def run_fused_training(
+    data_path: str = None,
+    lstm_checkpoint: str = "ckpt/finetuned_weights.pt",
+    lstm_hidden: int = 64,
+    lstm_dropout: float = 0.2,
+    lstm_lookback: int = 48,
+    lstm_n_clusters: int = 5,   # MUST match what pretrain()/finetune() used
+    lstm_wes_alpha: float = 0.5,  # MUST match what pretrain()/finetune() used
+    window_size: int = 750,
+    hidden_channels: int = 64,
+    num_layers: int = 3,
+    dropout: float = 0.3,
+    fusion_mode: str = "film",
+    lr: float = 0.0015,
+    weight_decay: float = 0.0001,
+    batch_size: int = 16,
+    grad_clip: float = 0.5,
+    patience: int = 150,
+    save_path: str = "trained_fused_model.pt",
+):
+    data_path = data_path or validate()
+    device = get_device()
+
+    # 1. ONE canonical dataframe for both models.
+    BASE_DIR = Path(__file__).resolve().parent
+    ckpt_path = BASE_DIR / "ckpt" / "pretrained_weights.pt"
+    df = load_canonical_df(data_path, filter_outliers=True)
+
+    # 2. LSTM, frozen. Its input series is Pn_norm (FCM+WES+normalize),
+    #    NOT raw Flow Bytes/s — see build_lstm_series() docstring.
+    lstm_model = load_lstm(ckpt_path, num_hidden=lstm_hidden, dropout=lstm_dropout)
+    lstm_model.eval()
+    for p in lstm_model.parameters():
+        p.requires_grad = False
+    lstm_model.to(device)
+
+    series = build_lstm_series(df, n_clusters=lstm_n_clusters, wes_alpha=lstm_wes_alpha)
+
+    # 3. GNN windows with as-of LSTM context attached.
+    train_graphs, val_graphs, test_graphs, ip_to_idx, node_scaler, edge_scaler, target_scaler = \
+        build_windowed_graphs_from_df(
+            df, window_size=window_size,
+            lstm_model=lstm_model, lstm_series=series, lstm_lookback=lstm_lookback,
+            lstm_device=device,
+        )
+
+    ctx_dim = train_graphs[0].context.shape[1]
+    print(f"\nGraph stats (per window):")
+    print(f"  Nodes:    {train_graphs[0].num_nodes}")
+    print(f"  Edges:    {train_graphs[0].num_edges}")
+    print(f"  Features: {train_graphs[0].num_node_features}")
+    print(f"  LSTM context dim: {ctx_dim}")
+    print(f"  Train windows: {len(train_graphs)}")
+    print(f"  Val windows:   {len(val_graphs)}")
+    print(f"  Test windows:  {len(test_graphs)}")
+
+    model = FusedGraphSAGEModel(
+        in_channels       = train_graphs[0].num_node_features,
+        hidden_channels    = hidden_channels,
+        out_channels       = 1,
+        lstm_context_dim   = ctx_dim,
+        num_layers         = num_layers,
+        dropout             = dropout,
+        use_batchnorm       = True,
+        fusion_mode         = fusion_mode,
+    )
+    print(f"\nModel parameters: {sum(p.numel() for p in model.parameters()):,}")
+    print("\nTraining fused model...")
+
+    model = train_model(
+        model, train_graphs, val_graphs, target_scaler,
+        epochs=10000, lr=lr, weight_decay=weight_decay,
+        patience=patience, grad_clip=grad_clip, batch_size=batch_size,
+        device=device, fused=True,
+    )
+
+    print("\nEvaluating on test set...")
+    results = evaluate_detailed(model, test_graphs, target_scaler, device=device, fused=True)
+    print_results("FUSED MODEL — FINAL TEST RESULTS", results)
+
+    torch.save({
+        "model_state":  model.state_dict(),
+        "model_config": {
+            "in_channels":     train_graphs[0].num_node_features,
+            "hidden_channels": hidden_channels,
+            "num_layers":      num_layers,
+            "dropout":         dropout,
+            "use_batchnorm":   True,
+            "lstm_context_dim": ctx_dim,
+            "fusion_mode":     fusion_mode,
+        },
+        "node_scaler":   node_scaler,
+        "edge_scaler":   edge_scaler,
+        "target_scaler": target_scaler,
+        "ip_to_idx":     ip_to_idx,
+        "window_size":   window_size,
+        "lstm_checkpoint": lstm_checkpoint,
+        "lstm_lookback":   lstm_lookback,
+    }, save_path)
+    print(f"\nSaved fused model to: {save_path}")
+    return model, results
+
+
+if __name__ == "__main__":
+    run_fused_training()

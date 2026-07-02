@@ -226,7 +226,6 @@ def preprocess(path: str,
         subnet_prefix         : Subnet mask bits — 16=/16, 24=/24 (default: 24).
         fill_missing_features : If True, fill any missing NUMERICAL_FEATURES
                                 columns with 0.0 instead of raising an error.
-                                Useful when testing with partial datasets.
     """
     df = load_data(path)
     df = standardize_column_names(df)
@@ -243,7 +242,7 @@ def preprocess(path: str,
 
     if filter_outliers:
         df = remove_negatives(df)
-        df = iqr_filter(df)
+        #df = iqr_filter(df)
 
     if subnet_aggregation:
         df = aggregate_to_subnet(df, prefix_length=subnet_prefix)
