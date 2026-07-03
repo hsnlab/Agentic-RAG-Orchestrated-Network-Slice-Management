@@ -1,0 +1,19 @@
+{
+    "slice_type": "embb",
+
+    "default_values": {
+        "expDataRateUL": 200,
+        "expDataRateDL": 500,
+        "areaTrafficCapUL": 1000,
+        "areaTrafficCapDL": 1000,
+        "userDensity": 1000,
+        "userSpeed": 50,
+        "trafficType": "TCP"
+    },
+
+    "required_from_user": [
+        "sliceId",
+        "site",
+        "imsi"
+    ]
+}

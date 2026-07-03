@@ -1,0 +1,34 @@
+{
+    "profile": "Industrial Robotics",
+
+    "slice_type": "urllc",
+
+    "description": "URLLC profile optimized for industrial robots and factory automation.",
+
+    "keywords": [
+        "robot",
+        "robotics",
+        "factory",
+        "industrial",
+        "automation"
+    ],
+
+    "recommended_values": {
+
+        "latency": 3,
+
+        "jitter": 1,
+
+        "expDataRateUL": 80,
+
+        "expDataRateDL": 80,
+
+        "trafficType": "UDP"
+
+    },
+
+    "derived_from": [
+        "3GPP TS 22.261",
+        "GSMA NG.116"
+    ]
+}

@@ -1,0 +1,17 @@
+{
+    "slice_type": "urllc",
+
+    "default_values": {
+        "latency": 5,
+        "jitter": 2,
+        "expDataRateUL": 50,
+        "expDataRateDL": 50,
+        "trafficType": "UDP"
+    },
+
+    "required_from_user": [
+        "sliceId",
+        "site",
+        "imsi"
+    ]
+}

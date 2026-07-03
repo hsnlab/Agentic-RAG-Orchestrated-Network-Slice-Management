@@ -1,0 +1,27 @@
+{
+    "profile": "Remote Control",
+
+    "slice_type": "urllc",
+
+    "description": "Profile for remote control of machines requiring extremely low latency.",
+
+    "keywords": [
+        "remote control",
+        "teleoperation",
+        "machine"
+    ],
+
+    "recommended_values": {
+
+        "latency": 2,
+
+        "jitter": 1,
+
+        "expDataRateUL": 30,
+
+        "expDataRateDL": 30,
+
+        "trafficType": "UDP"
+
+    }
+}
