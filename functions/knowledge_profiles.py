@@ -1,95 +1,49 @@
-from knowledge_profiles import *
-
+# A konfigurációt külön tároljuk
+PROFILE_CONFIGS = {
+    "1": ["api"],
+    "2": ["parameters"],
+    "3": ["standards"],
+    "4": ["defaults"],
+    "5": ["profiles"],
+    "6": ["api", "parameters"],
+    "7": ["api", "profiles"],
+    "8": ["api", "defaults"],
+    "9": ["api", "standards"],
+    "10": ["parameters", "standards"],
+    "11": ["parameters", "profiles"],
+    "12": ["parameters", "defaults"],
+    "13": ["standards", "profiles"],
+    "14": ["standards", "defaults"],
+    "15": ["defaults", "profiles"],
+    "16": ["api", "parameters", "standards"],
+    "17": ["api", "parameters", "profiles"],
+    "18": ["api", "parameters", "defaults"],
+    "19": ["api", "standards", "profiles"],
+    "20": ["api", "standards", "defaults"],
+    "21": ["api", "profiles", "defaults"],
+    "22": ["parameters", "standards", "profiles"],
+    "23": ["parameters", "standards", "defaults"],
+    "24": ["parameters", "profiles", "defaults"],
+    "25": ["standards", "profiles", "defaults"],
+    "26": ["api", "parameters", "standards", "defaults"],
+    "27": ["api", "parameters", "standards", "profiles"],
+    "28": ["api", "parameters", "defaults", "profiles"],
+    "29": ["api", "standards", "defaults", "profiles"],
+    "30": ["parameters", "standards", "defaults", "profiles"],
+    "31": ["api", "parameters", "standards", "defaults", "profiles"],
+}
 
 def choose_profile():
-
     print("\nAvailable knowledge profiles:\n")
+    for key, categories in PROFILE_CONFIGS.items():
+        print(f"{key} - {'_'.join(categories).upper()}")
+    print("31 - FULL")
 
-    print("1 - API_ONLY")
-    print("2 - PARAMETERS_ONLY")
-    print("3 - STANDARDS_ONLY")
-    print("4 - API_PARAMETERS")
-    print("5 - API_STANDARDS")
-    print("6 - PARAMETERS_STANDARDS")
-    print("7 - FULL")
-    print("8 - Custom folders")
-
+    
     choice = input("\nChoose profile: ")
 
-    if choice == "1":
-        return {
-            "categories": [
-                "api",
-                
-            ]
-        }
-
-    elif choice == "2":
-        return {
-            "categories": [
-                "parameters"
-            ]
-        }
-
-    elif choice == "3":
-        return {
-            "categories": [
-                "standards"
-            ]
-        }
-
-    elif choice == "4":
-        return {
-            "categories": [
-                "parameters",
-                "api"
-            ]
-        }
-    elif choice == "5":
-        return {
-            "categories": [
-                "standards",
-                "api"
-            ]
-        }
-    elif choice == "6":
-        return {
-            "categories": [
-                "parameters",
-                "standards"
-            ]
-        }
-    elif choice == "7":
-        return {
-            "categories": [
-                "parameters",
-                "api",
-                "standards"
-            ]
-        }
-
-    elif choice == "8":
-
-        folders = input(
-            "Enter folders separated by comma (api,parameters,standards): "
-        )
-
-        folders = [
-            folder.strip()
-            for folder in folders.split(",")
-        ]
-
-        return {
-            "categories": folders
-        }
-
-    else:
-        print("Unknown option. Using FULL.")
-        return {
-            "categories": [
-                "parameters",
-                "api",
-                "standards"
-            ]
-        }
     
+    full_list = ["api", "parameters", "standards", "defaults", "profiles"]
+    categories = PROFILE_CONFIGS.get(choice, full_list)
+    
+    return {"categories": categories}

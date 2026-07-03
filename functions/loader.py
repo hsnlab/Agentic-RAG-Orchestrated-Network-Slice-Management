@@ -1,21 +1,24 @@
 from pathlib import Path
 import json
 
-
 KNOWLEDGE_DIR = Path(__file__).resolve().parent.parent / "knowledge"
 
 AVAILABLE_CATEGORIES = [
     "api",
     "parameters",
     "standards",
+    "defaults",
+    "profiles"
 ]
 
 
 def load_documents(categories=None, include_files=None):
 
+    # Ha nincs megadva kategória, akkor mindent betölt
     if categories is None:
         categories = AVAILABLE_CATEGORIES
 
+    # Ha csak bizonyos fájlokat szeretnénk
     if include_files is not None:
         include_files = set(include_files)
 
@@ -30,6 +33,7 @@ def load_documents(categories=None, include_files=None):
 
         for file in folder_path.glob("*.json"):
 
+            # Ha fájlszűrés van, csak azokat töltse be
             if include_files is not None and file.stem not in include_files:
                 continue
 
@@ -50,9 +54,7 @@ def load_documents(categories=None, include_files=None):
 
 if __name__ == "__main__":
 
-    docs = load_documents(
-        categories=["api", "parameters"]
-    )
+    docs = load_documents()
 
     print(f"Loaded {len(docs)} documents.\n")
 
