@@ -1,24 +1,32 @@
+from logging import config
+from unicodedata import category
+
 import chromadb
 from sentence_transformers import SentenceTransformer
+from embedding_models import choose_model
+from knowledge_profiles import choose_profile
+import json
 
 
 class KnowledgeRetriever:
 
-    def __init__(
-        self,
-        db_path="chroma_db",
-        collection_name="network_slice_knowledge",
-        model_name="BAAI/bge-base-en-v1.5"
-    ):
+    def __init__(self):
 
-        self.model = SentenceTransformer(model_name)
+        with open("../chroma_db/current_config.json") as f:
+            config = json.load(f)
 
-        self.client = chromadb.PersistentClient(path="../chroma_db")
+        self.model = SentenceTransformer(config["model"])
 
-        self.collection = self.client.get_collection(
-            collection_name
+        self.client = chromadb.PersistentClient(
+            path="../chroma_db"
         )
 
+        self.collection = self.client.get_collection(
+            name=config["collection"]
+        )
+        self.categories = choose_profile()
+        print("Collection:", self.collection.name)
+        print("Document count:", self.collection.count())
     ############################################################
 
     def retrieve(
@@ -39,11 +47,21 @@ class KnowledgeRetriever:
         }
 
         if category is not None:
+
             kwargs["where"] = {
                 "category": category
             }
 
+        else:
+
+            kwargs["where"] = {
+                "category": {
+                    "$in": self.categories
+                }
+            }
+        print(self.categories)
         results = self.collection.query(**kwargs)
+        print("Found:", len(results["ids"][0]))
 
         documents = []
 
@@ -131,3 +149,5 @@ if __name__ == "__main__":
 
         print("\nDocument:")
         print(d["document"][:400])
+
+    

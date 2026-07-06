@@ -3,17 +3,19 @@ import chromadb
 from sentence_transformers import SentenceTransformer
 from loader import load_documents
 from tqdm import tqdm
-from knowledge_profiles import choose_profile
-
+from embedding_models import choose_model
+import json
 
 
 ##########################################################################
 # Embedding model
 ##########################################################################
+model_info = choose_model()
 
-model = SentenceTransformer(
-    "BAAI/bge-base-en-v1.5"
-)
+
+
+
+model = SentenceTransformer(model_info["name"])
 
 
 ##########################################################################
@@ -23,7 +25,7 @@ model = SentenceTransformer(
 client = chromadb.PersistentClient(path="../chroma_db")
 
 collection = client.get_or_create_collection(
-    name="network_slice_knowledge"
+    name=model_info["collection"]
 )
 
 
@@ -120,12 +122,7 @@ Keywords:
 # Load docs
 ##########################################################################
 
-profile = choose_profile()
-
-documents = load_documents(
-    categories=profile["categories"],
-    include_files=profile.get("include_files")
-)
+documents = load_documents()
 
 
 
@@ -134,12 +131,12 @@ documents = load_documents(
 ##########################################################################
 
 try:
-    client.delete_collection("network_slice_knowledge")
+    client.delete_collection(model_info["collection"])
 except:
     pass
 
 collection = client.create_collection(
-    name="network_slice_knowledge"
+    name=model_info["collection"]
 )
 
 
@@ -185,4 +182,14 @@ print("=" * 60)
 print("Knowledge Base created successfully.")
 print(f"Documents: {collection.count()}")
 print("=" * 60)
+config = {
+    "model": model_info["name"],
+    "collection": model_info["collection"]
+}
 
+with open("../chroma_db/current_config.json", "w") as f:
+    json.dump(config, f, indent=4)
+
+print("Current configuration saved.")
+print("Collection:", collection.name)
+print("Documents:", collection.count())

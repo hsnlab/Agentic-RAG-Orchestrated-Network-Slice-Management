@@ -1,4 +1,3 @@
-# A konfigurációt külön tároljuk
 PROFILE_CONFIGS = {
     "1": ["api"],
     "2": ["parameters"],
@@ -33,17 +32,14 @@ PROFILE_CONFIGS = {
     "31": ["api", "parameters", "standards", "defaults", "profiles"],
 }
 
-def choose_profile():
-    print("\nAvailable knowledge profiles:\n")
-    for key, categories in PROFILE_CONFIGS.items():
-        print(f"{key} - {'_'.join(categories).upper()}")
-    print("31 - FULL")
 
-    
+def choose_profile():
+
+    print("\nAvailable Knowledge Profiles\n")
+
+    for key, value in PROFILE_CONFIGS.items():
+        print(f"{key:>2} - {' + '.join(value)}")
+
     choice = input("\nChoose profile: ")
 
-    
-    full_list = ["api", "parameters", "standards", "defaults", "profiles"]
-    categories = PROFILE_CONFIGS.get(choice, full_list)
-    
-    return {"categories": categories}
+    return PROFILE_CONFIGS.get(choice, PROFILE_CONFIGS["31"])
