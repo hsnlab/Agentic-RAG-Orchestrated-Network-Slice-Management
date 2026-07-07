@@ -24,7 +24,7 @@ class KnowledgeRetriever:
         self.collection = self.client.get_collection(
             name=config["collection"]
         )
-        self.categories = choose_profile()
+        self.categories = None
         print("Collection:", self.collection.name)
         print("Document count:", self.collection.count())
     ############################################################
@@ -33,7 +33,8 @@ class KnowledgeRetriever:
         self,
         query: str,
         top_k: int = 5,
-        category: str | None = None
+        category: str | None = None,
+        categories: list | None = None
     ):
 
         query_embedding = self.model.encode(
@@ -52,11 +53,11 @@ class KnowledgeRetriever:
                 "category": category
             }
 
-        else:
+        elif categories is not None:
 
             kwargs["where"] = {
                 "category": {
-                    "$in": self.categories
+                    "$in": categories
                 }
             }
         print(self.categories)
@@ -124,6 +125,7 @@ class KnowledgeRetriever:
 if __name__ == "__main__":
 
     retriever = KnowledgeRetriever()
+    categories = choose_profile()
 
     query = "Create an URLLC slice for industrial robots."
 
