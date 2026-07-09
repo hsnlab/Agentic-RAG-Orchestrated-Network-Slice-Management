@@ -38,6 +38,13 @@ STRUCTURAL_COLUMNS = [
     "Destination IP"
 ]
 
+# Kept through the pipeline for building time-based targets, but NOT fed
+# to the model as an input feature (raw wall-clock time isn't stationary
+# across a capture the way hour-of-day/day-of-week cyclical features are).
+METADATA_COLUMNS = [
+    "Timestamp",
+]
+
 PORT_COLUMNS = [
     "Source Port",
     "Destination Port"
@@ -70,6 +77,23 @@ def clean_data(df: pd.DataFrame) -> pd.DataFrame:
     df.replace([np.inf, -np.inf], np.nan, inplace=True)
     df.fillna(0, inplace=True)
     df.drop_duplicates(inplace=True)
+
+    if "Timestamp" in df.columns:
+        # Common CICFlowMeter format is "%d/%m/%Y %H:%M:%S" but real
+        # exports vary — let pandas infer, coercing unparseable values to
+        # NaT rather than raising. Rows with unparseable timestamps are
+        # dropped since the next-interval target construction requires
+        # every flow to have a valid time.
+        df["Timestamp"] = pd.to_datetime(df["Timestamp"], errors="coerce")
+        n_before = len(df)
+        df = df.dropna(subset=["Timestamp"])
+        if len(df) < n_before:
+            print(f"Dropped {n_before - len(df)} rows with unparseable Timestamp")
+        # Flow order MUST match time order for build_next_interval_targets
+        # (and for the LSTM's own flow-indexed lookback) to mean what it
+        # says — CSV row order isn't guaranteed to already be chronological.
+        df = df.sort_values("Timestamp").reset_index(drop=True)
+
     return df
 
 
@@ -110,15 +134,22 @@ def remove_negatives(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def iqr_filter(df: pd.DataFrame, col: str = "Flow Bytes/s",
-               factor: float = 3.0) -> pd.DataFrame:
-    df   = df.copy()
-    Q1   = df[col].quantile(0.25)
-    Q3   = df[col].quantile(0.75)
-    IQR  = Q3 - Q1
-    lo   = Q1 - factor * IQR
-    hi   = Q3 + factor * IQR
-    return df[(df[col] >= lo) & (df[col] <= hi)]
+def clip_outliers(df: pd.DataFrame, col: str = "Flow Bytes/s",
+                  upper_percentile: float = 99.9,
+                  lower_percentile: float = None) -> pd.DataFrame:
+    """
+    Replace the IQR filter with a loose cap on extreme values.
+    Keeps all rows, but clamps the column to the given percentiles.
+    Default: cap at the 99.9th percentile (only the most extreme 0.1% are clipped).
+    """
+    df = df.copy()
+    if upper_percentile is not None:
+        hi = df[col].quantile(upper_percentile / 100.0)
+        df[col] = df[col].clip(upper=hi)
+    if lower_percentile is not None:
+        lo = df[col].quantile(lower_percentile / 100.0)
+        df[col] = df[col].clip(lower=lo)
+    return df
 
 
 import ipaddress
@@ -140,7 +171,8 @@ def aggregate_to_subnet(df: pd.DataFrame, prefix_length: int = 24) -> pd.DataFra
 def select_features(df: pd.DataFrame) -> pd.DataFrame:
     # Port columns are optional — included only if present in the dataset
     port_cols    = [c for c in PORT_COLUMNS if c in df.columns]
-    columns      = STRUCTURAL_COLUMNS + NUMERICAL_FEATURES + port_cols + CATEGORICAL_FEATURES
+    meta_cols    = [c for c in METADATA_COLUMNS if c in df.columns]
+    columns      = STRUCTURAL_COLUMNS + meta_cols + NUMERICAL_FEATURES + port_cols + CATEGORICAL_FEATURES
     missing_cols = [col for col in columns if col not in df.columns]
     if missing_cols:
         raise ValueError(f"Missing columns in dataset: {missing_cols}")
@@ -226,6 +258,7 @@ def preprocess(path: str,
         subnet_prefix         : Subnet mask bits — 16=/16, 24=/24 (default: 24).
         fill_missing_features : If True, fill any missing NUMERICAL_FEATURES
                                 columns with 0.0 instead of raising an error.
+                                Useful when testing with partial datasets.
     """
     df = load_data(path)
     df = standardize_column_names(df)
@@ -242,7 +275,7 @@ def preprocess(path: str,
 
     if filter_outliers:
         df = remove_negatives(df)
-        #df = iqr_filter(df)
+        df = clip_outliers(df, col="Flow Bytes/s", upper_percentile=99.0)
 
     if subnet_aggregation:
         df = aggregate_to_subnet(df, prefix_length=subnet_prefix)

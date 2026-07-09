@@ -11,7 +11,7 @@ from pathlib import Path
 # ============================================================
 # EDIT THIS LINE TO SWITCH DATASET
 # ============================================================
-ACTIVE_CSV = "CICIDS2017M.csv"
+ACTIVE_CSV = "iot_flows.csv"
 # ============================================================
 
 # Resolved absolute path — do not edit

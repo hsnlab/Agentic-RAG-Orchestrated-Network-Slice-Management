@@ -153,6 +153,9 @@ def fit_scaler(x: torch.Tensor):
     scaler = StandardScaler()
     x_scaled = scaler.fit_transform(x.cpu().numpy())
     return torch.tensor(x_scaled, dtype=torch.float), scaler
+    scaler = RobustScaler()
+    x_scaled = scaler.fit_transform(x.cpu().numpy())
+    return torch.tensor(x_scaled, dtype=torch.float), scaler
 
 def apply_scaler(x: torch.Tensor, scaler: StandardScaler):
     return torch.tensor(scaler.transform(x.cpu().numpy()), dtype=torch.float)
@@ -226,7 +229,7 @@ def window_to_graph(feature_df, target_df, ip_to_idx,
                     node_scaler=None, edge_scaler=None, target_scaler=None,
                     fit=False, context_vec=None):
     """
-    context_vec : Optional 1-D array (num_hidden//2,) — the LSTM's
+    context_vec : Optional 1-D array (num_hidden//2,) - the LSTM's
                   attention-pooled context as-of this window's boundary
                   (see fusion.py). Stored as data.context, shape (1, D),
                   which PyG's DataLoader batches into (batch_size, D);
@@ -268,24 +271,47 @@ def build_windowed_graphs_from_df(
     lstm_series: np.ndarray = None,
     lstm_lookback: int = 50,
     lstm_device=None,
+    horizon_seconds: float = None,
 ):
     """
     Same windowing logic as build_windowed_graphs, but takes an
     already-preprocessed dataframe directly instead of re-running
     preprocess() internally. Use this (not build_windowed_graphs) for
     fusion, so the GNN's flow index and the LSTM's series index are
-    guaranteed to refer to the same dataframe — see fusion.load_canonical_df.
+    guaranteed to refer to the same dataframe - see fusion.load_canonical_df.
+
+    Target horizon
+    ---------------
+    horizon_seconds=None (default) - ORIGINAL behavior. Window i's target
+    is simply the next window_size flows (df.iloc[i+window_size:i+2*window_size]).
+    A flow-count horizon: real-world duration varies with traffic density.
+
+    horizon_seconds=300.0 - target for window i is instead "mean Flow
+    Bytes/s per source node over the real 60 seconds immediately following
+    this window's last flow" (requires df["Timestamp"]). Same idle-vs-
+    censored distinction as network_traffic_model.build_next_interval_targets:
+    a node with zero flows in that 60s gets target 0.0 (a real, informative
+    "no traffic predicted" label) and is KEPT; but a window whose 60s
+    horizon runs past the last observed timestamp is CENSORED (we don't
+    actually know what happened there) and is dropped entirely, not
+    zero-filled. Once one window is censored, every later window is too
+    (timestamps only increase), so window construction stops there.
+
+    The feature window (node features / graph structure) is unaffected
+    either way - still exactly window_size flows, same as always. Only
+    what counts as "the future" changes. This keeps the input side
+    immune to the sparsity problem that broke the original time-bucket
+    approach, while making the actual forecast horizon a real 60 seconds
+    instead of a flow-count-dependent, density-dependent span.
 
     Optional LSTM fusion
     ---------------------
     Pass lstm_model + lstm_series (the same "Flow Bytes/s" series, in the
     same flow order as `df`) to attach an as-of context vector to every
-    window's Data object as `data.context`. Each window pair is built from
-    df.iloc[i:i+window_size] (features) / df.iloc[i+window_size:i+2*window_size]
-    (targets); the as-of boundary for window i is flow index i+window_size —
-    the last feature flow the GNN sees before it has to predict the next
-    window, which is exactly the point the LSTM should summarize "recent
-    dynamics" as of.
+    window's Data object as `data.context`. The as-of boundary for window i
+    is flow index i+window_size - the last feature flow before the target
+    (whichever horizon mode is used), which is exactly the point the LSTM
+    should summarize "recent dynamics" as of.
 
     If lstm_model/lstm_series are None, behaves exactly like before
     (data.context is simply absent).
@@ -298,13 +324,48 @@ def build_windowed_graphs_from_df(
     n = len(df)
     pairs = []
     boundaries = []
-    for i in range(0, n - window_size, window_size):
-        current = df.iloc[i:i + window_size]
-        nxt = df.iloc[i + window_size:i + 2 * window_size]
-        if len(nxt) < window_size:
-            break
-        pairs.append((current, nxt))
-        boundaries.append(i + window_size)  # last feature-flow index of this window
+
+    if horizon_seconds is None:
+        # Original behavior: target = next window_size flows.
+        for i in range(0, n - window_size, window_size):
+            current = df.iloc[i:i + window_size]
+            nxt = df.iloc[i + window_size:i + 2 * window_size]
+            if len(nxt) < window_size:
+                break
+            pairs.append((current, nxt))
+            boundaries.append(i + window_size)  # last feature-flow index of this window
+    else:
+        # Time-based target: next `horizon_seconds` of real time.
+        if "Timestamp" not in df.columns:
+            raise ValueError(
+                "horizon_seconds requires df['Timestamp'] - make sure the "
+                "dataframe went through preprocessing.py's clean_data(), "
+                "which parses and retains it."
+            )
+        ts_vals = pd.to_datetime(df["Timestamp"]).values.astype("datetime64[ns]")
+        last_ts = ts_vals[-1]
+        horizon_ns = np.timedelta64(int(round(horizon_seconds * 1e9)), "ns")
+
+        for i in range(0, n - window_size, window_size):
+            boundary_idx = i + window_size - 1
+            boundary_ts = ts_vals[boundary_idx]
+            end_ts = boundary_ts + horizon_ns
+            if end_ts > last_ts:
+                # Censored: we don't actually know what happened after the
+                # data ends. Timestamps only increase, so every later
+                # window is censored too - stop here, don't zero-fill.
+                print(f"  Stopping at window {len(pairs)}: 60s horizon runs "
+                      f"past last observed timestamp ({last_ts}).")
+                break
+            current = df.iloc[i:i + window_size]
+            lo = np.searchsorted(ts_vals, boundary_ts, side="right")
+            hi = np.searchsorted(ts_vals, end_ts, side="right")
+            nxt = df.iloc[lo:hi]  # may be empty - a genuinely idle 60s, kept
+            pairs.append((current, nxt))
+            boundaries.append(i + window_size)
+        print(f"Time-based targets: horizon={horizon_seconds}s | "
+              f"windows with 0 future flows (idle, kept): "
+              f"{sum(1 for _, nxt in pairs if len(nxt) == 0)}/{len(pairs)}")
     print(f"Total window pairs: {len(pairs)}")
 
     if len(pairs) < 3:

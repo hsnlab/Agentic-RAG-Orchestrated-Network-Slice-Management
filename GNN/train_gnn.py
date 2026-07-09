@@ -448,7 +448,7 @@ def run_training():
 
     # Tune these after running hparam_sweep.py
     LR              = 0.0015
-    HIDDEN_CHANNELS = 64
+    HIDDEN_CHANNELS = 128
     NUM_LAYERS      = 3
     DROPOUT         = 0.3
     WEIGHT_DECAY    = 0.0001

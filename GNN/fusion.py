@@ -2,12 +2,11 @@
 fusion.py
 =========
 Bridges the flow-indexed LSTM (lookback=48 flows) and the flow-indexed GNN
-(window_size=750 flows) via an *as-of join in flow-count space* — no time
-grid, no bucketing
+(window_size=750 flows) via an *as-of join in flow-count space*
 
 Why this works
 ---------------
-Both models are already indexed by flow order, not clock time — the GNN's
+Both models are already indexed by flow order, not clock time - the GNN's
 build_windowed_graphs() slices df.iloc[i:i+750], and the LSTM's lookback is
 just the last 48 rows of the same series. So instead of a third grid, we
 query the already-trained LSTM at exactly the flow indices where each GNN
@@ -22,18 +21,17 @@ import numpy as np
 import pandas as pd
 import torch
 import torch.nn as nn
-from pathlib import Path
 
 from network_traffic_model import TrafficLSTM, _device
 
 
 # ──────────────────────────────────────────────────────────────────────────
-# 0. Canonical shared dataframe — fixes the filter_outliers mismatch
+# 0. Canonical shared dataframe - fixes the filter_outliers mismatch
 # ──────────────────────────────────────────────────────────────────────────
 
 def load_canonical_df(data_path: str, filter_outliers: bool = True):
     """
-    The ONE preprocess() call both models should derive their data from.
+    preprocess() call both models should derive their data from.
     Returns the dataframe in flow order, ready to feed both:
       series = df["Flow Bytes/s"].values.astype(np.float32)   # -> LSTM
       df                                                       # -> GNN windows
@@ -47,7 +45,7 @@ def load_canonical_df(data_path: str, filter_outliers: bool = True):
 
 
 # ──────────────────────────────────────────────────────────────────────────
-# 1. Context extraction — the "as-of" query
+# 1. Context extraction - the "as-of" query
 # ──────────────────────────────────────────────────────────────────────────
 
 @torch.no_grad()
@@ -62,15 +60,15 @@ def extract_context_at_indices(
     """
     For each flow index i in `indices`, build the model's native lookback
     window series[i-lookback:i] and run it through the LSTM, returning the
-    attention-pooled context vector (NOT the scalar Flow-Bytes/s prediction).
+    attention-pooled context vector.
 
     Parameters
     ----------
-    model    : Trained TrafficLSTM — use whichever checkpoint (pretrained
+    model    : Trained TrafficLSTM - use whichever checkpoint (pretrained
                vs fine-tuned) matches the domain of `series`.
     series   : 1-D float32 array, flow-ordered, identically preprocessed to
                what the model was trained on.
-    indices  : Flow indices to query — typically GNN window boundaries.
+    indices  : Flow indices to query - typically GNN window boundaries.
                Each index i must satisfy i >= lookback.
     lookback : Must match the lookback the model was trained with (default
                48).
@@ -113,7 +111,7 @@ def extract_context_at_indices(
 
 
 # ──────────────────────────────────────────────────────────────────────────
-# 2. GNN window boundaries — where to query
+# 2. GNN window boundaries - where to query
 # ──────────────────────────────────────────────────────────────────────────
 
 def gnn_window_boundaries(
@@ -123,17 +121,16 @@ def gnn_window_boundaries(
     stride: int | None = None,
 ) -> np.ndarray:
     """
-    Flow indices at which each GNN window closes — the as-of points the
+    Flow indices at which each GNN window closes - the as-of points the
     LSTM context should be evaluated at.
 
     Parameters
     ----------
     stride : Step between consecutive window closes. Defaults to
-             `gnn_window` (non-overlapping windows, matches your current
-             GNN setup). Pass a smaller stride (e.g. 75) if you want
-             overlapping GNN windows for more training samples — common
+             `gnn_window` (non-overlapping windows). Pass a smaller stride (e.g. 75) if you want
+             overlapping GNN windows for more training samples - common
              when 750-flow windows leave you with very few windows per
-             dataset. The as-of join works identically either way.
+             dataset.
 
     Any boundary before `lstm_lookback` is dropped (the LSTM has nothing
     to look back on yet).
@@ -174,23 +171,56 @@ def build_gnn_context(
 
 
 # ──────────────────────────────────────────────────────────────────────────
-# 3. Fusion layer — inject LSTM context into GNN node embeddings
+# 3. Fusion layer - inject LSTM context into GNN node embeddings
 # ──────────────────────────────────────────────────────────────────────────
 
 class LSTMContextFusion(nn.Module):
     """
     Injects one LSTM context vector (one per GNN window) into that window's
-    GNN node embeddings. Drop this in between your GNN's message-passing
-    layers and its prediction head.
+    GNN node embeddings.
 
-    mode="film"   : Feature-wise Linear Modulation — context predicts a
+    mode="film"   : Feature-wise Linear Modulation - context predicts a
                     per-channel scale (gamma) and shift (beta) applied to
                     every node's embedding. Cheap, and lets the LSTM signal
-                    (e.g. "we're mid-burst") modulate the GNN's existing
+                    (e.g. bursts) modulate the GNN's existing
                     representation rather than just padding it with extra
                     dims.
     mode="concat" : Concatenate the (broadcast) context vector onto every
-                    node embedding, then project back down.
+                    node embedding, then project back down. Simpler, more
+                    parameters.
+
+    Identity init + residual gate
+    -------------------------------
+    Both modes are constructed so the module is an exact no-op at
+    initialization: output == node_embeddings, regardless of context.
+
+    - film's `to_gamma_beta` and concat's `proj` are zero-initialized
+      (weight AND bias). film additionally predicts gamma as `1 + delta`
+      rather than `delta` directly, so a zero-initialized layer gives
+      gamma=1, beta=0 (pass-through) instead of gamma=0 (zeroing out the
+      embedding). Without this, a freshly-initialized nn.Linear outputs
+      small random gamma/beta immediately, meaning the very first forward
+      pass already distorts otherwise-good GNN embeddings by an amount
+      unrelated to the actual context - training then has to spend its
+      early steps undoing that self-inflicted damage before it can learn
+      anything useful, and can get stuck doing neither ("FiLM collapsing
+      to a global constant").
+    - `self.gate`, a single learnable scalar initialized to 1.0, additionally
+      scales the fusion branch's contribution: output = node_embeddings +
+      gate * (fused - node_embeddings). Identity-at-init does NOT depend
+      on this value - `fused` already equals `node_embeddings` exactly
+      whenever to_gamma_beta/proj output zero, regardless of what gate is
+      - so gate starts at 1.0, not 0.0: initializing it to 0 creates a
+      dead gradient zone (verified empirically), since the gradient to
+      to_gamma_beta/proj is itself scaled by gate. With gate=0, those
+      layers get exactly zero gradient and can never move away from zero,
+      which means gate's own gradient (proportional to how much `fused`
+      differs from `node_embeddings`) stays zero too - neither can ever
+      start learning; a permanently inert fusion branch. Starting at 1.0
+      lets to_gamma_beta/proj train normally from step one, while gate
+      remains free to shrink toward 0 later if training decides the
+      fusion branch isn't earning its keep for some inputs - it's a
+      learned "how much do I trust this" lever, not a suppressor.
     """
 
     def __init__(self, lstm_context_dim: int, gnn_hidden_dim: int, mode: str = "film"):
@@ -198,19 +228,25 @@ class LSTMContextFusion(nn.Module):
         self.mode = mode
         if mode == "concat":
             self.proj = nn.Linear(gnn_hidden_dim + lstm_context_dim, gnn_hidden_dim)
+            nn.init.zeros_(self.proj.weight)
+            nn.init.zeros_(self.proj.bias)
         elif mode == "film":
             self.to_gamma_beta = nn.Linear(lstm_context_dim, 2 * gnn_hidden_dim)
+            nn.init.zeros_(self.to_gamma_beta.weight)
+            nn.init.zeros_(self.to_gamma_beta.bias)
         else:
             raise ValueError(f"Unknown fusion mode: {mode!r}")
 
+        self.gate = nn.Parameter(torch.ones(1))
+
     def forward(self, node_embeddings: torch.Tensor, context_vector: torch.Tensor) -> torch.Tensor:
         """
-        node_embeddings : (num_nodes, gnn_hidden_dim) — GNN output. Can be a
+        node_embeddings : (num_nodes, gnn_hidden_dim) - GNN output. Can be a
                            single graph or a PyG-batched multi-graph tensor.
         context_vector  : Any of
-                           (lstm_context_dim,)             — one window
-                           (1, lstm_context_dim)           — one window, unbatched Data
-                           (num_nodes, lstm_context_dim)   — already per-node, e.g.
+                           (lstm_context_dim,)             - one window
+                           (1, lstm_context_dim)           - one window, unbatched Data
+                           (num_nodes, lstm_context_dim)   - already per-node, e.g.
                                                               batch.context[batch.batch]
                                                               for a PyG-batched multi-
                                                               graph training step.
@@ -222,10 +258,16 @@ class LSTMContextFusion(nn.Module):
             context_vector = context_vector.unsqueeze(0)
         if context_vector.size(0) == 1 and node_embeddings.size(0) != 1:
             context_vector = context_vector.expand(node_embeddings.size(0), -1)
+
         if self.mode == "concat":
-            return self.proj(torch.cat([node_embeddings, context_vector], dim=-1))
-        gamma, beta = self.to_gamma_beta(context_vector).chunk(2, dim=-1)
-        return gamma * node_embeddings + beta
+            delta = self.proj(torch.cat([node_embeddings, context_vector], dim=-1))
+            fused = node_embeddings + delta        # delta=0 at init -> identity
+        else:
+            gamma_delta, beta = self.to_gamma_beta(context_vector).chunk(2, dim=-1)
+            gamma = 1.0 + gamma_delta                # gamma=1, beta=0 at init -> identity
+            fused = gamma * node_embeddings + beta
+
+        return node_embeddings + self.gate * (fused - node_embeddings)
 
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -234,21 +276,18 @@ class LSTMContextFusion(nn.Module):
 
 def example_usage():
     """
-    Sketch of the full loop against the REAL graph_builder.py / train_gnn.py
-    API. See train_fused.py for the working end-to-end script.
+    Sketch of the full loop against the graph_builder.py / train_gnn.py
+    API.
     """
     from network_traffic_model import load_model
     from graph_builder import build_windowed_graphs_from_df
 
-    # 1. ONE canonical dataframe — both models derive from this.
-    BASE_DIR = Path(__file__).resolve().parent
-    csv_path = BASE_DIR / "data_csv/iot_flows.csv"
-    df = load_canonical_df(str(csv_path))
+    # 1. ONE canonical dataframe - both models derive from this.
+    df = load_canonical_df("data_csv/iot_flows.csv")
     series = df["Flow Bytes/s"].values.astype(np.float32)  # already log1p'd
 
     # 2. LSTM checkpoint matching this domain.
-    ckpt_path = BASE_DIR / "ckpt" / "pretrained_weights.pt"
-    lstm_model = load_model(str(ckpt_path), num_hidden=64, dropout=0.2)
+    lstm_model = load_model("outputs/finetuned_weights.pt", num_hidden=128, dropout=0.2)
 
     # 3. GNN windows, each carrying its own as-of LSTM context (see
     #    graph_builder.build_windowed_graphs_from_df for how contexts get

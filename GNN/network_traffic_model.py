@@ -187,6 +187,28 @@ def fcm_cluster(
     return centres.flatten(), U
 
 
+def fcm_predict(
+    data: np.ndarray,
+    centres: np.ndarray,
+    m: float = 2.0,
+    error: float = 1e-6,
+    maxiter: int = 1000,
+):
+    """
+    Assign new data to ALREADY-FITTED cluster centres - no refit.
+    Use this for every call after the one fit-mode call that
+    established a checkpoint's calibration (see _build_pn_norm). Calling
+    fcm_cluster again produces a different clustering each time (`init=None` is a random init),
+    which silently decorrelates a frozen LSTM's context from what its weights
+    were actually calibrated against.
+    """
+    U, _, _, _, _, _ = fuzz.cluster.cmeans_predict(
+        data.reshape(1, -1), cntr_trained=centres.reshape(-1, 1),
+        m=m, error=error, maxiter=maxiter,
+    )
+    return U
+
+
 def assign_clusters(U: np.ndarray) -> np.ndarray:
     """Hard assignment - each sample -> cluster with highest membership."""
     return np.argmax(U, axis=0)
@@ -260,7 +282,7 @@ def to_delta(series: np.ndarray) -> tuple[np.ndarray, float]:
     Returns
     -------
     delta  : float32 array of length N-1  (Δy[t] = y[t] - y[t-1])
-    y0     : float  – series[0], needed to invert the transform.
+    y0     : float  - series[0], needed to invert the transform.
     """
     delta = np.diff(series.astype(np.float32))
     return delta, float(series[0])
@@ -298,8 +320,8 @@ def from_delta_ms(delta_pred: np.ndarray, anchors: np.ndarray) -> np.ndarray:
 
     Parameters
     ----------
-    delta_pred : (N, horizon)  – predicted increments for each window.
-    anchors    : (N,)          – y[t-1] (the last input value) for each window,
+    delta_pred : (N, horizon)  - predicted increments for each window.
+    anchors    : (N,)          - y[t-1] (the last input value) for each window,
                                  used as the starting level for cumsum.
 
     Returns
@@ -337,6 +359,110 @@ def make_sequences(series: np.ndarray, lookback: int = 24, horizon: int = 1):
         y.append(target[0] if horizon == 1 else target)
     X = np.array(X, dtype=np.float32)[:, :, np.newaxis]  # (N, lookback, 1)
     y = np.array(y, dtype=np.float32)                     # (N,) or (N, horizon)
+    return X, y
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# TIME-BASED TARGET: "aggregate of the next `horizon_seconds` of real time"
+# ──────────────────────────────────────────────────────────────────────────
+# Input side is still flow-indexed, still `lookback` flows -
+# the label changes, from "the very next flow's value" to "what
+# happens across the next minute of wall-clock time".
+
+def build_next_interval_targets(
+    timestamps,
+    values: np.ndarray,
+    horizon_seconds: float = 300.0,
+    agg: str = "mean",
+):
+    """
+    For every flow i, aggregate `values` over all flows whose timestamp
+    falls in (timestamps[i], timestamps[i] + horizon_seconds] - i.e. "the
+    next `horizon_seconds` of real time after flow i".
+
+    Parameters
+    ----------
+    timestamps : 1-D, parseable by pd.to_datetime, SORTED ascending and
+                 index-aligned with `values` (preprocessing.clean_data now
+                 sorts by Timestamp for exactly this reason).
+    values     : 1-D float array, same length as `timestamps` - whatever
+                 metric you want aggregated (e.g. log1p'd Flow Bytes/s).
+    horizon_seconds : Width of the forecast window (60 = "next minute").
+    agg        : "mean" (average rate over the interval), "sum" (total),
+                 or "count" (how many flows arrive - a throughput proxy;
+                 useful on its own, or train two heads for both).
+
+    Returns
+    -------
+    targets    : (N,) float32. Idle intervals (0 flows observed in the
+                 horizon) correctly return 0.0 for mean/sum/count - "no traffic coming"
+    valid_mask : (N,) bool. False wherever timestamps[i] + horizon_seconds
+                 falls after the last observed timestamp - we don't
+                 actually know what happened there (the capture ended),
+                 so a 0 there would mean "unobserved", not "idle". Drop
+                 these before training; do NOT trust them as targets.
+    """
+    ts = pd.to_datetime(pd.Series(timestamps)).values.astype("datetime64[ns]")
+    values = np.asarray(values, dtype=np.float64)
+    n = len(values)
+    if len(ts) != n:
+        raise ValueError(f"timestamps ({len(ts)}) and values ({n}) length mismatch.")
+
+    cumsum = np.concatenate([[0.0], np.cumsum(values)])
+    horizon = np.timedelta64(int(round(horizon_seconds * 1e9)), "ns")
+    end_ts = ts + horizon
+
+    # hi[i] = first index with ts[idx] > end_ts[i]  (exclusive upper bound)
+    hi = np.searchsorted(ts, end_ts, side="right")
+    lo = np.arange(1, n + 1)                          # flows strictly after i
+    count = np.clip(hi - lo, 0, None)
+
+    if agg == "count":
+        targets = count.astype(np.float64)
+    elif agg in ("sum", "mean"):
+        sums = cumsum[hi] - cumsum[lo]
+        targets = sums if agg == "sum" else np.divide(
+            sums, count, out=np.zeros(n), where=count > 0
+        )
+    else:
+        raise ValueError(f"agg must be 'mean', 'sum', or 'count' (got {agg!r})")
+
+    valid_mask = end_ts <= ts[-1]
+    return targets.astype(np.float32), valid_mask
+
+
+def make_interval_sequences(
+    series: np.ndarray,
+    targets: np.ndarray,
+    valid_mask: np.ndarray,
+    lookback: int = 48,
+):
+    """
+    X[k] = series[k : k+lookback]          - the last `lookback` flows (e.g. Pn_norm).
+    y[k] = targets[k+lookback-1]           - the next_interval_targets
+                                              value for the LAST flow in
+                                              that window, i.e. "aggregate
+                                              of the next horizon_seconds
+                                              starting right after this
+                                              window ends".
+
+    Windows whose target isn't valid_mask (the forecast horizon runs past
+    the end of observed data) are dropped, not zero-filled.
+    """
+    n = len(series)
+    if len(targets) != n or len(valid_mask) != n:
+        raise ValueError("series, targets, and valid_mask must be the same length.")
+
+    X, y = [], []
+    for k in range(n - lookback + 1):
+        idx = k + lookback - 1
+        if not valid_mask[idx]:
+            continue
+        X.append(series[k:k + lookback])
+        y.append(targets[idx])
+
+    X = np.array(X, dtype=np.float32)[:, :, np.newaxis]  # (N, lookback, 1)
+    y = np.array(y, dtype=np.float32)                     # (N,)
     return X, y
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -395,7 +521,7 @@ class TrafficLSTM(nn.Module):
 
         if return_context:
             # Raw attention-pooled context (num_hidden//2), *before* fc1/relu.
-            # This is what fusion.py hands to the GNN — richer than the
+            # This is what fusion.py hands to the GNN - richer than the
             # post-fc1 head_in, and not squashed by the final prediction head.
             return pred, context
         return pred
@@ -677,7 +803,7 @@ def plot_results(
         ax.set_title(title, fontsize=12, fontweight="bold")
         ax.set_xlabel("Target"); ax.set_ylabel("Output")
         ax.legend(fontsize=8)
-    plt.suptitle("Regression Plot – Proposed LSTM Model",
+    plt.suptitle("Regression Plot - Proposed LSTM Model",
                  fontsize=13, fontweight="bold")
     plt.tight_layout()
     fig.savefig(f"{save_dir}/05_regression_plot.png", dpi=150)
@@ -693,7 +819,7 @@ def plot_results(
                 w, label="Test",  color="#FF5722", alpha=0.85)
     ax.set_xticks(x); ax.set_xticklabels(names, fontsize=12)
     ax.set_ylabel("Error value", fontsize=11)
-    ax.set_title("Model Error Metrics – Train vs Test",
+    ax.set_title("Model Error Metrics - Train vs Test",
                  fontsize=13, fontweight="bold")
     ax.legend()
     for bar in list(b1) + list(b2):
@@ -753,7 +879,6 @@ def run_pipeline(
     Parameters
     ----------
     data_path        : Path to CSV preprocessed by preprocessing.py.
-                       Pass None to use built-in synthetic data.
     target_col       : Column name of the univariate series to predict.
     time_col         : Timestamp column for chronological row sorting.
     filter_outliers  : Enable IQR outlier removal (not recommended for time
@@ -781,7 +906,7 @@ def run_pipeline(
     device = _device()
 
     print("=" * 62)
-    print("  Hybrid FCM + WES + LSTM  –  Network Traffic Prediction")
+    print("  Hybrid FCM + WES + LSTM  -  Network Traffic Prediction")
     print(f"  Device: {device}")
     print("=" * 62)
 
@@ -868,11 +993,49 @@ def run_pipeline(
 # 12.  Checkpoint helpers
 # ──────────────────────────────────────────────────────────────────────────────
 
-def save_model(model: TrafficLSTM, path: str) -> None:
-    """Save model weights to disk."""
+_PN_STAT_KEYS = ("n_clusters", "wes_alpha", "centres", "pn_min", "pn_max", "lookback")
+
+
+def save_model(
+    model: TrafficLSTM,
+    path: str,
+    n_clusters: int = None,
+    wes_alpha: float = None,
+    centres: np.ndarray = None,
+    pn_min: float = None,
+    pn_max: float = None,
+    lookback: int = None,
+) -> None:
+    """
+    Save model weights to disk. If the Pn-pipeline calibration stats are
+    given (n_clusters, wes_alpha, centres, pn_min, pn_max - everything
+    _build_pn_norm needs to run in apply mode, i.e. without refitting),
+    they're saved alongside the weights so every later use of this
+    checkpoint (evaluation, fusion, production) can reuse the EXACT
+    clustering/normalisation this model was calibrated against instead of
+    refitting a new, uncalibrated one. See _build_pn_norm's docstring.
+
+    Backward compatible: if no stats are given, saves just the raw
+    state_dict as before (old format) - load_model() below still reads
+    both formats.
+    """
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    torch.save(model.state_dict(), path)
-    print(f"Model saved -> {path}")
+    stats = {"n_clusters": n_clusters, "wes_alpha": wes_alpha, "centres": centres,
+              "pn_min": pn_min, "pn_max": pn_max, "lookback": lookback}
+    if any(v is not None for v in stats.values()):
+        missing = [k for k, v in stats.items() if v is None]
+        if missing:
+            print(f"WARNING: saving partial Pn-pipeline stats - missing {missing}. "
+                  f"Downstream apply-mode calls needing these will fail; pass all "
+                  f"of {_PN_STAT_KEYS} together or none at all.")
+        torch.save({"state_dict": model.state_dict(), **stats}, path)
+        print(f"Model + Pn-pipeline calibration saved -> {path}")
+    else:
+        torch.save(model.state_dict(), path)
+        print(f"Model saved -> {path}  (NOTE: no Pn-pipeline stats attached - "
+              f"anything loading this checkpoint will have to refit FCM/normalisation, "
+              f"which will NOT match this model's actual calibration. Prefer calling "
+              f"save_model with the stats _build_pn_norm returned.)")
 
 
 def load_model(
@@ -880,11 +1043,36 @@ def load_model(
     num_hidden: int = 128,
     dropout: float = 0.2,
 ) -> TrafficLSTM:
-    """Load model weights from disk into a new TrafficLSTM instance."""
+    """Load model weights from disk into a new TrafficLSTM instance. Reads
+    both the old (raw state_dict) and new (dict with "state_dict" + stats)
+    checkpoint formats - ignores the stats here; use load_pn_stats() to get
+    those."""
     model = TrafficLSTM(num_hidden=num_hidden, dropout=dropout)
-    model.load_state_dict(torch.load(path, map_location="cpu"))
+    ckpt = torch.load(path, map_location="cpu", weights_only=False)
+    state_dict = ckpt["state_dict"] if isinstance(ckpt, dict) and "state_dict" in ckpt else ckpt
+    model.load_state_dict(state_dict)
     print(f"Weights loaded ← {path}")
     return model
+
+
+def load_pn_stats(path: str) -> dict | None:
+    """
+    Load the Pn-pipeline calibration stats (n_clusters, wes_alpha, centres,
+    pn_min, pn_max, lookback) saved alongside a checkpoint by save_model().
+
+    Returns None if `path` is an old-format checkpoint (a raw state_dict,
+    saved before this fix, or saved without stats) - callers MUST treat
+    that as "this checkpoint's calibration is unknown/unrecoverable", not
+    silently refit a substitute. The centres a checkpoint was actually
+    calibrated against were only ever held in memory during that training
+    run and are gone once training ends unless persisted at the time.
+    """
+    ckpt = torch.load(path, map_location="cpu", weights_only=False)
+    if not (isinstance(ckpt, dict) and "state_dict" in ckpt):
+        return None
+    if any(ckpt.get(k) is None for k in _PN_STAT_KEYS):
+        return None
+    return {k: ckpt[k] for k in _PN_STAT_KEYS}
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -897,20 +1085,45 @@ def _build_pn_norm(
     wes_alpha: float,
     already_log: bool,
     label: str = "",
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    centres: np.ndarray | None = None,
+    pn_min: float | None = None,
+    pn_max: float | None = None,
+) -> dict:
     """
     Run FCM -> WES -> normalise on `series`.
 
+    Fit mode (centres=None, pn_min=None, pn_max=None) - use exactly ONCE
+    per checkpoint lifecycle: inside finetune(), which establishes the
+    calibration a checkpoint is delivered with (see finetune()'s own
+    docstring on why IoT needs its own clustering, not pretrain()'s).
+    Refits FCM from scratch (random init) and computes fresh min/max
+    bounds.
+
+    Apply mode (centres/pn_min/pn_max provided) - use for EVERY subsequent
+    use of that checkpoint: evaluation, fusion, production inference.
+    Reuses the exact clustering and normalisation bounds the LSTM was
+    calibrated against instead of inventing new ones. Calling fit mode
+    more than once for the same checkpoint silently decorrelates the
+    LSTM's context output from what its weights actually expect - cluster
+    boundaries and normalisation bounds it has never seen shift what any
+    given Pn_norm value means, even though the output range is always
+    forced to [0, 2] regardless of whether the input was in-distribution.
+
     Returns
     -------
-    predictors : (n_clusters, N)  per-cluster WES outputs
-    Pn         : (N,)  combined predictor (pre-normalisation)
-    Pn_norm    : (N,)  normalised to [0, 2]
+    dict with keys: predictors, Pn, Pn_norm, centres, pn_min, pn_max
+    (centres/pn_min/pn_max are whatever was used - freshly fit or passed
+    in - so callers can persist them after a fit-mode call).
     """
     tag = f"[{label}] " if label else ""
+    fitting = centres is None
 
-    print(f"\n{tag}Fuzzy C-Means (c={n_clusters}) …")
-    centres, U = fcm_cluster(series, n_clusters=n_clusters)
+    if fitting:
+        print(f"\n{tag}Fuzzy C-Means (c={n_clusters}) - FITTING new centres …")
+        centres, U = fcm_cluster(series, n_clusters=n_clusters)
+    else:
+        print(f"\n{tag}Fuzzy C-Means (c={n_clusters}) - applying persisted centres …")
+        U = fcm_predict(series, centres)
     labels = assign_clusters(U)
     print(f"  Cluster centres: {np.sort(centres).round(4)}")
     for k in range(n_clusters):
@@ -919,12 +1132,20 @@ def _build_pn_norm(
     print(f"{tag}Weighted Exponential Smoothing (α={wes_alpha}) …")
     predictors, Pn = build_cluster_predictors(series, U, n_clusters, wes_alpha)
 
-    Pn_norm  = minmax_normalise(Pn) if already_log else log_normalise(Pn)
-    strategy = "min-max only (log already applied)" if already_log else "log1p + min-max"
-    print(f"  Normalisation: {strategy}  |  "
-          f"Range: [{Pn_norm.min():.4f}, {Pn_norm.max():.4f}]")
+    log_pn = Pn if already_log else np.log1p(Pn)
+    if pn_min is None or pn_max is None:
+        pn_min, pn_max = float(log_pn.min()), float(log_pn.max())
+        print(f"  Normalisation bounds - FITTING fresh: [{pn_min:.4f}, {pn_max:.4f}]")
+    else:
+        print(f"  Normalisation bounds - applying persisted: [{pn_min:.4f}, {pn_max:.4f}]")
+    Pn_norm = 2.0 * (log_pn - pn_min) / (pn_max - pn_min + 1e-8)
+    print(f"  Output range: [{Pn_norm.min():.4f}, {Pn_norm.max():.4f}] "
+          f"(forced to ~[0,2] by construction - NOT evidence the input was in-distribution)")
 
-    return predictors, Pn, Pn_norm
+    return {
+        "predictors": predictors, "Pn": Pn, "Pn_norm": Pn_norm,
+        "centres": centres, "pn_min": pn_min, "pn_max": pn_max,
+    }
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1044,9 +1265,10 @@ def pretrain(
         print(f"      Min: {series.min():.1f}  Max: {series.max():.1f}")
 
     print("\n[2/5] FCM + WES preprocessing …")
-    predictors, _, Pn_norm = _build_pn_norm(
+    pn_stats = _build_pn_norm(
         series, n_clusters, wes_alpha, already_log, label="General"
     )
+    predictors, Pn_norm = pn_stats["predictors"], pn_stats["Pn_norm"]
 
     print(f"\n[3/5] Building sequences (lookback={lookback}) …")
     X, y = make_sequences(Pn_norm, lookback=lookback)
@@ -1079,7 +1301,9 @@ def pretrain(
     )
 
     if save_path:
-        save_model(model, save_path)
+        save_model(model, save_path, n_clusters=n_clusters, wes_alpha=wes_alpha,
+                   centres=pn_stats["centres"], pn_min=pn_stats["pn_min"],
+                   pn_max=pn_stats["pn_max"], lookback=lookback)
 
     return model
 
@@ -1130,7 +1354,7 @@ def finetune(
 
     Why FCM is re-run on IoT data
     ------------------------------
-    IoT flows are low-bandwidth, periodic, and protocol-uniform  -fundamentally
+    IoT flows are low-bandwidth, periodic, and protocol-uniform - fundamentally
     different cluster structure from general internet traffic.  Reusing general
     centroids would produce a distorted Pn signal before the LSTM sees it.
 
@@ -1171,9 +1395,10 @@ def finetune(
     already_log = use_preprocessing
 
     print("\n[2/5] FCM + WES on IoT data (fresh clustering) …")
-    predictors, _, Pn_norm = _build_pn_norm(
+    pn_stats = _build_pn_norm(
         series, n_clusters, wes_alpha, already_log, label="IoT"
     )
+    predictors, Pn_norm = pn_stats["predictors"], pn_stats["Pn_norm"]
 
     print(f"\n[3/5] Building sequences (lookback={lookback}) …")
     X, y = make_sequences(Pn_norm, lookback=lookback)
@@ -1222,7 +1447,9 @@ def finetune(
     )
 
     if save_path:
-        save_model(model, save_path)
+        save_model(model, save_path, n_clusters=n_clusters, wes_alpha=wes_alpha,
+                   centres=pn_stats["centres"], pn_min=pn_stats["pn_min"],
+                   pn_max=pn_stats["pn_max"], lookback=lookback)
 
     return model
 
@@ -1387,7 +1614,7 @@ if __name__ == "__main__":
     parser.add_argument("--target",      type=str,   default="Flow Bytes/s")
     parser.add_argument("--time-col",    type=str,   default=None)
     parser.add_argument("--lookback",    type=int,   default= 48)
-    parser.add_argument("--hidden",      type=int,   default= 64)
+    parser.add_argument("--hidden",      type=int,   default=128)
     parser.add_argument("--dropout",     type=float, default=0.2)
     parser.add_argument("--clusters",    type=int,   default=5)
     parser.add_argument("--alpha",       type=float, default=0.5)

@@ -1,0 +1,78 @@
+[
+  {
+    "ip": "192.168.20.13",
+    "predicted_flow_bytes_per_sec": 12.096790313720703
+  },
+  {
+    "ip": "192.168.20.42",
+    "predicted_flow_bytes_per_sec": 11.967010498046875
+  },
+  {
+    "ip": "192.168.20.19",
+    "predicted_flow_bytes_per_sec": 10.641091346740723
+  },
+  {
+    "ip": "192.168.20.45",
+    "predicted_flow_bytes_per_sec": 44.40240478515625
+  },
+  {
+    "ip": "8.6.0.1",
+    "predicted_flow_bytes_per_sec": 0.03447785601019859
+  },
+  {
+    "ip": "192.168.20.43",
+    "predicted_flow_bytes_per_sec": 35.31943893432617
+  },
+  {
+    "ip": "192.168.20.48",
+    "predicted_flow_bytes_per_sec": 30.818904876708984
+  },
+  {
+    "ip": "192.168.20.15",
+    "predicted_flow_bytes_per_sec": 8.53143310546875
+  },
+  {
+    "ip": "192.168.20.18",
+    "predicted_flow_bytes_per_sec": 5241.59716796875
+  },
+  {
+    "ip": "192.168.20.10",
+    "predicted_flow_bytes_per_sec": 10.977810859680176
+  },
+  {
+    "ip": "192.168.20.12",
+    "predicted_flow_bytes_per_sec": 11.686328887939453
+  },
+  {
+    "ip": "192.168.20.20",
+    "predicted_flow_bytes_per_sec": 9.818158149719238
+  },
+  {
+    "ip": "192.168.20.254",
+    "predicted_flow_bytes_per_sec": 80097.453125
+  },
+  {
+    "ip": "13.48.15.205",
+    "predicted_flow_bytes_per_sec": 0.013178305700421333
+  },
+  {
+    "ip": "18.155.131.56",
+    "predicted_flow_bytes_per_sec": 0.07637625187635422
+  },
+  {
+    "ip": "151.101.1.16",
+    "predicted_flow_bytes_per_sec": 0.030709948390722275
+  },
+  {
+    "ip": "54.243.58.104",
+    "predicted_flow_bytes_per_sec": 0.031468164175748825
+  },
+  {
+    "ip": "44.193.236.65",
+    "predicted_flow_bytes_per_sec": 0.019260700792074203
+  },
+  {
+    "ip": "52.218.28.104",
+    "predicted_flow_bytes_per_sec": 0.01548024546355009
+  }
+]
