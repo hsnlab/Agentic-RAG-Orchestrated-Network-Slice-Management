@@ -17,7 +17,7 @@ Rules:
 7. Select the endpoint that best matches the requested slice type.
 8. Return ONLY valid JSON.
 9. Do not include markdown.
-10. Do not include explanations unless required information is missing.
+10. Do not include explanations or any other text other than the output JSON.
 
 The output format MUST be:
 
