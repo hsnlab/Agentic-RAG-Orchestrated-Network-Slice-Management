@@ -12,13 +12,13 @@ class KnowledgeRetriever:
 
     def __init__(self):
 
-        with open("../chroma_db/current_config.json") as f:
+        with open("..\\chroma_db\\current_config.json") as f:
             config = json.load(f)
 
         self.model = SentenceTransformer(config["model"])
 
         self.client = chromadb.PersistentClient(
-            path="../chroma_db"
+            path="..\\chroma_db"
         )
 
         self.collection = self.client.get_collection(

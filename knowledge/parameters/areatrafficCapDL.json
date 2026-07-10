@@ -9,7 +9,7 @@
     "slice_types":[
         "embb"
     ],
-    "recommended": "100-1000000",
+    "recommended": "0.1-1000000",
     "api_field":"areaTrafficCapDL",
     "source": {
         "document": "GSMA NG.116"

@@ -1,0 +1,47 @@
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "*",
+
+        "site": "*",
+
+        "expDataRateUL": {
+            "min": 5,
+            "max": 20
+        },
+
+        "expDataRateDL": {
+            "min": 25,
+            "max": 100
+        },
+
+        "areaTrafficCapUL": {
+            "min": 500,
+            "max": 5000
+        },
+
+        "areaTrafficCapDL": {
+            "min": 5000,
+            "max": 20000
+        },
+
+        "userDensity": {
+            "min": 500,
+            "max": 5000
+        },
+
+        "userSpeed": {
+            "min": 0,
+            "max": 120
+        },
+
+        "trafficType": {
+            "values": [
+                "UDP"
+            ]
+        },
+
+        "imsi": "*"
+    }
+}

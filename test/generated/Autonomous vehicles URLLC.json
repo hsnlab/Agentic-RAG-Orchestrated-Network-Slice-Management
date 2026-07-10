@@ -1,0 +1,13 @@
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "vehicle_autonomous_01",
+        "site": "cell_tower_A",
+        "latency": 1,
+        "jitter": 1,
+        "expDataRateUL": 5,
+        "expDataRateDL": 10,
+        "trafficType": "autonomousVehicle"
+    }
+}

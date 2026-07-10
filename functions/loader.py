@@ -1,5 +1,7 @@
 from pathlib import Path
 import json
+import os
+print(os.path.exists("../chroma_db/current_config.json"))
 
 KNOWLEDGE_DIR = Path(__file__).resolve().parent.parent / "knowledge"
 
@@ -60,3 +62,4 @@ if __name__ == "__main__":
 
     for doc in docs:
         print(f"[{doc['category']}] {doc['filename']}")
+print(os.path.exists("../chroma_db/current_config.json"))

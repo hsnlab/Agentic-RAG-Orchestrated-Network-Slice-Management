@@ -1,0 +1,14 @@
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "myURLLCSlice",
+        "site": "mySite",
+        "latency": 10,
+        "jitter": 5,
+        "expDataRateUL": 2,
+        "expDataRateDL": 3,
+        "trafficType": "Remote Control",
+        "imsi": ["IMSI1", "IMSI2"]
+    }
+}

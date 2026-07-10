@@ -9,8 +9,8 @@
         "urllc"
     ],
     "recommended": {
-        "urllc": "10-100",
-        "embb": "100-1000"
+        "urllc": "0.1-100",
+        "embb": "0.1-1000"
     },
     "api_field": "expDataRateDL",
     "source": {

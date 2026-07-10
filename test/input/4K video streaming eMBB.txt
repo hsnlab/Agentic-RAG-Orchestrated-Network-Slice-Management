@@ -1,0 +1,1 @@
+Create an eMBB slice for 4k video streaming.
