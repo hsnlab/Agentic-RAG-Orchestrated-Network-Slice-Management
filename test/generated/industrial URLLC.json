@@ -2,13 +2,13 @@
     "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
     "method": "POST",
     "body": {
-        "sliceId": "URLLC-IndustrialRobots",
-        "site": "Site1",
+        "sliceId": "URLLC_IndustrialRobots",
+        "site": "SiteID",
         "latency": 5,
-        "jitter": 2,
-        "expDataRateUL": 5,
-        "expDataRateDL": 10,
-        "trafficType": "URLLC-IndustrialRobots",
-        "imsi": ["1234567890", "0987654321"]
+        "jitter": 1,
+        "expDataRateUL": 10,
+        "expDataRateDL": 20,
+        "trafficType": "voice",
+        "imsi": ["IMSI1", "IMSI2"]
     }
 }

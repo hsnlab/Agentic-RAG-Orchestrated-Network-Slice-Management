@@ -13,6 +13,11 @@
         "embb",
         "urllc"
     ],
+    "recommended" :[
+        "udp",
+        "tcp"
+    ],    
+    
 
     "api_field":"trafficType",
     "keyword":[

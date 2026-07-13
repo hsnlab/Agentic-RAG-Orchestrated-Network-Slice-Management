@@ -2,15 +2,15 @@
     "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
     "method": "POST",
     "body": {
-        "sliceId": "video_surveillance_slice",
-        "site": "BS123",
+        "sliceId": "video_surveillance_embb_slice",
+        "site": "example_site",
         "expDataRateUL": 10,
         "expDataRateDL": 20,
-        "areaTrafficCapUL": 10,
-        "areaTrafficCapDL": 20,
+        "areaTrafficCapUL": 100,
+        "areaTrafficCapDL": 200,
         "userDensity": 100,
-        "userSpeed": 50,
-        "trafficType": "video",
-        "imsi": ["IMSI1", "IMSI2"]
+        "userSpeed": 60,
+        "trafficType": "Video",
+        "imsi": ["1234567890", "0987654321"]
     }
 }

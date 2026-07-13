@@ -5,7 +5,7 @@
     "type": "integer",
     "unit": "ms",
     "slice_type": "urllc",
-    "recommended": "As low as possible (<1-5 ms for URLLC use cases)",
+    "recommended": "0.5-2",
     "api_field": "jitter",
     "keywords":[
         "qos",

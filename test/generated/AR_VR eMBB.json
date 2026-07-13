@@ -2,15 +2,15 @@
     "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
     "method": "POST",
     "body": {
-        "sliceId": "my_slice_id",
-        "site": "my_site",
-        "expDataRateUL": 500, // Recommended value for eMBB is between 0.1 and 1000 Mbps
-        "expDataRateDL": 1000, // Recommended value for eMBB is between 0.1 and 1000 Mbps
-        "areaTrafficCapUL": 500000, // Recommended value for eMBB is between 0.1 and 1000000 Mbps/km2
-        "areaTrafficCapDL": 1000000, // Recommended value for eMBB is between 0.1 and 1000000 Mbps/km2
-        "userDensity": 100, // Recommended value for eMBB is between 0.1 and 100000 users/km²
-        "userSpeed": 50, // Unit: km/h
-        "trafficType": "AR_VR",
-        "imsi": ["IMSI_1", "IMSI_2"] // Replace with actual IMSI values
+        "sliceId": "my-emb-slice",
+        "site": "cell-tower-id",
+        "expDataRateUL": 50,
+        "expDataRateDL": 1000,
+        "areaTrafficCapUL": 1000,
+        "areaTrafficCapDL": 1000000,
+        "userDensity": 1000,
+        "userSpeed": 50,
+        "trafficType": "AR/VR",
+        "imsi": ["IMSI1", "IMSI2"]
     }
 }

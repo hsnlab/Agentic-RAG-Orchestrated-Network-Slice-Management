@@ -2,13 +2,13 @@
     "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
     "method": "POST",
     "body": {
-        "sliceId": "SmartFactorySensorsURLLC",
-        "site": "SiteID",
-        "latency": 5,
-        "jitter": 1,
+        "sliceId": "SMART_FACTORY_SENSORS",
+        "site": "location-of-the-5g-site",
+        "latency": 10,
+        "jitter": 2,
         "expDataRateUL": 1,
-        "expDataRateDL": 10,
-        "trafficType": "VoIP",
-        "imsi": ["IMSI1", "IMSI2"]
+        "expDataRateDL": 5,
+        "trafficType": "Smart Factory Sensors",
+        "imsi": ["IMSI_1", "IMSI_2"]
     }
 }

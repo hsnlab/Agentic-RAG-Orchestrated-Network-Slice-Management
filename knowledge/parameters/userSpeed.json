@@ -5,7 +5,7 @@
     "type":"integer",
     "unit": "km/h",
     "slice_type":"embb",
-    "recommended": "0.1-500",
+    "recommended": "1-500",
     "api_field":"userSpeed",
     "source": {
         "document": "GSMA NG.116"
