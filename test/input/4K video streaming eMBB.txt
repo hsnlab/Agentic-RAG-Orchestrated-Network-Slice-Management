@@ -1,1 +1,1 @@
-Create an eMBB slice for 4k video streaming.
+Create an eMBB slice for 4k video streaming, where the traffic type is a transport protocol.

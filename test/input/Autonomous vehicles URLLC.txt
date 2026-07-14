@@ -1,1 +1,1 @@
-Create an URLLC slice for Autonomous vehicles.
+Create an URLLC slice for Autonomous vehicles, where the traffic type is a transport protocol.

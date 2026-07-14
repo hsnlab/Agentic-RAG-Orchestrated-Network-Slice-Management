@@ -2,15 +2,14 @@
     "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
     "method": "POST",
     "body": {
-        "sliceId": "<generated_unique_slice_id>",
-        "site": "<specific_site>",
-        "expDataRateUL": 50,
-        "expDataRateDL": 1000,
-        "areaTrafficCapUL": 100,
-        "areaTrafficCapDL": 1000,
+        "sliceId": "CloudGamingSlice",
+        "site": "Site1",
+        "expDataRateUL": 10,
+        "expDataRateDL": 500,
+        "areaTrafficCapUL": 50,
+        "areaTrafficCapDL": 250,
         "userDensity": 100,
-        "userSpeed": 25,
-        "trafficType": "cloudGaming",
-        "imsi": ["<specific_IMSI1>", "<specific_IMSI2>", ...]
+        "userSpeed": 60,
+        "trafficType": ["UDP", "TCP"]
     }
 }

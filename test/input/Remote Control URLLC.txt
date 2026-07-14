@@ -1,1 +1,1 @@
-Create an URLLC slice for Remote Control.
+Create an URLLC slice for Remote Control, where the traffic type is a transport protocol.

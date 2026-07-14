@@ -1,17 +1,16 @@
-
-{
+ {
     "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
     "method": "POST",
     "body": {
-        "sliceId": "8k_streaming_slice",
-        "site": "site1",
-        "expDataRateUL": 20, 
-        "expDataRateDL": 80, 
-        "areaTrafficCapUL": 200, 
-        "areaTrafficCapDL": 800, 
-        "userDensity": 10, 
-        "userSpeed": 50,
-        "trafficType": "video",
-        "imsi": ["IMSI1", "IMSI2"] 
+        "sliceId": "my_slice_id",
+        "site": "my_site",
+        "expDataRateUL": 5,
+        "expDataRateDL": 25,
+        "areaTrafficCapUL": 10,
+        "areaTrafficCapDL": 50,
+        "userDensity": 1,
+        "userSpeed": 30,
+        "trafficType": "UDP",
+        "imsi": ["IMSI_1", "IMSI_2", ..., "IMSI_8"]
     }
 }

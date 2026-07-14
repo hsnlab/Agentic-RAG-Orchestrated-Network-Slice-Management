@@ -1,16 +1,22 @@
- {
+ Based on the provided parameters and the user request, here's the JSON request for the VITAL-5G Slice Management API:
+
+```json
+{
     "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
     "method": "POST",
     "body": {
-        "sliceId": "my-emb-slice",
-        "site": "cell-tower-id",
-        "expDataRateUL": 50,
-        "expDataRateDL": 1000,
-        "areaTrafficCapUL": 1000,
-        "areaTrafficCapDL": 1000000,
-        "userDensity": 1000,
-        "userSpeed": 50,
-        "trafficType": "AR/VR",
-        "imsi": ["IMSI1", "IMSI2"]
+        "sliceId": "my_slice_id",
+        "site": "my_site",
+        "expDataRateUL": 10,
+        "expDataRateDL": 20,
+        "areaTrafficCapUL": 100,
+        "areaTrafficCapDL": 200,
+        "userDensity": 50,
+        "userSpeed": 30,
+        "trafficType": ["UDP", "TCP"],
+        "imsi": ["IMSI_1", "IMSI_2"]
     }
 }
+```
+
+In the provided user request, it is not specified which transport protocol should be used. For completeness, I've included both UDP and TCP in the `trafficType` field. If more specific information about the desired transport protocol is available, it should be used instead.
