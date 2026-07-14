@@ -26,21 +26,32 @@ class InfluxWriter:
     def save_flows(self, row):
         point = (
         Point(self.measurement_name)
-        .tag("src_ip", row["Src IP"])
-        .tag("dst_ip", row["Dst IP"])
-        .tag("protocol", str(row["Protocol"]))
-        .tag("flow_iat_mean", float(row["Flow IAT Mean"]))
-        .tag("flow_iat_std", float(row["Flow IAT Std"]))
-        .tag("flow_duration", float(row["Flow Duration"]))
-        .tag("flow_active_mean", float(row["Active Mean"]))
-        .tag("flow_active_std", float(row["Active Std"]))
-        .tag("flow_idle_mean", float(row["Idle Mean"]))
-        .tag("flow_idle_std", float(row["Idle Std"]))
-        .tag("flow_bytes_per_sec", float(row["Flow Byts/s"]))
-        .tag("flow_packets_per_sec", float(row["Flow Pkts/s"]))
-        .field("src_port", int(row["Src Port"]))
-        .field("dst_port", int(row["Dst Port"]))
-    )
+            .tag("src_ip", row["Src IP"])
+            .tag("dst_ip", row["Dst IP"])
+            .tag("protocol", str(row["Protocol"]))
+
+            .field("flow_duration", float(row["Flow Duration"]))
+            .field("flow_bytes_per_sec", float(row["Flow Byts/s"]))
+            .field("flow_packets_per_sec", float(row["Flow Pkts/s"]))
+
+            .field("flow_iat_mean", float(row["Flow IAT Mean"]))
+            .field("flow_iat_std", float(row["Flow IAT Std"]))
+
+            .field("fwd_iat_mean", float(row["Fwd IAT Mean"]))
+            .field("fwd_iat_std", float(row["Fwd IAT Std"]))
+
+            .field("bwd_iat_mean", float(row["Bwd IAT Mean"]))
+            .field("bwd_iat_std", float(row["Bwd IAT Std"]))
+
+            .field("flow_active_mean", float(row["Active Mean"]))
+            .field("flow_active_std", float(row["Active Std"]))
+
+            .field("flow_idle_mean", float(row["Idle Mean"]))
+            .field("flow_idle_std", float(row["Idle Std"]))
+
+            .field("src_port", int(row["Src Port"]))
+            .field("dst_port", int(row["Dst Port"]))
+)
         self.write_api.write(bucket=self.bucket, org=self.org, record=point)
 
 
