@@ -120,7 +120,7 @@ X = torch.tensor(X, dtype=torch.float32)
 # =========================================================
 
 input_dim = X.shape[1]
-latent_dim = 16
+latent_dim = 32
 
 class FlowVAE(nn.Module):
 
@@ -140,11 +140,15 @@ class FlowVAE(nn.Module):
         self.logvar = nn.Linear(32, latent_dim)
 
         self.dec = nn.Sequential(
-            nn.Linear(latent_dim, 64),
+            nn.Linear(latent_dim, 256),
+            nn.BatchNorm1d(256),
             nn.ReLU(),
-            nn.Linear(64, 128),
+            nn.Linear(256, 128),
+            nn.BatchNorm1d(128),
             nn.ReLU(),
-            nn.Linear(128, input_dim)
+            nn.Linear(128, input_dim),
+            nn.batchnorm1d(input_dim),
+            nn.ReLU()
         )
 
     def encode(self, x):
@@ -181,7 +185,7 @@ def loss_fn(recon, x, mu, logvar):
 
     return recon_loss + 0.05 * kld
 
-epochs = 10
+epochs = 200
 batch_size = 64
 
 for epoch in range(epochs):
@@ -272,7 +276,7 @@ influx = InfluxWriter()
 while state.running:
     generation_start = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
 
-    z = torch.randn(1, latent_dim)
+    z = torch.randn(1, latent_dim) *3
 
     with torch.no_grad():
         flow = model.decode(z).numpy()
