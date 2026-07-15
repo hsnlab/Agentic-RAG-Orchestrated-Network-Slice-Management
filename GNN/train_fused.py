@@ -35,7 +35,6 @@ import numpy as np
 import torch
 from pathlib import Path
 
-from gnn_config import validate
 from network_traffic_model import load_model as load_lstm, load_pn_stats, _build_pn_norm
 from fusion import load_canonical_df
 from graph_builder import build_windowed_graphs_from_df
@@ -100,10 +99,12 @@ def run_fused_training(
     patience: int = 150,
     save_path: str = "trained_fused_model.pt",
 ):
-    data_path = data_path or validate()
     device = get_device()
 
-    # 1. ONE canonical dataframe for both models.
+    # 1. ONE canonical dataframe for both models. data_path=None (default)
+    #    -> load_canonical_df reads gnn_config.DATA_SOURCE ("csv" or
+    #    "influx") itself. Pass an explicit path here only to override
+    #    that for a one-off run against a specific CSV.
     df = load_canonical_df(data_path, filter_outliers=True)
 
     # 2. LSTM, frozen. Its input series is Pn_norm (FCM+WES+normalize),

@@ -5,7 +5,6 @@ from torch_geometric.data import Data
 from sklearn.preprocessing import StandardScaler, RobustScaler
 from typing import Tuple
 
-from gnn_config import validate
 from preprocessing import preprocess
 from features import time_based_split
 
@@ -272,6 +271,7 @@ def build_windowed_graphs_from_df(
     lstm_lookback: int = 50,
     lstm_device=None,
     horizon_seconds: float = None,
+    existing_scalers: tuple = None,
 ):
     """
     Same windowing logic as build_windowed_graphs, but takes an
@@ -279,6 +279,18 @@ def build_windowed_graphs_from_df(
     preprocess() internally. Use this (not build_windowed_graphs) for
     fusion, so the GNN's flow index and the LSTM's series index are
     guaranteed to refer to the same dataframe - see fusion.load_canonical_df.
+
+    existing_scalers: optional (node_scaler, edge_scaler, target_scaler)
+    tuple. Default None -> original behavior, fit fresh scalers on the
+    first train window (what training does). Pass a checkpoint's
+    persisted scalers here instead to APPLY them to every window without
+    refitting - this is what re-evaluating an already-trained checkpoint
+    needs, since fitting fresh scalers would silently put the model's
+    eval-time inputs on a different scale than it was trained on, making
+    any R2/MAE comparison meaningless even though nothing would error.
+    Train/val/test are still split the same 80/10/10 way either way, so
+    scores stay comparable to what training originally reported for the
+    same underlying data.
 
     Target horizon
     ---------------
@@ -398,10 +410,16 @@ def build_windowed_graphs_from_df(
     val_ctx   = ctx_slice(train_end, val_end)
     test_ctx  = ctx_slice(val_end, n_w)
 
-    # Fit scalers on first train window
-    first_feat, first_tgt = train_pairs[0]
-    _, ns, es, ts = window_to_graph(first_feat, first_tgt, ip_to_idx,
-                                    fit=True, context_vec=train_ctx[0])
+    # Fit scalers on first train window - UNLESS the caller already has
+    # persisted scalers from a checkpoint (existing_scalers), in which
+    # case every window (including the first) is converted with `fit=False`
+    # and those scalers applied, never refit.
+    if existing_scalers is not None:
+        ns, es, ts = existing_scalers
+    else:
+        first_feat, first_tgt = train_pairs[0]
+        _, ns, es, ts = window_to_graph(first_feat, first_tgt, ip_to_idx,
+                                        fit=True, context_vec=train_ctx[0])
 
     def convert(pairs, ctxs):
         graphs = []
@@ -420,11 +438,20 @@ def build_windowed_graphs_from_df(
     return train_graphs, val_graphs, test_graphs, ip_to_idx, ns, es, ts
 
 
-def build_windowed_graphs(data_path: str, window_size: int = 1000):
-    """Backward-compatible CSV-path entry point (no LSTM fusion). For fusion,
+def build_windowed_graphs(data_path: str | None = None, window_size: int = 1000):
+    """Entry point for the non-fused GNN path (no LSTM fusion). For fusion,
     use fusion.load_canonical_df() + build_windowed_graphs_from_df() instead,
-    so the LSTM and GNN share one preprocess() call."""
-    df = preprocess(data_path)
+    so the LSTM and GNN share one preprocess() call.
+
+    data_path=None (default) - reads gnn_config.DATA_SOURCE ("csv" or
+    "influx") via gnn_config.get_dataframe(), same as fusion.load_canonical_df.
+    data_path="some/file.csv" - unchanged explicit-CSV behavior."""
+    if data_path is not None:
+        df = preprocess(data_path)
+    else:
+        import gnn_config
+        from preprocessing import preprocess_df
+        df = preprocess_df(gnn_config.get_dataframe())
     return build_windowed_graphs_from_df(df, window_size=window_size)
 
 
@@ -440,8 +467,11 @@ def validate_graph(data: Data, name=""):
 
 
 if __name__ == "__main__":
-    data_path = validate()
-    train, val, test, idx, ns, es, ts = build_graph_splits(data_path)
-    validate_graph(train, "train")
-    validate_graph(val, "val")
-    validate_graph(test, "test")
+    # Note: this previously called an undefined build_graph_splits() — fixed
+    # to call build_windowed_graphs(), which is what actually exists here.
+    # data_path=None means it reads gnn_config.DATA_SOURCE ("csv" or
+    # "influx") instead of hardcoding a CSV path.
+    train, val, test, idx, ns, es, ts = build_windowed_graphs(data_path=None)
+    validate_graph(train[0], "train")
+    validate_graph(val[0], "val")
+    validate_graph(test[0], "test")

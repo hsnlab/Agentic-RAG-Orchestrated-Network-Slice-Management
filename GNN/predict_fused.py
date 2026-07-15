@@ -45,7 +45,6 @@ import numpy as np
 import torch
 import pandas as pd
 
-from gnn_config import validate
 from network_traffic_model import load_model as load_lstm
 from fusion import load_canonical_df, extract_context_at_indices
 from graph_builder import window_to_graph, build_ip_index, inverse_target_scaler
@@ -106,7 +105,6 @@ def predict(
     lstm_hidden: int = 128,
     lstm_dropout: float = 0.2,
 ):
-    data_path = data_path or validate()
     device = get_device()
 
     model, ckpt = load_fused_checkpoint(save_path, device)
@@ -123,7 +121,18 @@ def predict(
     #    fresh preprocess() call with assumed defaults.
     #    filter_outliers isn't persisted explicitly in the checkpoint, so
     #    this mirrors train_fused.py's own default (True).
-    df = load_canonical_df(data_path, filter_outliers=True)
+    #
+    #    min_flows tells gnn_config (when DATA_SOURCE == "influx") to
+    #    fetch at least this many flows, REGARDLESS of what
+    #    gnn_config.INFLUX_FLOW_COUNT is set to for training. Inference
+    #    needs exactly enough for one fresh window as of right now; tying
+    #    that to a training-tuning knob means a perfectly good live
+    #    window could fail here just because someone changed
+    #    INFLUX_FLOW_COUNT for an unrelated training run. The +100 margin
+    #    covers rows preprocessing may drop (sparse-row filtering,
+    #    dedup, negative removal) between the raw fetch and the final
+    #    window_size-sized slice below.
+    df = load_canonical_df(data_path, filter_outliers=True, min_flows=window_size + 100)
 
     if len(df) < window_size:
         raise ValueError(
@@ -210,9 +219,12 @@ def predict(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run inference with the trained fused model.")
-    parser.add_argument("--data-path", default=None, help="Override the CSV path (defaults to gnn_config.validate()).")
+    parser.add_argument("--data-path", default=None, help="Override with a specific CSV path. Defaults to gnn_config.DATA_SOURCE ('csv' or 'influx').")
     parser.add_argument("--save-path", default="trained_fused_model.pt", help="Path to the trained fused checkpoint.")
-    parser.add_argument("--out", default=None, help="Optional path to write predictions as JSON.")
+    parser.add_argument("--out", default="predictions.json",
+                         help="Path to write predictions as JSON. Defaults to "
+                              "predictions.json in the current directory; pass "
+                              "--out '' to skip writing a file and only print.")
     args = parser.parse_args()
 
     predictions = predict(data_path=args.data_path, save_path=args.save_path)

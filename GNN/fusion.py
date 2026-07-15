@@ -29,7 +29,8 @@ from network_traffic_model import TrafficLSTM, _device
 # 0. Canonical shared dataframe - fixes the filter_outliers mismatch
 # ──────────────────────────────────────────────────────────────────────────
 
-def load_canonical_df(data_path: str, filter_outliers: bool = True):
+def load_canonical_df(data_path: str | None = None, filter_outliers: bool = True,
+                       min_flows: int | None = None):
     """
     preprocess() call both models should derive their data from.
     Returns the dataframe in flow order, ready to feed both:
@@ -39,9 +40,35 @@ def load_canonical_df(data_path: str, filter_outliers: bool = True):
 
     filter_outliers defaults to True here to match graph_builder.py's
     current default.
+
+    data_path=None (default) - defers to gnn_config.get_dataframe(), which
+    reads gnn_config.DATA_SOURCE ("csv" or "influx") and returns the raw
+    flow data from whichever source is configured, then runs it through
+    preprocessing.preprocess_df(). This is what lets train_fused.py /
+    predict_fused.py work unchanged against InfluxDB - just flip
+    DATA_SOURCE in gnn_config.py.
+
+    data_path="some/file.csv" - unchanged explicit-CSV behavior, always
+    reads that file regardless of DATA_SOURCE. Still useful for one-off
+    runs against a specific dataset (e.g. predict_fused.py's --data-path
+    override) without touching the global config.
+
+    min_flows - passed through to gnn_config.get_dataframe() (influx path
+    only; no-op for an explicit data_path or DATA_SOURCE=="csv", which
+    already read the whole file). Lets a caller like predict_fused.py
+    request "at least window_size flows" for one live inference window
+    without depending on gnn_config.INFLUX_FLOW_COUNT, which is tuned for
+    training's very different need (a large historical pull to build many
+    windows, not one fresh one).
     """
-    from preprocessing import preprocess
-    return preprocess(data_path, filter_outliers=filter_outliers)
+    from preprocessing import preprocess, preprocess_df
+
+    if data_path is not None:
+        return preprocess(data_path, filter_outliers=filter_outliers)
+
+    import gnn_config
+    raw_df = gnn_config.get_dataframe(min_flows=min_flows)
+    return preprocess_df(raw_df, filter_outliers=filter_outliers)
 
 
 # ──────────────────────────────────────────────────────────────────────────

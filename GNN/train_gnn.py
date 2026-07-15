@@ -8,7 +8,6 @@ from torch_geometric.loader import DataLoader
 import numpy as np
 from pathlib import Path
 
-from gnn_config import validate
 from graph_builder import (
     build_windowed_graphs,
     inverse_target_scaler,
@@ -425,18 +424,20 @@ def print_results(tag, r):
 # MAIN RUN
 # =========================
 def run_training():
-    data_path = validate()
+    import gnn_config
     device = get_device()
 
-    print(f"Active dataset: {data_path}")
+    print(f"Data source: {gnn_config.DATA_SOURCE}")
     print("Building windowed graphs...")
 
     # Tune window_size based on dataset size
     WINDOW_SIZE =750
 
+    # data_path=None -> build_windowed_graphs reads gnn_config.DATA_SOURCE
+    # ("csv" or "influx") itself, same as fusion.load_canonical_df.
     train_graphs, val_graphs, test_graphs, \
     ip_to_idx, node_scaler, edge_scaler, target_scaler = \
-        build_windowed_graphs(data_path, window_size=WINDOW_SIZE)
+        build_windowed_graphs(data_path=None, window_size=WINDOW_SIZE)
 
     print(f"\nGraph stats (per window):")
     print(f"  Nodes:    {train_graphs[0].num_nodes}")

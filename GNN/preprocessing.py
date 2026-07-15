@@ -239,33 +239,28 @@ def standardize_column_names(df: pd.DataFrame) -> pd.DataFrame:
 # =========================
 # PREPROCESSING PIPELINE
 # =========================
-def preprocess(path: str,
-               filter_outliers: bool = True,
-               subnet_aggregation: bool = False,
-               subnet_prefix: int = 24,
-               fill_missing_features: bool = False) -> pd.DataFrame:
+def preprocess_df(df: pd.DataFrame,
+                  filter_outliers: bool = True,
+                  subnet_aggregation: bool = False,
+                  subnet_prefix: int = 24,
+                  fill_missing_features: bool = False) -> pd.DataFrame:
     """
-    Full preprocessing pipeline:
-        load -> standardize column names -> clean -> outlier filtering (optional)
-        -> subnet aggregation (optional) -> sparse row filtering -> zero imputation
-        -> feature selection -> port categorization -> protocol encoding
-        -> log1p target transform
+    Same pipeline as preprocess(), but starting from an already-loaded
+    DataFrame instead of a CSV path. Use this when the source is
+    InfluxDB (see influx_reader.fetch_flows()) or any other in-memory
+    source — anything that already has the raw column names EngineFlow.py
+    / a CSV would produce (Src IP, Dst IP, Protocol, Flow Duration, ...).
 
     Args:
-        path                  : Path to CSV file.
+        df                    : Raw flow DataFrame (pre-standardization).
         filter_outliers       : Remove negatives and IQR outliers (default: True).
         subnet_aggregation    : Aggregate IPs to subnet level (default: False).
         subnet_prefix         : Subnet mask bits — 16=/16, 24=/24 (default: 24).
         fill_missing_features : If True, fill any missing NUMERICAL_FEATURES
                                 columns with 0.0 instead of raising an error.
-                                Useful when testing with partial datasets.
     """
-    df = load_data(path)
     df = standardize_column_names(df)
-    #print(df.columns.tolist())
-    
-    # Optional: fill any missing numerical feature columns with 0.0
-    # (e.g. when running on a real flows.csv that lacks some features)
+
     if fill_missing_features:
         for col in NUMERICAL_FEATURES:
             if col not in df.columns:
@@ -288,6 +283,37 @@ def preprocess(path: str,
     df = apply_log1p_target(df, target_col="Flow Bytes/s")
 
     return df
+
+
+def preprocess(path: str,
+               filter_outliers: bool = True,
+               subnet_aggregation: bool = False,
+               subnet_prefix: int = 24,
+               fill_missing_features: bool = False) -> pd.DataFrame:
+    """
+    Full preprocessing pipeline starting from a CSV path:
+        load -> standardize column names -> clean -> outlier filtering (optional)
+        -> subnet aggregation (optional) -> sparse row filtering -> zero imputation
+        -> feature selection -> port categorization -> protocol encoding
+        -> log1p target transform
+
+    Args:
+        path                  : Path to CSV file.
+        filter_outliers       : Remove negatives and IQR outliers (default: True).
+        subnet_aggregation    : Aggregate IPs to subnet level (default: False).
+        subnet_prefix         : Subnet mask bits — 16=/16, 24=/24 (default: 24).
+        fill_missing_features : If True, fill any missing NUMERICAL_FEATURES
+                                columns with 0.0 instead of raising an error.
+                                Useful when testing with partial datasets.
+    """
+    df = load_data(path)
+    return preprocess_df(
+        df,
+        filter_outliers=filter_outliers,
+        subnet_aggregation=subnet_aggregation,
+        subnet_prefix=subnet_prefix,
+        fill_missing_features=fill_missing_features,
+    )
 
 
 # =========================
