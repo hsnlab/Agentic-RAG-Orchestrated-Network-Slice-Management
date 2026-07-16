@@ -2,7 +2,7 @@
     "parameter":"areaTrafficCapUL",
     "standard_name":"Uplink capacity",
 
-    "description":"Area traffic capacity in uplink.",
+    "description":"Area Traffic Capacity in the uplink measures the total aggregate data throughput that can be successfully transmitted from all users in a cell back toward the network. It is vital for modern usage patterns, such as live streaming, content creation, and collaborative cloud-based work, where users frequently send large amounts of data. Monitoring this ensures that the infrastructure can manage the increasing uplink demand without becoming a bottleneck for interactive applications. Similar to downlink capacity, values are expressed in Mbit/s/km^2 or Gbit/s/km^2, and while typically lower than downlink capacity due to asymmetric traffic demands, it is scaled based on available frequency resources and spatial multiplexing capabilities.",
 
     "type":"integer",
 
@@ -11,7 +11,7 @@
     "slice_types":[
         "embb"
     ],
-    "recommended": "0.1-1000000",
+    "recommended": "1-1000000",
     "api_field":"areaTrafficCapUL",
     "source": {
         "document": "GSMA NG.116"

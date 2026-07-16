@@ -1,6 +1,6 @@
 {
     "parameter": "latency",
-    "description": "Expected end-to-end latency.",
+    "description": "Latency measures the round-trip time required for a data packet to travel from the user equipment to the network and back again. It is arguably the most critical factor for time-sensitive applications like online gaming, remote industrial control, and autonomous vehicle communication, where even a slight delay can result in significant operational failures. Keeping latency as low as possible is the primary goal of 5G ultra-reliable low-latency communication (URLLC) services. While standard networks might exhibit latency of 30–50 ms, advanced deployments aim for ultra-low values, often targeting 1–10 ms for specialized low-latency use cases.",
     "standard_name": "Latency",
     "type": "integer",
     "unit": "ms",

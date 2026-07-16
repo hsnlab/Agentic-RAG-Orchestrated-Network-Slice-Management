@@ -1,22 +1,14 @@
- Based on the provided user request and the API documentation, here's the valid JSON request for the VITAL-5G Slice Management API:
-
-```json
-{
+ {
     "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
     "method": "POST",
     "body": {
-        "sliceId": "<unique_slice_id>",
-        "site": "<base_station_identifier>",
-        "latency": <latency_in_ms>,
-        "jitter": <jitter_in_ms>,
-        "expDataRateUL": <uplink_throughput_urllc_in_Mbps>,
-        "expDataRateDL": <downlink_throughput_urllc_in_Mbps>,
-        "trafficType": 2, // UDP = 2 and TCP = 1 according to VITAL-5G API standard (see traffic_type_standard)
-        "imsi": ["<IMSI1>", "<IMSI2>", ...]
+        "sliceId": "vehicle_autonomous",
+        "site": "site_123",
+        "latency": 1,
+        "jitter": 0.1,
+        "expDataRateUL": 10,
+        "expDataRateDL": 50,
+        "trafficType": ["udp"],
+        "imsi": ["1234567890"]
     }
 }
-```
-
-Please note that the `<unique_slice_id>`, `<base_station_identifier>`, `<latency_in_ms>`, `<jitter_in_ms>`, `<uplink_throughput_urllc_in_Mbps>`, `<downlink_throughput_urllc_in_Mbps>`, and `<IMSI1>`, `<IMSI2>`, ... are placeholders for the actual values that should be provided based on your specific use case. The IMSI (International Mobile Subscriber Identity) is a unique code identifying mobile phone users, issued by a mobile network operator.
-
-Regarding the traffic type field, it's an integer field in the API, and UDP corresponds to 2, while TCP corresponds to 1 according to VITAL-5G API standards (see traffic_type_standard).

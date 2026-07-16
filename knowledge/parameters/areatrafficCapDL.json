@@ -1,7 +1,7 @@
 {
     "parameter":"areaTrafficCapDL",
-    "standard_name":"Uplink capacity",
-    "description":"Area traffic capacity in downlink.",
+    "standard_name":"Downlink capacity",
+    "description":"Area Traffic Capacity in the downlink represents the total aggregate data throughput that a network cell can handle within a specific geographic area over a given time interval. This parameter is crucial because it defines the absolute limit of the cell’s performance, helping operators understand how many simultaneous users can be supported before service quality degrades significantly. It is essential for capacity planning and ensuring that busy areas like city centers can handle high traffic demands. Typically, this is measured in Mbit/s/km^2 or Gbit/s/km^2, with values varying widely depending on the spectrum bandwidth and the number of antenna arrays deployed at the base station.",
     "type":"integer",
 
     "unit":"Mbps/km2",
@@ -9,7 +9,7 @@
     "slice_types":[
         "embb"
     ],
-    "recommended": "0.1-1000000",
+    "recommended": "1-1000000",
     "api_field":"areaTrafficCapDL",
     "source": {
         "document": "GSMA NG.116"

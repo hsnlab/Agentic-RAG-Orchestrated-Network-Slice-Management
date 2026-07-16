@@ -1,1 +1,1 @@
-Create an eMBB slice for Cloud gaming, where the traffic type is a transport protocol.
+Create an eMBB slice for Cloud gaming, where the traffic type is a transport protocol and without explanation.

@@ -4,7 +4,7 @@
 
     "standard_name": "User Density",
 
-    "description": "Expected number of simultaneously active users per square kilometer supported by the network slice.",
+    "description": "User Density represents the number of active users or connected devices per unit of area, typically measured in users/km^2. This parameter is vital for network dimensioning, as it tells engineers how many connection requests the radio access network must be capable of processing simultaneously. Understanding density is necessary to prevent cell congestion during high-traffic events, such as concerts or public gatherings. Values can vary from sparse rural settings with fewer than 100 users/km^2 to hyper-dense urban or event scenarios that can exceed 100,000 users/km^2 in highly congested environments.",
 
     "type": "integer",
 

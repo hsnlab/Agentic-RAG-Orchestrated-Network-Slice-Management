@@ -1,18 +1,14 @@
- Based on the provided information and user request, the JSON request for creating an URLLC slice would be as follows:
-
-```json
-{
+ {
     "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
     "method": "POST",
     "body": {
-        "sliceId": "URLLC_SmartFactorySensors",
-        "site": "Site_A",
+        "sliceId": "URLLC-SmartFactorySensors",
+        "site": "Site-1",
         "latency": 1,
         "jitter": 0.5,
-        "expDataRateUL": 10,
-        "expDataRateDL": 20,
-        "trafficType": "udp",
-        "imsi": ["IMSI_1", "IMSI_2"]
+        "expDataRateUL": 1,
+        "expDataRateDL": 0.5,
+        "trafficType": ["udp"],
+        "imsi": ["IMSI-1", "IMSI-2"]
     }
 }
-```
