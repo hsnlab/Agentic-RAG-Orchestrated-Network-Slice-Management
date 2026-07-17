@@ -2,39 +2,37 @@ from pathlib import Path
 import json
 import requests
 
-
 from retriever import KnowledgeRetriever
 from prompt_builder import PromptBuilder
 from pydantic import ValidationError
 from models import EmbbRequest, UrllcRequest
+from config import OLLAMA_URL, MODEL
 
-INPUT_DIR = Path("test/input")
-EXPECTED_DIR = Path("test/expected")
-OUTPUT_DIR = Path("test/generated")
-
-OUTPUT_DIR.mkdir(exist_ok=True)
 
 retriever = KnowledgeRetriever()
 builder = PromptBuilder()
 
 MAX_ATTEMPTS = 50
 
-for input_file in sorted(INPUT_DIR.glob("*.txt")):
 
-    query = input_file.read_text(encoding="utf-8")
+def generate_slice(user_query: str, top_k: int = 8):
 
-    docs = retriever.retrieve(query, top_k=8)
+    docs = retriever.retrieve(
+        query=user_query,
+        top_k=top_k
+    )
 
-    prompt = builder.build(query, docs)
+    prompt = builder.build(
+        user_query,
+        docs
+    )
 
-    valid = False
-
-    for attempt in range(1, MAX_ATTEMPTS + 1):
+    for attempt in range(MAX_ATTEMPTS):
 
         r = requests.post(
-            "http://localhost:11434/api/generate",
+            OLLAMA_URL,
             json={
-                "model": "mistral",
+                "model": MODEL,
                 "prompt": prompt,
                 "stream": False,
                 "options": {
@@ -46,6 +44,7 @@ for input_file in sorted(INPUT_DIR.glob("*.txt")):
         response = r.json()["response"]
 
         try:
+
             data = json.loads(response)
 
             if data["endpoint"].endswith("/embb"):
@@ -53,28 +52,32 @@ for input_file in sorted(INPUT_DIR.glob("*.txt")):
 
             elif data["endpoint"].endswith("/urllc"):
                 UrllcRequest.model_validate(data)
+            
+            print(f"Valid JSON generated after {attempt+1} attempt(s).")
 
-            print(f"[OK] {input_file.name} (attempt {attempt})")
-
-            output_file = OUTPUT_DIR / input_file.with_suffix(".json").name
-            output_file.write_text(response, encoding="utf-8")
-
-            valid = True
-            break
+            return data
 
         except (ValidationError, json.JSONDecodeError) as e:
+
             prompt += f"""
 
-                The previous JSON was invalid.
+The previous JSON was invalid.
 
-                Validation error:
-                {e}
+Validation error:
+{e}
 
-                Generate ONLY a corrected JSON.
-                """
+Generate ONLY a corrected JSON.
+"""
 
-    if not valid:
-        print(f"[FAILED] {input_file.name} after {MAX_ATTEMPTS} attempts")
+    raise RuntimeError(
+        f"Could not generate valid JSON after {MAX_ATTEMPTS} attempts."
+    )
 
-    output_file = OUTPUT_DIR / input_file.with_suffix(".json").name
-    output_file.write_text(response, encoding="utf-8")
+
+if __name__ == "__main__":
+
+    query = "Create an URLLC slice for autonomous industrial robots."
+
+    result = generate_slice(query)
+
+    print(json.dumps(result, indent=4))
