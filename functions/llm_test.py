@@ -76,7 +76,7 @@ Generate ONLY a corrected JSON.
 
 if __name__ == "__main__":
 
-    query = "Create an URLLC slice for autonomous industrial robots."
+    query = "Create 5 URLLC slices for different use cases."
 
     result = generate_slice(query)
 

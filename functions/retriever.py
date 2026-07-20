@@ -127,7 +127,7 @@ if __name__ == "__main__":
     retriever = KnowledgeRetriever()
     categories = choose_profile()
 
-    query = "Create an URLLC slice for industrial robots."
+    query = "Create an eMBB slice for streaming."
 
     print("=" * 80)
     print(query)
