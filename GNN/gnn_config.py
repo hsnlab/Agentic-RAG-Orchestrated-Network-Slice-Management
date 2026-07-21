@@ -12,14 +12,14 @@ from pathlib import Path
 # ============================================================
 # EDIT THESE LINES TO SWITCH DATASET / SOURCE
 # ============================================================
-DATA_SOURCE = "influx"          # "csv" or "influx"
+DATA_SOURCE = "csv"          # "csv" or "influx"
 ACTIVE_CSV = "iot_flows.csv"  # only used when DATA_SOURCE == "csv"
 
 # only used when DATA_SOURCE == "influx" — fetched by COUNT, not by time
 # window, since the model needs an exact number of flows (window_size,
 # 750 by default in train_fused.py/predict_fused.py) rather than
 # "however many happened to land in the last N minutes".
-INFLUX_FLOW_COUNT = 800
+INFLUX_FLOW_COUNT = 100000
 INFLUX_LOOKBACK_HOURS = 72     # outer time bound so the count query
                                 # doesn't have to scan the whole bucket
 
@@ -32,12 +32,22 @@ INFLUX_LOOKBACK_HOURS = 72     # outer time bound so the count query
 # training to a single run instead - run
 # `python -c "from influx_reader import list_measurements as l; print(l())"`
 # to see what's available.
-ACTIVE_MEASUREMENT = "flow_2026_07_13_13_01"  # None or exact measurement name (python -c "from influx_reader import list_measurements as l; print(l())")
+ACTIVE_MEASUREMENT = "flow_2026_07_15_12_31"  # None or exact measurement name (python -c "from influx_reader import list_measurements as l; print(l())")
 # ============================================================
 
 # Resolved absolute path — do not edit
-DATA_DIR  = Path(__file__).parent / "data_csv"
+#DATA_DIR  = Path(__file__).parent / "data_csv"
+DATA_DIR = Path(__file__).parent.parent / "Engine"   # go up to root, then into engine
+ACTIVE_CSV = "iot_flows.csv"
 DATA_PATH = DATA_DIR / ACTIVE_CSV
+
+# Where every script in this folder (network_traffic_model.py, train_gnn.py,
+# train_fused.py, predict_fused.py) writes checkpoints/plots/predictions by
+# default - anchored to THIS file's own directory (gnn/outputs), not the
+# caller's current working directory, so it doesn't matter whether a script
+# is run as `python gnn/train_gnn.py` from the repo root or `python
+# train_gnn.py` from inside gnn/ - both land in the same gnn/outputs.
+OUTPUT_DIR = Path(__file__).parent / "outputs"
 
 
 def validate():

@@ -137,7 +137,7 @@ def list_measurements(bucket: str | None = None) -> list[str]:
     import "influxdata/influxdb/schema"
     schema.measurements(bucket: "{bucket}")
     '''
-    with InfluxDBClient(url=INFLUX_URL, token=INFLUX_TOKEN, org=INFLUX_ORG) as client:
+    with InfluxDBClient(url=INFLUX_URL, token=INFLUX_TOKEN, org=INFLUX_ORG, timeout=120_000) as client:
         tables = client.query_api().query(flux, org=INFLUX_ORG)
     return [row.get_value() for table in tables for row in table.records]
 
@@ -170,7 +170,7 @@ def fetch_flows(
       |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")
     '''
 
-    with InfluxDBClient(url=INFLUX_URL, token=INFLUX_TOKEN, org=INFLUX_ORG) as client:
+    with InfluxDBClient(url=INFLUX_URL, token=INFLUX_TOKEN, org=INFLUX_ORG, timeout=120_000) as client:
         tables = client.query_api().query(flux, org=INFLUX_ORG)
 
     records = []
@@ -237,7 +237,7 @@ def fetch_latest_flows(
       |> limit(n: {n})
     '''
 
-    with InfluxDBClient(url=INFLUX_URL, token=INFLUX_TOKEN, org=INFLUX_ORG) as client:
+    with InfluxDBClient(url=INFLUX_URL, token=INFLUX_TOKEN, org=INFLUX_ORG, timeout=120_000) as client:
         tables = client.query_api().query(flux, org=INFLUX_ORG)
 
     records = []

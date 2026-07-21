@@ -5,8 +5,13 @@ from torch_geometric.data import Data
 from sklearn.preprocessing import StandardScaler, RobustScaler
 from typing import Tuple
 
-from preprocessing import preprocess
+from preprocessing import preprocess, TARGET_COLUMNS
 from features import time_based_split
+
+# Re-exported here so callers (train_gnn.py, train_fused.py,
+# predict_fused.py) can do `from graph_builder import TARGET_COLS` without
+# needing to know the target list actually lives in preprocessing.py.
+TARGET_COLS = TARGET_COLUMNS
 
 
 # =========================
@@ -121,16 +126,33 @@ def build_edge_weights(df: pd.DataFrame, ip_to_idx: dict) -> torch.Tensor:
 
 
 # =========================
-# TARGET: mean Flow Bytes/s per source node
+# TARGET: mean of each target column per source node
 # =========================
-def build_node_targets(df: pd.DataFrame, ip_to_idx: dict) -> torch.Tensor:
+def build_node_targets(df: pd.DataFrame, ip_to_idx: dict,
+                       target_cols: list[str] = None) -> torch.Tensor:
+    """
+    Returns shape (n_nodes, len(target_cols)), column order matching
+    target_cols (defaults to graph_builder.TARGET_COLS, i.e.
+    preprocessing.TARGET_COLUMNS: [Flow Bytes/s, Flow IAT Mean (latency
+    proxy), Flow IAT Std (jitter proxy)]).
+
+    Same "mean over the future window, per Source IP" aggregation
+    previously used for Flow Bytes/s alone - extended to every target
+    column so latency/jitter get identical treatment (same window, same
+    aggregation, same scaler machinery) rather than a bespoke path.
+    An empty target_df (predict_fused.py's inference-time placeholder)
+    still produces an all-zero (n_nodes, len(target_cols)) tensor, same
+    as before.
+    """
+    if target_cols is None:
+        target_cols = TARGET_COLS
     n_nodes = len(ip_to_idx)
-    targets = np.zeros(n_nodes)
-    agg = df.groupby("Source IP")["Flow Bytes/s"].mean()
-    for ip, val in agg.items():
+    targets = np.zeros((n_nodes, len(target_cols)))
+    agg = df.groupby("Source IP")[target_cols].mean()
+    for ip, row in agg.iterrows():
         if ip in ip_to_idx:
-            targets[ip_to_idx[ip]] = val
-    return torch.tensor(targets, dtype=torch.float).unsqueeze(1)
+            targets[ip_to_idx[ip], :] = row.values
+    return torch.tensor(targets, dtype=torch.float)
 
 
 # =========================
@@ -438,21 +460,33 @@ def build_windowed_graphs_from_df(
     return train_graphs, val_graphs, test_graphs, ip_to_idx, ns, es, ts
 
 
-def build_windowed_graphs(data_path: str | None = None, window_size: int = 1000):
+def build_windowed_graphs(data_path: str | None = None, window_size: int = 1000,
+                          horizon_seconds: float | None = None):
     """Entry point for the non-fused GNN path (no LSTM fusion). For fusion,
     use fusion.load_canonical_df() + build_windowed_graphs_from_df() instead,
     so the LSTM and GNN share one preprocess() call.
 
     data_path=None (default) - reads gnn_config.DATA_SOURCE ("csv" or
     "influx") via gnn_config.get_dataframe(), same as fusion.load_canonical_df.
-    data_path="some/file.csv" - unchanged explicit-CSV behavior."""
+    data_path="some/file.csv" - unchanged explicit-CSV behavior.
+
+    horizon_seconds - MUST match whatever train_fused.py's
+    run_fused_training() is called with if you want a fair fused-vs-non-fused
+    comparison. Defaulting this to None while train_fused.py defaults to
+    600.0 silently compares two different prediction targets (next
+    window_size flows vs next horizon_seconds of wall-clock time) - any R2/
+    MAE difference you see then reflects the different target definitions
+    at least as much as it reflects whether fusion actually helps. See
+    build_windowed_graphs_from_df's "Target horizon" docstring section for
+    what each mode means."""
     if data_path is not None:
         df = preprocess(data_path)
     else:
         import gnn_config
         from preprocessing import preprocess_df
         df = preprocess_df(gnn_config.get_dataframe())
-    return build_windowed_graphs_from_df(df, window_size=window_size)
+    return build_windowed_graphs_from_df(df, window_size=window_size,
+                                         horizon_seconds=horizon_seconds)
 
 
 # =========================

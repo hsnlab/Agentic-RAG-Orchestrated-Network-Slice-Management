@@ -29,6 +29,31 @@ HIGH_ZERO_FEATURES = [
 # Threshold: rows with more than this fraction of zeros are dropped
 ZERO_ROW_THRESHOLD = 0.5
 
+# Node-level prediction targets. All three are also present in
+# NUMERICAL_FEATURES (i.e. usable as input features from a PAST window) -
+# build_node_targets() in graph_builder.py aggregates them over a FUTURE
+# window instead, exactly the same pattern already used for "Flow Bytes/s".
+# This is the single source of truth for target columns; graph_builder.py,
+# train_gnn.py, train_fused.py, and predict_fused.py all import it rather
+# than hardcoding column names, so adding/removing a target only requires
+# editing this list.
+#
+# This dataset is flow-level (CICFlowMeter-style) capture, not per-packet
+# RTT/one-way-delay measurement - there is no ground-truth "latency" or
+# "jitter" field. Two flow-level proxies are used instead:
+#   - "Flow IAT Mean" as a latency proxy (mean time between packets in the
+#     flow - there's no true end-to-end delay available at this level).
+#   - "Flow IAT Std"  as a jitter proxy (RFC 3550 defines jitter as the
+#     variation in packet spacing - this is exactly what interarrival-time
+#     standard deviation measures).
+# If a real latency/jitter column ever becomes available (e.g. from active
+# probing rather than passive flow capture), swap it in here directly.
+TARGET_COLUMNS = [
+    "Flow Bytes/s",   # throughput
+    "Flow IAT Mean",  # latency proxy
+    "Flow IAT Std",   # jitter proxy
+]
+
 CATEGORICAL_FEATURES = [
     "Protocol"
 ]
@@ -208,13 +233,30 @@ def encode_protocol(df: pd.DataFrame) -> pd.DataFrame:
 
 # Log1p transform
 def apply_log1p_target(df: pd.DataFrame,
-                       target_col: str = "Flow Bytes/s") -> pd.DataFrame:
+                       target_col: str | list[str] = "Flow Bytes/s") -> pd.DataFrame:
     """
-    Apply log1p transformation to the target column.
+    Apply log1p transformation to one or more target columns.
     Assumes values are non-negative (guaranteed by remove_negatives upstream).
+
+    Accepts either a single column name (original behavior, still used by
+    anything that only cares about Flow Bytes/s) or a list of column names -
+    preprocess_df/preprocess call this with TARGET_COLUMNS so the latency
+    (Flow IAT Mean) and jitter (Flow IAT Std) proxies get the same
+    heavy-tail compression Flow Bytes/s already got, since they're just as
+    right-skewed (see the real-vs-synthetic comparison: IAT Mean std/mean
+    ratio > 1). This affects these columns' use as INPUT features too, not
+    just as targets - same as how Flow Bytes/s has always been log1p'd on
+    both sides, since there's only one preprocessed dataframe.
+
+    All log1p'd target columns are inverted with the SAME apply_expm1=True
+    call in graph_builder.inverse_target_scaler, so keep this list in sync
+    with preprocessing.TARGET_COLUMNS - inverting a subset would silently
+    leave the rest in log-space.
     """
     df = df.copy()
-    df[target_col] = np.log1p(df[target_col])
+    cols = [target_col] if isinstance(target_col, str) else target_col
+    for col in cols:
+        df[col] = np.log1p(df[col])
     return df
 
 
@@ -280,7 +322,7 @@ def preprocess_df(df: pd.DataFrame,
     df = select_features(df)
     df = categorize_port(df)
     df = encode_protocol(df)
-    df = apply_log1p_target(df, target_col="Flow Bytes/s")
+    df = apply_log1p_target(df, target_col=TARGET_COLUMNS)
 
     return df
 

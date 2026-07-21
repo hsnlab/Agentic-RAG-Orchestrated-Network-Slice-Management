@@ -9,52 +9,32 @@ Backend: PyTorch (Python 3.12+)
 
 Pipeline
 --------
-1. Load & preprocess real data via preprocessing.py  (or use synthetic fallback)
+1. Load & preprocess IoT flow data via preprocessing.py (CSV or InfluxDB,
+   whichever gnn_config.DATA_SOURCE is set to - or use synthetic fallback)
 2. Sort by time, extract Flow Bytes/s as a 1-D temporal series
 3. Fuzzy C-Means (FCM) clustering  -> 5 clusters
 4. Weighted Exponential Smoothing (WES) per cluster  -> 5 predictors
 5. Combine predictors -> Pn, normalise
 6. LSTM model trained on sliding-window sequences
 7. Evaluate MSE / RMSE / MAE / Pearson R  +  save plots
-
-Transfer Learning
------------------
-Two-phase training for general -> IoT domain adaptation:
-
-  Phase 1 - pretrain() on general internet traffic (full pipeline above)
-  Phase 2 - finetune() on IoT data:
-      • Re-runs FCM + WES on IoT data (IoT has different cluster structure)
-      • Stage A: freeze LSTM layers, train only the regression head (fc1/fc2)
-      • Stage B: unfreeze all layers, train at a low LR  (set full_epochs=0 to skip)
+8. Optionally save weights + the exact FCM/normalisation calibration
+   (save_path) so train_fused.py's fused model can reuse this LSTM
+   frozen, without ever refitting FCM on the fusion side (see
+   train_fused.build_lstm_series and _build_pn_norm's docstring for why
+   refitting would silently decorrelate a frozen model's weights from
+   its own calibration).
 
 Usage
 -----
-# Single-domain training:
+# Train directly on IoT data (saves to gnn/output/lstm_weights.pt by default):
     from network_traffic_model import run_pipeline
-    run_pipeline(data_path="flows.csv")
+    run_pipeline(data_path="iot_flows.csv")
 
-# Transfer learning (end-to-end):
-    from network_traffic_model import pretrain_and_finetune
-    pretrain_and_finetune(general_data_path="general.csv", iot_data_path="iot.csv")
-
-# Transfer learning (separate phases):
-    from network_traffic_model import pretrain, finetune
-    pretrain("general.csv", save_path="ckpt/pretrained.pt")
-    finetune("iot.csv",     model_path="ckpt/pretrained.pt")
-
-# With synthetic data (no CSV needed):
+# With synthetic data (no CSV needed, for a quick smoke test):
     run_pipeline()
 
-# CLI - single domain:
-    python network_traffic_model.py --data flows.csv --save-dir my_outputs
-
-# CLI - transfer learning:
-    python network_traffic_model.py --mode transfer \\
-        --general general.csv --iot iot.csv --save-dir outputs_tl
-
-# CLI - fine-tune only (skip pre-train):
-    python network_traffic_model.py --mode transfer \\
-        --iot iot.csv --pretrained ckpt/pretrained.pt
+# CLI:
+    python network_traffic_model.py --data iot_flows.csv
 """
 
 import os, sys, argparse
@@ -70,6 +50,14 @@ import skfuzzy as fuzz
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
+
+# Same directory as preprocessing.py/gnn_config.py - added defensively so
+# this still works if the script is invoked from a different cwd (e.g.
+# `python gnn/network_traffic_model.py` from the repo root).
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+import gnn_config
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Helpers
@@ -870,15 +858,19 @@ def run_pipeline(
     patience: int = 8,
     # ── Misc ──────────────────────────────────────────────────────────────────
     seed: int = 42,
-    save_dir: str = "outputs",
+    save_dir: str = str(gnn_config.OUTPUT_DIR / "plots"),
+    save_path: str | None = str(gnn_config.OUTPUT_DIR / "lstm_weights.pt"),
     n_synthetic: int = 1254,
 ):
     """
-    End-to-end FCM + WES + LSTM training pipeline (PyTorch backend).
+    End-to-end FCM + WES + LSTM training pipeline (PyTorch backend),
+    trained directly on IoT traffic - no pretrain/finetune phases.
 
     Parameters
     ----------
-    data_path        : Path to CSV preprocessed by preprocessing.py.
+    data_path        : Path to CSV preprocessed by preprocessing.py. None ->
+                       generate_synthetic_traffic() fallback, useful for a
+                       quick smoke test without real data.
     target_col       : Column name of the univariate series to predict.
     time_col         : Timestamp column for chronological row sorting.
     filter_outliers  : Enable IQR outlier removal (not recommended for time
@@ -898,7 +890,17 @@ def run_pipeline(
     train_ratio      : Fraction of sequences used for training (paper: 0.8).
     patience         : Early-stopping patience in epochs.
     seed             : Random seed for reproducibility.
-    save_dir         : Directory for output plots.
+    save_dir         : Directory for output plots. Defaults to gnn/output/plots
+                       (this file's own directory + "output/plots"), not the
+                       caller's cwd.
+    save_path        : Where to write weights + the exact FCM/normalisation
+                       calibration (via save_model). Defaults to
+                       gnn/output/lstm_weights.pt so a plain run_pipeline()
+                       call - with no extra arguments - already produces the
+                       checkpoint train_fused.py's build_lstm_series() and
+                       predict_fused.py need (as lstm_checkpoint). Pass
+                       save_path=None explicitly to skip writing a checkpoint
+                       (e.g. for a quick standalone accuracy check).
     n_synthetic      : Length of fallback synthetic series.
     """
     torch.manual_seed(seed)
@@ -926,25 +928,17 @@ def run_pipeline(
         already_log = False
         print(f"      Min: {series.min():.1f}  Max: {series.max():.1f}")
 
-    # ── Step 2: FCM clustering ────────────────────────────────────────────────
-    print(f"\n[2/6] Fuzzy C-Means clustering  (c={n_clusters}) …")
-    centres, U = fcm_cluster(series, n_clusters=n_clusters)
-    labels = assign_clusters(U)
-    print(f"      Cluster centres: {np.sort(centres).round(4)}")
-    for k in range(n_clusters):
-        print(f"      Cluster {k+1}: {(labels == k).sum()} samples")
-
-    # ── Step 3: WES per cluster -> Pn ─────────────────────────────────────────
-    print(f"\n[3/6] Weighted Exponential Smoothing  (α={wes_alpha}) …")
-    predictors, Pn = build_cluster_predictors(series, U, n_clusters, wes_alpha)
-    print(f"      Pn  ->  Min: {Pn.min():.4f}  Max: {Pn.max():.4f}")
-
-    # ── Step 4: Normalise ─────────────────────────────────────────────────────
-    print("\n[4/6] Normalising Pn …")
-    Pn_norm = minmax_normalise(Pn) if already_log else log_normalise(Pn)
-    strategy = "min-max only (log already applied)" if already_log else "log1p + min-max"
-    print(f"      Strategy : {strategy}")
-    print(f"      Range    : [{Pn_norm.min():.4f}, {Pn_norm.max():.4f}]")
+    # ── Steps 2-4: FCM clustering -> WES -> normalise ─────────────────────────
+    # Uses the same _build_pn_norm() helper build_lstm_series() (train_fused.py)
+    # later calls in apply-mode - fitting here, once, is what gets persisted
+    # via save_model() below, so every downstream use of this checkpoint
+    # applies the same calibration instead of refitting it.
+    print(f"\n[2-4/6] FCM (c={n_clusters}) + WES (α={wes_alpha}) + normalise …")
+    pn_stats = _build_pn_norm(
+        series, n_clusters=n_clusters, wes_alpha=wes_alpha,
+        already_log=already_log, label="IoT",
+    )
+    predictors, Pn_norm = pn_stats["predictors"], pn_stats["Pn_norm"]
 
     # ── Step 5: Sequences + split ─────────────────────────────────────────────
     print(f"\n[5/6] Building sequences  (lookback={lookback}) …")
@@ -985,6 +979,11 @@ def run_pipeline(
         save_dir=save_dir,
         target_col=target_col,
     )
+
+    if save_path:
+        save_model(model, save_path, n_clusters=n_clusters, wes_alpha=wes_alpha,
+                   centres=pn_stats["centres"], pn_min=pn_stats["pn_min"],
+                   pn_max=pn_stats["pn_max"], lookback=lookback)
 
     return model, metrics_train, metrics_test
 
@@ -1076,7 +1075,7 @@ def load_pn_stats(path: str) -> dict | None:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 13.  Transfer learning - shared helper
+# 13.  FCM + WES + normalise - shared helper (fit or apply-persisted-calibration mode)
 # ──────────────────────────────────────────────────────────────────────────────
 
 def _build_pn_norm(
@@ -1093,9 +1092,8 @@ def _build_pn_norm(
     Run FCM -> WES -> normalise on `series`.
 
     Fit mode (centres=None, pn_min=None, pn_max=None) - use exactly ONCE
-    per checkpoint lifecycle: inside finetune(), which establishes the
-    calibration a checkpoint is delivered with (see finetune()'s own
-    docstring on why IoT needs its own clustering, not pretrain()'s).
+    per checkpoint lifecycle: inside run_pipeline(), which establishes the
+    calibration a checkpoint is delivered with when save_path is given.
     Refits FCM from scratch (random init) and computes fresh min/max
     bounds.
 
@@ -1149,443 +1147,13 @@ def _build_pn_norm(
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 14.  Transfer learning - head-only fine-tune training loop
-# ──────────────────────────────────────────────────────────────────────────────
-
-def _train_head_only(
-    model: TrafficLSTM,
-    X_train: np.ndarray,
-    y_train: np.ndarray,
-    epochs: int,
-    batch_size: int,
-    lr: float,
-    weight_decay: float = 0.0,
-    patience: int = 8,
-    device: torch.device = None,
-) -> dict:
-    """
-    Freeze LSTM layers; train only fc1 and fc2 (regression head).
-
-    Freezing the LSTMs preserves the temporal dynamics learned from general
-    traffic while adapting the output mapping to the IoT value distribution.
-    All gradients are re-enabled before returning for any subsequent full pass.
-    """
-    for param in model.parameters():
-        param.requires_grad = False
-    for layer in [model.fc1, model.fc2]:
-        for param in layer.parameters():
-            param.requires_grad = True
-
-    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    total     = sum(p.numel() for p in model.parameters())
-    print(f"  Head-only: {trainable:,} / {total:,} parameters trainable")
-
-    history = train_model(
-        model, X_train, y_train,
-        epochs=epochs, batch_size=batch_size,
-        lr=lr, weight_decay=weight_decay,
-        patience=patience, device=device,
-        trainable_only=True,  # only optimise unfrozen params
-    )
-
-    # Re-enable all gradients for any subsequent full fine-tune pass
-    for param in model.parameters():
-        param.requires_grad = True
-
-    return history
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# 15.  Phase 1 - Pre-train on general internet traffic
-# ──────────────────────────────────────────────────────────────────────────────
-
-def pretrain(
-    data_path: str | None = None,
-    *,
-    target_col: str = "Flow Bytes/s",
-    time_col: str | None = None,
-    filter_outliers: bool = False,
-    use_preprocessing: bool = True,
-    n_clusters: int = 5,
-    wes_alpha: float = 0.5,
-    lookback: int = 24,
-    lstm_hidden: int = 128,
-    lstm_dropout: float = 0.2,
-    epochs: int = 60,
-    batch_size: int = 120,
-    lr: float = 1e-3,
-    weight_decay: float = 1e-5,
-    train_ratio: float = 0.8,
-    patience: int = 8,
-    seed: int = 42,
-    save_path: str | None = None,
-    save_dir: str = "outputs/pretrain",
-    n_synthetic: int = 1254,
-) -> TrafficLSTM:
-    """
-    Full pre-training on general internet traffic.
-
-    Runs the complete FCM -> WES -> LSTM pipeline with all layers trainable.
-    Saves weights to `save_path` if provided so Phase 2 can load them.
-
-    Parameters
-    ----------
-    data_path  : Path to general-traffic CSV.  None -> synthetic fallback.
-    save_path  : Where to write pretrained weights (.pt).
-    (all others mirror run_pipeline)
-
-    Returns
-    -------
-    Trained TrafficLSTM ready for fine-tuning.
-    """
-    torch.manual_seed(seed)
-    np.random.seed(seed)
-    device = _device()
-
-    print("=" * 62)
-    print("  PHASE 1 - Pre-train on General Internet Traffic")
-    print(f"  Device: {device}")
-    print("=" * 62)
-
-    already_log: bool
-    if data_path is not None:
-        print(f"\n[1/5] Loading general traffic from '{data_path}' …")
-        series = load_from_csv(
-            data_path,
-            target_col=target_col,
-            time_col=time_col,
-            filter_outliers=filter_outliers,
-            use_preprocessing=use_preprocessing,
-        )
-        already_log = use_preprocessing
-    else:
-        print(f"\n[1/5] No data_path - using synthetic traffic (n={n_synthetic}) …")
-        series      = generate_synthetic_traffic(n=n_synthetic, seed=seed)
-        already_log = False
-        print(f"      Min: {series.min():.1f}  Max: {series.max():.1f}")
-
-    print("\n[2/5] FCM + WES preprocessing …")
-    pn_stats = _build_pn_norm(
-        series, n_clusters, wes_alpha, already_log, label="General"
-    )
-    predictors, Pn_norm = pn_stats["predictors"], pn_stats["Pn_norm"]
-
-    print(f"\n[3/5] Building sequences (lookback={lookback}) …")
-    X, y = make_sequences(Pn_norm, lookback=lookback)
-    split = int(len(X) * train_ratio)
-    X_train, X_test = X[:split], X[split:]
-    y_train, y_test = y[:split], y[split:]
-    print(f"      Total: {len(X)}  ->  Train: {len(X_train)}  |  Test: {len(X_test)}")
-
-    print(f"\n[4/5] Training LSTM (hidden={lstm_hidden}, lr={lr}, epochs={epochs}) …")
-    model   = build_lstm(num_hidden=lstm_hidden, dropout=lstm_dropout)
-    history = train_model(
-        model, X_train, y_train,
-        epochs=epochs, batch_size=batch_size,
-        lr=lr, weight_decay=weight_decay, patience=patience, device=device,
-    )
-
-    print("\n[5/5] Evaluating …")
-    train_pred    = predict(model, X_train, device=device)
-    test_pred     = predict(model, X_test,  device=device)
-    metrics_train = evaluate(y_train, train_pred, "Pre-train - Training")
-    metrics_test  = evaluate(y_test,  test_pred,  "Pre-train - Test")
-
-    plot_results(
-        raw_series=series,   Pn_norm=Pn_norm,
-        train_true=y_train,  train_pred=train_pred,
-        test_true=y_test,    test_pred=test_pred,
-        metrics_train=metrics_train, metrics_test=metrics_test,
-        predictors=predictors, history=history,
-        save_dir=save_dir,   target_col=target_col,
-    )
-
-    if save_path:
-        save_model(model, save_path, n_clusters=n_clusters, wes_alpha=wes_alpha,
-                   centres=pn_stats["centres"], pn_min=pn_stats["pn_min"],
-                   pn_max=pn_stats["pn_max"], lookback=lookback)
-
-    return model
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# 16.  Phase 2 - Fine-tune on IoT traffic
-# ──────────────────────────────────────────────────────────────────────────────
-
-def finetune(
-    data_path: str,
-    model: TrafficLSTM | None = None,
-    *,
-    model_path: str | None = None,
-    target_col: str = "Flow Bytes/s",
-    time_col: str | None = None,
-    filter_outliers: bool = False,
-    use_preprocessing: bool = True,
-    n_clusters: int = 5,
-    wes_alpha: float = 0.5,
-    lookback: int = 24,
-    lstm_hidden: int = 128,
-    lstm_dropout: float = 0.2,
-    head_epochs: int = 20,
-    head_lr: float = 5e-4,
-    full_epochs: int = 20,
-    full_lr: float = 1e-4,
-    full_weight_decay: float = 1e-5,
-    batch_size: int = 64,
-    train_ratio: float = 0.8,
-    patience: int = 8,
-    seed: int = 42,
-    save_path: str | None = None,
-    save_dir: str = "outputs/finetune",
-) -> TrafficLSTM:
-    """
-    Fine-tune a pre-trained model on IoT network traffic.
-
-    Two-stage strategy
-    ------------------
-    Stage A (head-only):  Freeze LSTM layers; train fc1 + fc2 for head_epochs.
-                          Adapts the output scale without corrupting temporal
-                          representations learned from general traffic.
-
-    Stage B (full):       Unfreeze all layers; train for full_epochs at a low LR
-                          so the LSTMs gently adapt to IoT-specific dynamics.
-                          Set full_epochs=0 to skip (recommended for small IoT
-                          datasets to avoid overfitting).
-
-    Why FCM is re-run on IoT data
-    ------------------------------
-    IoT flows are low-bandwidth, periodic, and protocol-uniform - fundamentally
-    different cluster structure from general internet traffic.  Reusing general
-    centroids would produce a distorted Pn signal before the LSTM sees it.
-
-    Parameters
-    ----------
-    data_path  : Path to IoT-traffic CSV.
-    model      : Pre-trained TrafficLSTM instance  (pass this OR model_path).
-    model_path : Path to saved .pt weights  (used when model is None).
-    save_path  : Where to write fine-tuned weights (.pt).
-
-    Returns
-    -------
-    Fine-tuned TrafficLSTM.
-    """
-    torch.manual_seed(seed)
-    np.random.seed(seed)
-    device = _device()
-
-    print("=" * 62)
-    print("  PHASE 2 - Fine-tune on IoT Traffic")
-    print(f"  Device: {device}")
-    print("=" * 62)
-
-    if model is None:
-        if model_path is None:
-            raise ValueError("Provide either `model` or `model_path`.")
-        print(f"\n[0] Loading pre-trained weights from '{model_path}' …")
-        model = load_model(model_path, num_hidden=lstm_hidden, dropout=lstm_dropout)
-
-    print(f"\n[1/5] Loading IoT traffic from '{data_path}' …")
-    series = load_from_csv(
-        data_path,
-        target_col=target_col,
-        time_col=time_col,
-        filter_outliers=filter_outliers,
-        use_preprocessing=use_preprocessing,
-    )
-    already_log = use_preprocessing
-
-    print("\n[2/5] FCM + WES on IoT data (fresh clustering) …")
-    pn_stats = _build_pn_norm(
-        series, n_clusters, wes_alpha, already_log, label="IoT"
-    )
-    predictors, Pn_norm = pn_stats["predictors"], pn_stats["Pn_norm"]
-
-    print(f"\n[3/5] Building sequences (lookback={lookback}) …")
-    X, y = make_sequences(Pn_norm, lookback=lookback)
-    split = int(len(X) * train_ratio)
-    X_train, X_test = X[:split], X[split:]
-    y_train, y_test = y[:split], y[split:]
-    print(f"      Total: {len(X)}  ->  Train: {len(X_train)}  |  Test: {len(X_test)}")
-
-    print(f"\n[4/5] Stage A - Head-only fine-tune "
-          f"(epochs={head_epochs}, lr={head_lr}) …")
-    history_a = _train_head_only(
-        model, X_train, y_train,
-        epochs=head_epochs, batch_size=batch_size,
-        lr=head_lr, weight_decay=0.0, patience=patience, device=device,
-    )
-
-    history_b: dict = {"train_loss": [], "val_loss": []}
-    if full_epochs > 0:
-        total = sum(p.numel() for p in model.parameters())
-        print(f"\n[4b]  Stage B - Full fine-tune "
-              f"(epochs={full_epochs}, lr={full_lr}, params={total:,}) …")
-        history_b = train_model(
-            model, X_train, y_train,
-            epochs=full_epochs, batch_size=batch_size,
-            lr=full_lr, weight_decay=full_weight_decay, patience=patience, device=device,
-        )
-
-    combined_history = {
-        "train_loss": history_a["train_loss"] + history_b["train_loss"],
-        "val_loss":   history_a["val_loss"]   + history_b["val_loss"],
-    }
-
-    print("\n[5/5] Evaluating fine-tuned model on IoT data …")
-    train_pred    = predict(model, X_train, device=device)
-    test_pred     = predict(model, X_test,  device=device)
-    metrics_train = evaluate(y_train, train_pred, "Fine-tune - Training (IoT)")
-    metrics_test  = evaluate(y_test,  test_pred,  "Fine-tune - Test (IoT)")
-
-    plot_results(
-        raw_series=series,   Pn_norm=Pn_norm,
-        train_true=y_train,  train_pred=train_pred,
-        test_true=y_test,    test_pred=test_pred,
-        metrics_train=metrics_train, metrics_test=metrics_test,
-        predictors=predictors, history=combined_history,
-        save_dir=save_dir,   target_col=target_col,
-    )
-
-    if save_path:
-        save_model(model, save_path, n_clusters=n_clusters, wes_alpha=wes_alpha,
-                   centres=pn_stats["centres"], pn_min=pn_stats["pn_min"],
-                   pn_max=pn_stats["pn_max"], lookback=lookback)
-
-    return model
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# 17.  Transfer learning - end-to-end convenience wrapper
-# ──────────────────────────────────────────────────────────────────────────────
-
-def pretrain_and_finetune(
-    general_data_path: str | None = None,
-    iot_data_path: str | None = None,
-    *,
-    # Shared
-    target_col: str = "Flow Bytes/s",
-    time_col: str | None = None,
-    use_preprocessing: bool = True,
-    n_clusters: int = 5,
-    wes_alpha: float = 0.5,
-    lookback: int = 24,
-    lstm_hidden: int = 128,
-    lstm_dropout: float = 0.2,
-    train_ratio: float = 0.8,
-    patience: int = 8,
-    seed: int = 42,
-    save_dir: str = "outputs",
-    # Pre-train
-    pretrain_epochs: int = 60,
-    pretrain_lr: float = 1e-3,
-    pretrain_weight_decay: float = 1e-5,
-    pretrain_batch: int = 120,
-    pretrained_weights: str | None = None,  # skip Phase 1 if supplied
-    # Fine-tune
-    head_epochs: int = 20,
-    head_lr: float = 5e-4,
-    full_epochs: int = 20,
-    full_lr: float = 1e-4,
-    full_weight_decay: float = 1e-5,
-    finetune_batch: int = 64,
-) -> tuple[TrafficLSTM, dict, dict]:
-    """
-    Run Phase 1 (pretrain) then Phase 2 (finetune) in sequence.
-
-    Parameters
-    ----------
-    general_data_path  : CSV for pre-training (None -> synthetic).
-    iot_data_path      : CSV for fine-tuning  (None -> skips Phase 2).
-    pretrained_weights : Path to an existing .pt file - skips Phase 1 if given.
-
-    Returns
-    -------
-    (fine_tuned_model, pretrain_metrics, finetune_metrics)
-    Metrics dicts are empty when the corresponding phase is skipped.
-    """
-    pretrain_dir    = os.path.join(save_dir, "pretrain")
-    finetune_dir    = os.path.join(save_dir, "finetune")
-    ckpt_pretrain   = os.path.join(save_dir, "pretrained_weights.pt")
-    ckpt_finetune   = os.path.join(save_dir, "finetuned_weights.pt")
-
-    # ── Phase 1 ───────────────────────────────────────────────────────────────
-    if pretrained_weights:
-        print(f"\n-> Skipping Phase 1; loading weights from '{pretrained_weights}'")
-        model            = load_model(pretrained_weights, num_hidden=lstm_hidden,
-                                      dropout=lstm_dropout)
-        pretrain_metrics: dict = {}
-    else:
-        model = pretrain(
-            data_path        = general_data_path,
-            target_col       = target_col,
-            time_col         = time_col,
-            use_preprocessing= use_preprocessing,
-            n_clusters       = n_clusters,
-            wes_alpha        = wes_alpha,
-            lookback         = lookback,
-            lstm_hidden      = lstm_hidden,
-            lstm_dropout     = lstm_dropout,
-            epochs           = pretrain_epochs,
-            batch_size       = pretrain_batch,
-            lr               = pretrain_lr,
-            weight_decay     = pretrain_weight_decay,
-            train_ratio      = train_ratio,
-            patience         = patience,
-            seed             = seed,
-            save_path        = ckpt_pretrain,
-            save_dir         = pretrain_dir,
-        )
-        pretrain_metrics = {}
-
-    # ── Phase 2 ───────────────────────────────────────────────────────────────
-    if iot_data_path is None:
-        print("\nNo iot_data_path supplied - skipping Phase 2.")
-        return model, pretrain_metrics, {}
-
-    model = finetune(
-        data_path        = iot_data_path,
-        model            = model,
-        target_col       = target_col,
-        time_col         = time_col,
-        use_preprocessing= use_preprocessing,
-        n_clusters       = n_clusters,
-        wes_alpha        = wes_alpha,
-        lookback         = lookback,
-        lstm_hidden      = lstm_hidden,
-        lstm_dropout     = lstm_dropout,
-        head_epochs      = head_epochs,
-        head_lr          = head_lr,
-        full_epochs      = full_epochs,
-        full_lr          = full_lr,
-        batch_size       = finetune_batch,
-        train_ratio      = train_ratio,
-        patience         = patience,
-        seed             = seed,
-        save_path        = ckpt_finetune,
-        save_dir         = finetune_dir,
-    )
-
-    print("\n" + "=" * 62)
-    print("  Transfer learning complete.")
-    print(f"  Pre-train weights : {ckpt_pretrain}")
-    print(f"  Fine-tune weights : {ckpt_finetune}")
-    print("=" * 62)
-
-    return model, pretrain_metrics, {}
-
-
-# ──────────────────────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="FCM + WES + LSTM network traffic predictor (PyTorch)"
+        description="FCM + WES + LSTM network traffic predictor (PyTorch), "
+                     "trained directly on IoT data."
     )
-    # ── Mode ──────────────────────────────────────────────────────────────────
-    parser.add_argument("--mode", choices=["single", "transfer"], default="single",
-                        help="'single' = original run_pipeline; "
-                             "'transfer' = pretrain -> finetune  (default: single)")
-    # ── Single-domain args ────────────────────────────────────────────────────
     parser.add_argument("--data",        type=str,   default=None,
-                        help="[single] Path to CSV (omit for synthetic data)")
+                        help="Path to CSV (omit for synthetic data)")
     parser.add_argument("--no-preproc",  action="store_true",
                         help="Skip preprocessing.py (load CSV as-is)")
     parser.add_argument("--iqr",         action="store_true",
@@ -1595,22 +1163,6 @@ if __name__ == "__main__":
     parser.add_argument("--lr",          type=float, default=1e-3)
     parser.add_argument("--weight-decay", type=float, default=1e-5)
     parser.add_argument("--batch",       type=int,   default=120)
-    # ── Transfer learning args ────────────────────────────────────────────────
-    parser.add_argument("--general",          type=str,   default=None,
-                        help="[transfer] General-traffic CSV  (None -> synthetic)")
-    parser.add_argument("--iot",              type=str,   default=None,
-                        help="[transfer] IoT-traffic CSV")
-    parser.add_argument("--pretrained",       type=str,   default=None,
-                        help="[transfer] Existing .pt weights - skips Phase 1")
-    parser.add_argument("--pretrain-epochs",  type=int,   default=60)
-    parser.add_argument("--pretrain-lr",      type=float, default=1e-3)
-    parser.add_argument("--pretrain-batch",   type=int,   default=120)
-    parser.add_argument("--head-epochs",      type=int,   default=20)
-    parser.add_argument("--head-lr",          type=float, default=5e-4)
-    parser.add_argument("--full-epochs",      type=int,   default=20)
-    parser.add_argument("--full-lr",          type=float, default=1e-4)
-    parser.add_argument("--ft-batch",         type=int,   default=64)
-    # ── Shared ────────────────────────────────────────────────────────────────
     parser.add_argument("--target",      type=str,   default="Flow Bytes/s")
     parser.add_argument("--time-col",    type=str,   default=None)
     parser.add_argument("--lookback",    type=int,   default= 48)
@@ -1620,57 +1172,37 @@ if __name__ == "__main__":
     parser.add_argument("--alpha",       type=float, default=0.5)
     parser.add_argument("--train-ratio", type=float, default=0.8)
     parser.add_argument("--patience",    type=int,   default=8)
-    parser.add_argument("--save-dir",    type=str,   default="outputs")
+    parser.add_argument("--save-dir",    type=str,   default=str(gnn_config.OUTPUT_DIR / "plots"),
+                        help="Directory for output plots (default: gnn/output/plots)")
+    parser.add_argument("--save-path",   type=str,   default=str(gnn_config.OUTPUT_DIR / "lstm_weights.pt"),
+                        help="Where to write the trained weights + FCM/"
+                             "normalisation calibration (.pt) - required if "
+                             "you'll use this checkpoint with train_fused.py "
+                             "or predict_fused.py (default: "
+                             "gnn/output/lstm_weights.pt). Pass an empty "
+                             "string to skip writing a checkpoint.")
     parser.add_argument("--seed",        type=int,   default=42)
     args = parser.parse_args()
 
-    if args.mode == "transfer":
-        pretrain_and_finetune(
-            general_data_path  = args.general,
-            iot_data_path      = args.iot,
-            target_col         = args.target,
-            time_col           = args.time_col,
-            use_preprocessing  = not args.no_preproc,
-            n_clusters         = args.clusters,
-            wes_alpha          = args.alpha,
-            lookback           = args.lookback,
-            lstm_hidden        = args.hidden,
-            lstm_dropout       = args.dropout,
-            train_ratio        = args.train_ratio,
-            patience           = args.patience,
-            seed               = args.seed,
-            save_dir           = args.save_dir,
-            pretrained_weights     = args.pretrained,
-            pretrain_epochs        = args.pretrain_epochs,
-            pretrain_lr            = args.pretrain_lr,
-            pretrain_weight_decay  = args.weight_decay,
-            pretrain_batch         = args.pretrain_batch,
-            head_epochs            = args.head_epochs,
-            head_lr                = args.head_lr,
-            full_epochs            = args.full_epochs,
-            full_lr                = args.full_lr,
-            full_weight_decay      = args.weight_decay,
-            finetune_batch         = args.ft_batch,
-        )
-    else:
-        run_pipeline(
-            data_path        = args.data,
-            target_col       = args.target,
-            time_col         = args.time_col,
-            filter_outliers  = args.iqr,
-            use_preprocessing= not args.no_preproc,
-            already_log      = not args.no_preproc,
-            n_clusters       = args.clusters,
-            wes_alpha        = args.alpha,
-            lookback         = args.lookback,
-            lstm_hidden      = args.hidden,
-            lstm_dropout     = args.dropout,
-            epochs           = args.epochs,
-            batch_size       = args.batch,
-            lr               = args.lr,
-            weight_decay     = args.weight_decay,
-            train_ratio      = args.train_ratio,
-            patience         = args.patience,
-            seed             = args.seed,
-            save_dir         = args.save_dir,
-        )
+    run_pipeline(
+        data_path        = args.data,
+        target_col       = args.target,
+        time_col         = args.time_col,
+        filter_outliers  = args.iqr,
+        use_preprocessing= not args.no_preproc,
+        already_log      = not args.no_preproc,
+        n_clusters       = args.clusters,
+        wes_alpha        = args.alpha,
+        lookback         = args.lookback,
+        lstm_hidden      = args.hidden,
+        lstm_dropout     = args.dropout,
+        epochs           = args.epochs,
+        batch_size       = args.batch,
+        lr               = args.lr,
+        weight_decay     = args.weight_decay,
+        train_ratio      = args.train_ratio,
+        patience         = args.patience,
+        seed             = args.seed,
+        save_dir         = args.save_dir,
+        save_path        = args.save_path,
+    )

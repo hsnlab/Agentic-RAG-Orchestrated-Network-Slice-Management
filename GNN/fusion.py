@@ -91,8 +91,8 @@ def extract_context_at_indices(
 
     Parameters
     ----------
-    model    : Trained TrafficLSTM - use whichever checkpoint (pretrained
-               vs fine-tuned) matches the domain of `series`.
+    model    : Trained TrafficLSTM checkpoint - must match the domain of
+               `series` (i.e. trained on the same kind of traffic).
     series   : 1-D float32 array, flow-ordered, identically preprocessed to
                what the model was trained on.
     indices  : Flow indices to query - typically GNN window boundaries.
@@ -304,17 +304,25 @@ class LSTMContextFusion(nn.Module):
 def example_usage():
     """
     Sketch of the full loop against the graph_builder.py / train_gnn.py
-    API.
+    API. NOT the real training entry point - that's train_fused.py's
+    run_fused_training(), which does this same wiring for real (LSTM
+    checkpoint resolved from the fused checkpoint, actual train/eval/save).
+    This function exists purely to show the shape of the pipeline.
+
+    data_path=None here (same default as everywhere else) means this now
+    respects gnn_config.DATA_SOURCE - so running this file directly no
+    longer crashes just because a demo CSV path doesn't exist, and no
+    longer silently ignores your Influx setup if DATA_SOURCE == "influx".
     """
     from network_traffic_model import load_model
     from graph_builder import build_windowed_graphs_from_df
 
     # 1. ONE canonical dataframe - both models derive from this.
-    df = load_canonical_df("data_csv/iot_flows.csv")
+    df = load_canonical_df(data_path=None)
     series = df["Flow Bytes/s"].values.astype(np.float32)  # already log1p'd
 
     # 2. LSTM checkpoint matching this domain.
-    lstm_model = load_model("outputs/finetuned_weights.pt", num_hidden=128, dropout=0.2)
+    lstm_model = load_model("gnn/outputs/lstm_weights.pt", num_hidden=128, dropout=0.2)
 
     # 3. GNN windows, each carrying its own as-of LSTM context (see
     #    graph_builder.build_windowed_graphs_from_df for how contexts get
@@ -328,4 +336,10 @@ def example_usage():
 
 
 if __name__ == "__main__":
+    print(
+        "fusion.py's example_usage() is a wiring sketch, not the real "
+        "training entry point. For actual training, run:\n"
+        "    python train_fused.py\n"
+        "Running the demo now anyway, against gnn_config.DATA_SOURCE...\n"
+    )
     example_usage()

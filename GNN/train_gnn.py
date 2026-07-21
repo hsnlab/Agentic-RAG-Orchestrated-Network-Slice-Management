@@ -8,9 +8,11 @@ from torch_geometric.loader import DataLoader
 import numpy as np
 from pathlib import Path
 
+import gnn_config
 from graph_builder import (
     build_windowed_graphs,
     inverse_target_scaler,
+    TARGET_COLS,
 )
 
 
@@ -121,11 +123,22 @@ def compute_loss(pred, y, mask):
 
 
 def compute_metrics(pred, y, mask, scaler):
+    """
+    Returns {target_name: (mae, rmse)} - one pair per column in
+    TARGET_COLS. Kept per-target rather than flattened because the
+    targets are in genuinely different units (Bytes/s vs interarrival
+    time) even after inverse-scaling; averaging their errors together
+    would be dominated by whichever target happens to have the largest
+    raw magnitude and wouldn't mean anything physically.
+    """
     pred_orig = inverse_target_scaler(pred[mask], scaler)
     y_orig    = inverse_target_scaler(y[mask],    scaler)
-    mae       = torch.mean(torch.abs(pred_orig - y_orig)).item()
-    rmse      = torch.sqrt(torch.mean((pred_orig - y_orig) ** 2)).item()
-    return mae, rmse
+    out = {}
+    for i, name in enumerate(TARGET_COLS):
+        mae  = torch.mean(torch.abs(pred_orig[:, i] - y_orig[:, i])).item()
+        rmse = torch.sqrt(torch.mean((pred_orig[:, i] - y_orig[:, i]) ** 2)).item()
+        out[name] = (mae, rmse)
+    return out
 
 
 # =========================
@@ -178,14 +191,32 @@ def evaluate(model, graphs, scaler, device=None, fused=False):
     preds = torch.cat(all_preds)
     true  = torch.cat(all_true)
 
+    # De-standardized but still log1p-space (apply_expm1=False) - fine for
+    # an epoch-to-epoch training signal since every target column was
+    # log1p'd with the same transform, so their de-standardized ranges are
+    # roughly comparable (unlike real-unit space, where Bytes/s and IAT
+    # differ by orders of magnitude). Full real-unit, per-target numbers
+    # are what evaluate_detailed() reports at the end of training - this
+    # function only needs to drive early stopping / the printed progress
+    # line.
     pred_orig = inverse_target_scaler(preds, scaler)
     y_orig    = inverse_target_scaler(true,  scaler)
 
-    mae  = torch.mean(torch.abs(pred_orig - y_orig)).item()
-    rmse = torch.sqrt(torch.mean((pred_orig - y_orig) ** 2)).item()
+    mae_per_target = {
+        name: torch.mean(torch.abs(pred_orig[:, i] - y_orig[:, i])).item()
+        for i, name in enumerate(TARGET_COLS)
+    }
+    rmse_per_target = {
+        name: torch.sqrt(torch.mean((pred_orig[:, i] - y_orig[:, i]) ** 2)).item()
+        for i, name in enumerate(TARGET_COLS)
+    }
+    # Aggregate (mean across targets) kept for early-stopping / scheduler,
+    # which need one scalar - not shown to the user as a "real" MAE/RMSE.
+    mae  = sum(mae_per_target.values()) / len(TARGET_COLS)
+    rmse = sum(rmse_per_target.values()) / len(TARGET_COLS)
     loss = total_loss / max(len(graphs), 1)
 
-    return loss, mae, rmse
+    return loss, mae, rmse, mae_per_target, rmse_per_target
 
 
 # =========================
@@ -193,7 +224,7 @@ def evaluate(model, graphs, scaler, device=None, fused=False):
 # =========================
 def train_model(model, train_graphs, val_graphs, scaler,
                 epochs=10000, lr=0.0015, weight_decay=0.0001,
-                patience=150, grad_clip=0.5, batch_size=8, device=None,
+                patience=50, grad_clip=0.5, batch_size=8, device=None,
                 fused=False):
 
     if device is None:
@@ -230,8 +261,9 @@ def train_model(model, train_graphs, val_graphs, scaler,
             for pg in optimizer.param_groups:
                 pg["lr"] = warmup_lr
 
-        train_loss              = train_epoch(model, loader, optimizer, grad_clip, device=device, fused=fused)
-        val_loss, val_mae, val_rmse = evaluate(model, val_graphs, scaler, device=device, fused=fused)
+        train_loss = train_epoch(model, loader, optimizer, grad_clip, device=device, fused=fused)
+        val_loss, val_mae, val_rmse, val_mae_per_target, _ = \
+            evaluate(model, val_graphs, scaler, device=device, fused=fused)
 
         if epoch > warmup_epochs:
             scheduler.step(val_loss)
@@ -240,11 +272,14 @@ def train_model(model, train_graphs, val_graphs, scaler,
         lr_tag = f" | LR: {new_lr:.2e}" if new_lr != current_lr else ""
         current_lr = new_lr
 
+        per_target_tag = " | ".join(
+            f"{name}: {val_mae_per_target[name]:.4f}" for name in TARGET_COLS
+        )
         print(f"Epoch {epoch:04d} | "
               f"Train Loss: {train_loss:.4f} | "
               f"Val Loss: {val_loss:.4f} | "
-              f"Val MAE: {val_mae:.2f} | "
-              f"Val RMSE: {val_rmse:.2f}{lr_tag}")
+              f"Val MAE (avg, log1p): {val_mae:.4f} | "
+              f"[{per_target_tag}]{lr_tag}")
 
         if val_loss < best_val_loss:
             best_val_loss    = val_loss
@@ -289,108 +324,55 @@ def evaluate_detailed(model, graphs, scaler, clip_log1p=50.0, device=None, fused
     preds = torch.cat(all_preds)
     true = torch.cat(all_true)
 
-    pred_log1p = inverse_target_scaler(
-        preds,
-        scaler,
-        apply_expm1=False
+    pred_log1p = inverse_target_scaler(preds, scaler, apply_expm1=False)
+    true_log1p = inverse_target_scaler(true,  scaler, apply_expm1=False)
+
+    # Real-unit space: same clip-before-expm1 safety clamp as before,
+    # applied per column with the same default (50.0) since expm1(50) is
+    # already astronomically large regardless of which target it is - the
+    # clamp exists to catch a wildly-off prediction blowing up under
+    # expm1, not to encode a target-specific bound.
+    pred_orig_full = torch.from_numpy(
+        np.expm1(torch.clamp(pred_log1p, max=clip_log1p).double().cpu().numpy())
+    )
+    true_orig_full = torch.from_numpy(
+        np.expm1(torch.clamp(true_log1p, max=clip_log1p).double().cpu().numpy())
     )
 
-    true_log1p = inverse_target_scaler(
-        true,
-        scaler,
-        apply_expm1=False
-    )
+    per_target = {}
+    for i, name in enumerate(TARGET_COLS):
+        pl, tl = pred_log1p[:, i], true_log1p[:, i]
+        po, to = pred_orig_full[:, i], true_orig_full[:, i]
 
-    abs_err_log = torch.abs(pred_log1p - true_log1p)
+        abs_err_log = torch.abs(pl - tl)
+        ss_res_log  = torch.sum((tl - pl) ** 2)
+        ss_tot_log  = torch.sum((tl - tl.mean()) ** 2)
 
-    mae_log1p = abs_err_log.mean().item()
-    rmse_log1p = torch.sqrt(
-        ((pred_log1p - true_log1p) ** 2).mean()
-    ).item()
+        abs_err = torch.abs(po - to)
+        ss_res  = torch.sum((to - po) ** 2)
+        ss_tot  = torch.sum((to - to.mean()) ** 2)
 
-    median_ae_log1p = torch.median(abs_err_log).item()
-    p95_log1p = torch.quantile(abs_err_log, 0.95).item()
+        per_target[name] = {
+            "mae_log1p":       abs_err_log.mean().item(),
+            "rmse_log1p":      torch.sqrt(((pl - tl) ** 2).mean()).item(),
+            "median_ae_log1p": torch.median(abs_err_log).item(),
+            "p95_log1p":       torch.quantile(abs_err_log, 0.95).item(),
+            "r2_log1p":        (1 - ss_res_log / ss_tot_log).item() if ss_tot_log > 0 else float("nan"),
 
-    ss_res_log = torch.sum(
-        (true_log1p - pred_log1p) ** 2
-    )
+            "mae":             abs_err.mean().item(),
+            "rmse":            torch.sqrt(((po - to) ** 2).mean()).item(),
+            "median_ae":       torch.median(abs_err).item(),
+            "p95":             torch.quantile(abs_err.float(), 0.95).item(),
+            "r2":              (1 - ss_res / ss_tot).item() if ss_tot > 0 else float("nan"),
 
-    ss_tot_log = torch.sum(
-        (true_log1p - true_log1p.mean()) ** 2
-    )
-
-    r2_log1p = (
-        (1 - ss_res_log / ss_tot_log).item()
-        if ss_tot_log > 0
-        else float("nan")
-    )
-
-    frac_clipped = (
-        pred_log1p > clip_log1p
-    ).float().mean().item()
-
-    pred_orig = torch.from_numpy(
-        np.expm1(
-            torch.clamp(
-                pred_log1p,
-                max=clip_log1p
-            ).double().cpu().numpy()
-        )
-    )
-
-    true_orig = torch.from_numpy(
-        np.expm1(
-            torch.clamp(
-                true_log1p,
-                max=clip_log1p
-            ).double().cpu().numpy()
-        )
-    )
-
-    abs_err = torch.abs(pred_orig - true_orig)
-
-    mae = abs_err.mean().item()
-
-    rmse = torch.sqrt(
-        ((pred_orig - true_orig) ** 2).mean()
-    ).item()
-
-    median_ae = torch.median(abs_err).item()
-
-    p95 = torch.quantile(abs_err.float(), 0.95).item()
-
-    ss_res = torch.sum(
-        (true_orig - pred_orig) ** 2
-    )
-
-    ss_tot = torch.sum(
-        (true_orig - true_orig.mean()) ** 2
-    )
-
-    r2 = (
-        (1 - ss_res / ss_tot).item()
-        if ss_tot > 0
-        else float("nan")
-    )
+            "y_mean":          to.mean().item(),
+            "frac_clipped_pred": (pl > clip_log1p).float().mean().item(),
+        }
 
     return {
         "loss": total_loss / max(len(graphs), 1),
-
-        "mae_log1p": mae_log1p,
-        "rmse_log1p": rmse_log1p,
-        "median_ae_log1p": median_ae_log1p,
-        "p95_log1p": p95_log1p,
-        "r2_log1p": r2_log1p,
-
-        "mae": mae,
-        "rmse": rmse,
-        "median_ae": median_ae,
-        "p95": p95,
-        "r2": r2,
-
-        "y_mean": true_orig.mean().item(),
         "n_windows": len(graphs),
-        "frac_clipped_pred": frac_clipped,
+        "targets": per_target,   # {target_name: {mae, rmse, r2, ...}} - see per_target above
     }
 
 def print_results(tag, r):
@@ -398,27 +380,25 @@ def print_results(tag, r):
     print(f"  Windows:        {r['n_windows']}")
     print(f"  Loss (scaled):  {r['loss']:.4f}")
 
-    print("\n  -- Log1p space --")
-    print(f"  MAE:            {r['mae_log1p']:.4f}")
-    print(f"  Median AE:      {r['median_ae_log1p']:.4f}")
-    print(f"  RMSE:           {r['rmse_log1p']:.4f}")
-    print(f"  R2:             {r['r2_log1p']:.4f}")
-    print(f"  P95 error:      {r['p95_log1p']:.4f}")
+    for name, t in r["targets"].items():
+        print(f"\n  ---- {name} ----")
+        print("  -- Log1p space --")
+        print(f"    MAE:            {t['mae_log1p']:.4f}")
+        print(f"    Median AE:      {t['median_ae_log1p']:.4f}")
+        print(f"    RMSE:           {t['rmse_log1p']:.4f}")
+        print(f"    R2:             {t['r2_log1p']:.4f}")
+        print(f"    P95 error:      {t['p95_log1p']:.4f}")
 
-    print("\n  -- Bytes/s space --")
-    print(f"  Predictions clipped: {100*r['frac_clipped_pred']:.2f}%")
-    print(f"  MAE:            {r['mae']:.2f} Bytes/s")
-    print(f"  Median AE:      {r['median_ae']:.2f} Bytes/s")
-    print(f"  RMSE:           {r['rmse']:.2f} Bytes/s")
-    print(f"  R2:             {r['r2']:.4f}")
-    print(f"  P95 error:      {r['p95']:.2f} Bytes/s")
-    print(f"  Target mean:    {r['y_mean']:.2f} Bytes/s")
-
-    if r["y_mean"] > 0:
-        print(
-            f"  MAE % of mean:  "
-            f"{100*r['mae']/r['y_mean']:.1f}%"
-        )
+        print("  -- Real-unit space --")
+        print(f"    Predictions clipped: {100*t['frac_clipped_pred']:.2f}%")
+        print(f"    MAE:            {t['mae']:.4f}")
+        print(f"    Median AE:      {t['median_ae']:.4f}")
+        print(f"    RMSE:           {t['rmse']:.4f}")
+        print(f"    R2:             {t['r2']:.4f}")
+        print(f"    P95 error:      {t['p95']:.4f}")
+        print(f"    Target mean:    {t['y_mean']:.4f}")
+        if t["y_mean"] > 0:
+            print(f"    MAE % of mean:  {100*t['mae']/t['y_mean']:.1f}%")
 
 # =========================
 # MAIN RUN
@@ -431,13 +411,21 @@ def run_training():
     print("Building windowed graphs...")
 
     # Tune window_size based on dataset size
-    WINDOW_SIZE =750
+    WINDOW_SIZE = 750
+    # MUST match train_fused.py's run_fused_training(horizon_seconds=...)
+    # default - otherwise this model and the fused model are trained/scored
+    # on different targets (next WINDOW_SIZE flows vs next HORIZON_SECONDS
+    # of wall-clock time) and any comparison between them is confounded by
+    # that difference, not just by whether fusion helps. See
+    # graph_builder.build_windowed_graphs's horizon_seconds docstring.
+    HORIZON_SECONDS = 600.0
 
     # data_path=None -> build_windowed_graphs reads gnn_config.DATA_SOURCE
     # ("csv" or "influx") itself, same as fusion.load_canonical_df.
     train_graphs, val_graphs, test_graphs, \
     ip_to_idx, node_scaler, edge_scaler, target_scaler = \
-        build_windowed_graphs(data_path=None, window_size=WINDOW_SIZE)
+        build_windowed_graphs(data_path=None, window_size=WINDOW_SIZE,
+                              horizon_seconds=HORIZON_SECONDS)
 
     print(f"\nGraph stats (per window):")
     print(f"  Nodes:    {train_graphs[0].num_nodes}")
@@ -456,10 +444,13 @@ def run_training():
     GRAD_CLIP       = 0.5
     BATCH_SIZE      = 16
 
+    out_channels = train_graphs[0].y.shape[1]  # len(TARGET_COLS) - Bytes/s, IAT Mean, IAT Std
+    print(f"Prediction targets ({out_channels}): {TARGET_COLS}")
+
     model = GraphSAGEModel(
         in_channels     = train_graphs[0].num_node_features,
         hidden_channels = HIDDEN_CHANNELS,
-        out_channels    = 1,
+        out_channels    = out_channels,
         num_layers      = NUM_LAYERS,
         dropout         = DROPOUT,
         use_batchnorm   = True,
@@ -493,7 +484,8 @@ def run_training():
     print_results("FINAL TEST RESULTS", results)
 
     # Save model
-    MODEL_SAVE_PATH = Path(__file__).parent / "trained_model.pt"
+    MODEL_SAVE_PATH = gnn_config.OUTPUT_DIR / "trained_model.pt"
+    MODEL_SAVE_PATH.parent.mkdir(parents=True, exist_ok=True)
     print("\nSaving model...")
     torch.save({
         "model_state":  model.state_dict(),
@@ -503,12 +495,14 @@ def run_training():
             "num_layers":      NUM_LAYERS,
             "dropout":         DROPOUT,
             "use_batchnorm":   True,
+            "out_channels":    out_channels,
         },
         "node_scaler":   node_scaler,
         "edge_scaler":   edge_scaler,
         "target_scaler": target_scaler,
         "ip_to_idx":     ip_to_idx,
         "window_size":   WINDOW_SIZE,
+        "target_cols":   TARGET_COLS,
     }, MODEL_SAVE_PATH)
     print(f"  Saved to: {MODEL_SAVE_PATH}")
 

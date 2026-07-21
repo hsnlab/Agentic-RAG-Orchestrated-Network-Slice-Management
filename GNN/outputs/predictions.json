@@ -1,0 +1,137 @@
+{
+  "horizon_seconds": 600.0,
+  "window_size": 750,
+  "targets": {
+    "throughput_bytes_per_sec": {
+      "source_column": "Flow Bytes/s",
+      "unit": "bytes/sec",
+      "description": "Predicted average throughput for this node over the forecast horizon."
+    },
+    "latency_proxy": {
+      "source_column": "Flow IAT Mean",
+      "unit": "same units as the raw capture column (microseconds, per CICFlowMeter convention)",
+      "description": "Flow-level latency proxy: mean time between packets in the flow. This is flow-level capture data, not active RTT/one-way-delay probing, so there is no true end-to-end latency measurement - treat this as a relative/comparative signal, not a calibrated network delay."
+    },
+    "jitter_proxy": {
+      "source_column": "Flow IAT Std",
+      "unit": "same units as the raw capture column (microseconds, per CICFlowMeter convention)",
+      "description": "Flow-level jitter: standard deviation of inter-arrival time. RFC 3550 defines jitter as exactly this - the variation in packet spacing."
+    }
+  },
+  "predictions": [
+    {
+      "ip": "192.168.20.13",
+      "throughput_bytes_per_sec": 12.209684371948242,
+      "latency_proxy": 9069966.0,
+      "jitter_proxy": 316693.03125
+    },
+    {
+      "ip": "192.168.20.42",
+      "throughput_bytes_per_sec": 11.944670677185059,
+      "latency_proxy": 3857500.25,
+      "jitter_proxy": 2755782.0
+    },
+    {
+      "ip": "192.168.20.19",
+      "throughput_bytes_per_sec": 9.928110122680664,
+      "latency_proxy": 5547532.0,
+      "jitter_proxy": 10389945.0
+    },
+    {
+      "ip": "192.168.20.45",
+      "throughput_bytes_per_sec": 41.078102111816406,
+      "latency_proxy": 4881753.5,
+      "jitter_proxy": 10747355.0
+    },
+    {
+      "ip": "8.6.0.1",
+      "throughput_bytes_per_sec": 0.0,
+      "latency_proxy": 1902781.75,
+      "jitter_proxy": 1983310.5
+    },
+    {
+      "ip": "192.168.20.43",
+      "throughput_bytes_per_sec": 31.667354583740234,
+      "latency_proxy": 734938.5625,
+      "jitter_proxy": 1763594.125
+    },
+    {
+      "ip": "192.168.20.48",
+      "throughput_bytes_per_sec": 24.68461799621582,
+      "latency_proxy": 583122.0625,
+      "jitter_proxy": 1209648.5
+    },
+    {
+      "ip": "192.168.20.15",
+      "throughput_bytes_per_sec": 7.885275840759277,
+      "latency_proxy": 6915574.0,
+      "jitter_proxy": 337045.0625
+    },
+    {
+      "ip": "192.168.20.18",
+      "throughput_bytes_per_sec": 5181.7548828125,
+      "latency_proxy": 11736.9736328125,
+      "jitter_proxy": 12125.9541015625
+    },
+    {
+      "ip": "192.168.20.10",
+      "throughput_bytes_per_sec": 10.11512279510498,
+      "latency_proxy": 3402171.0,
+      "jitter_proxy": 4311519.0
+    },
+    {
+      "ip": "192.168.20.12",
+      "throughput_bytes_per_sec": 12.050434112548828,
+      "latency_proxy": 8915837.0,
+      "jitter_proxy": 315972.90625
+    },
+    {
+      "ip": "192.168.20.20",
+      "throughput_bytes_per_sec": 9.326589584350586,
+      "latency_proxy": 12177442.0,
+      "jitter_proxy": 23623188.0
+    },
+    {
+      "ip": "192.168.20.254",
+      "throughput_bytes_per_sec": 83720.71875,
+      "latency_proxy": 3435.392822265625,
+      "jitter_proxy": 51.11569595336914
+    },
+    {
+      "ip": "13.48.15.205",
+      "throughput_bytes_per_sec": 0.0,
+      "latency_proxy": 0.0,
+      "jitter_proxy": 0.0
+    },
+    {
+      "ip": "18.155.131.56",
+      "throughput_bytes_per_sec": 0.021573565900325775,
+      "latency_proxy": 0.13476955890655518,
+      "jitter_proxy": 0.16052797436714172
+    },
+    {
+      "ip": "151.101.1.16",
+      "throughput_bytes_per_sec": 0.0371464379131794,
+      "latency_proxy": 0.13245032727718353,
+      "jitter_proxy": 0.1034039556980133
+    },
+    {
+      "ip": "54.243.58.104",
+      "throughput_bytes_per_sec": 0.0009835651144385338,
+      "latency_proxy": 0.019634710624814034,
+      "jitter_proxy": 0.016258064657449722
+    },
+    {
+      "ip": "44.193.236.65",
+      "throughput_bytes_per_sec": 0.0005996832624077797,
+      "latency_proxy": 0.0,
+      "jitter_proxy": 0.0020126064773648977
+    },
+    {
+      "ip": "52.218.28.104",
+      "throughput_bytes_per_sec": 0.009161336347460747,
+      "latency_proxy": 0.0,
+      "jitter_proxy": 0.0
+    }
+  ]
+}
