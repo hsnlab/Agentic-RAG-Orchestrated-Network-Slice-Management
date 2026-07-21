@@ -60,18 +60,18 @@ class InfluxWriter:
 # =========================================================
 
 df = pd.read_csv(
-    r"C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\Engine\flows.csv",
-    sep=';'
+    r"C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\Engine\iot_flows.csv",
+    sep=','
 )
 
 df = df.replace([np.inf, -np.inf], np.nan).fillna(0)
 
 # =========================================================
-# 2. KEEP IPs (metadata only)
+# 2. KEEP IP PAIRS (Topology preservation)
 # =========================================================
 
-src_ip_pool = df["Src IP"].values.copy()
-dst_ip_pool = df["Dst IP"].values.copy()
+# Valós IP-pár pool létrehozása a topológia megőrzéséhez
+ip_pairs = df[["Src IP", "Dst IP"]].drop_duplicates().values
 
 # =========================================================
 # 3. FEATURES (CIC FORMAT ONLY)
@@ -147,7 +147,7 @@ class FlowVAE(nn.Module):
             nn.BatchNorm1d(128),
             nn.ReLU(),
             nn.Linear(128, input_dim),
-            nn.batchnorm1d(input_dim),
+            nn.BatchNorm1d(input_dim),
             nn.ReLU()
         )
 
@@ -179,13 +179,14 @@ optimizer = optim.Adam(model.parameters(), lr=1e-3)
 def loss_fn(recon, x, mu, logvar):
     recon_loss = nn.functional.mse_loss(recon, x)
 
+    # Finomabb KLD súlyozás a sűrűbb látens térért (OOD elkerülése)
     kld = -0.5 * torch.mean(
         1 + logvar - mu.pow(2) - logvar.exp()
     )
 
-    return recon_loss + 0.05 * kld
+    return recon_loss + 0.01 * kld
 
-epochs = 200
+epochs = 5
 batch_size = 64
 
 for epoch in range(epochs):
@@ -219,8 +220,7 @@ class State:
         self.running = True
 
 def control(state):   
-    while state.running:       
-        
+    while state.running:      
         if input() == "q":
             state.running = False
             print("Stopping generator...")
@@ -238,7 +238,7 @@ threading.Thread(
 # =========================================================
 
 timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M")
-output_file = f"generated_flows_{timestamp}.csv"
+output_file = f"generated_iot_flows_{timestamp}.csv"
 write_header = True
 
 output_cols = [
@@ -264,19 +264,24 @@ output_cols = [
 ]
 
 # =========================================================
-# 10. GENERATION LOOP
+# 10. GENERATION LOOP (WITH TEMPORAL RANDOM WALK & TOPOLOGY)
 # =========================================================
 
 model.eval()
 
-print("\n[RUNNING FLOW GENERATOR]")
+print("\n[RUNNING IMPROVED FLOW GENERATOR]")
 print("Press 'q' + Enter to stop\n")
+
+# Kezdő látens vektor (nincs szorzás 3-mal, így elkerüljük az OOD robbanást)
+z = torch.randn(1, latent_dim)
 
 influx = InfluxWriter()
 while state.running:
     generation_start = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
 
-    z = torch.randn(1, latent_dim) *3
+    # Időbeli folytonosság biztosítása: Random Walk a látens térben
+    noise = torch.randn(1, latent_dim) * 0.2
+    z = 0.9 * z + 0.1 * noise
 
     with torch.no_grad():
         flow = model.decode(z).numpy()
@@ -287,13 +292,14 @@ while state.running:
     df_row = pd.DataFrame(flow, columns=feature_cols)
     df_row["Timestamp"] = generation_start
 
-    # ---------------- IPs ----------------
-    df_row["Src IP"] = np.random.choice(src_ip_pool)
-    df_row["Dst IP"] = np.random.choice(dst_ip_pool)
+    # ---------------- IP TOPOLÓGIA JAVÍTÁS ----------------
+    # Valós, adathalmazból származó IP-pár kiválasztása
+    selected_pair = ip_pairs[np.random.choice(len(ip_pairs))]
+    df_row["Src IP"] = selected_pair[0]
+    df_row["Dst IP"] = selected_pair[1]
 
     # ---------------- POSTPROCESS ----------------
     df_row["Protocol"] = df_row["Protocol"].round().clip(0, 255)
-
     df_row["Src Port"] = df_row["Src Port"].clip(0, 65535).astype(int)
     df_row["Dst Port"] = df_row["Dst Port"].clip(0, 65535).astype(int)
 
@@ -320,7 +326,6 @@ while state.running:
     print(df_row.iloc[0].to_dict())
     influx.save_flows(df_row.iloc[0].to_dict())
     
-
     time.sleep(0.05)
 
 try:
