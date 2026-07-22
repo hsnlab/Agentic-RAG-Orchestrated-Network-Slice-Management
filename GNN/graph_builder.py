@@ -294,6 +294,7 @@ def build_windowed_graphs_from_df(
     lstm_device=None,
     horizon_seconds: float = None,
     existing_scalers: tuple = None,
+    stride: int | None = None,
 ):
     """
     Same windowing logic as build_windowed_graphs, but takes an
@@ -349,6 +350,43 @@ def build_windowed_graphs_from_df(
 
     If lstm_model/lstm_series are None, behaves exactly like before
     (data.context is simply absent).
+
+    Overlapping windows (stride)
+    ------------------------------
+    stride : Step between consecutive window START indices, in flows.
+        None (default) -> stride = window_size, i.e. the ORIGINAL
+        non-overlapping behavior - fully unchanged for any existing
+        caller that doesn't pass this.
+
+        A stride < window_size produces overlapping windows - more
+        windows from the same amount of data. This matters because
+        window count is capped at roughly total_flows / window_size
+        under the old scheme, and with real datasets that's often only
+        a couple hundred windows total - meaning val/test sets of ~20
+        windows, which is too few for R2 (dominated by squared error on
+        the largest few points) or early-stopping decisions to be
+        stable run-to-run. A smaller stride directly fixes that, at the
+        cost of adjacent windows sharing flows (correlated, not
+        independent, samples).
+
+        To keep train/val/test NON-overlapping WITH EACH OTHER (only
+        windows within the same split may share flows), splitting is
+        done by flow index (80%/90% of the dataframe) with a purge gap
+        on each side of a split boundary - any window whose feature or
+        target range would cross into another split's purge zone is
+        dropped rather than assigned to either side. The purge width is
+        the LARGEST span (target-end minus feature-start) actually
+        observed across all candidate windows, not a fixed window_size -
+        in horizon_seconds mode a window's target reaches however many
+        flows occur in the next horizon_seconds of real time, which can
+        be far more than window_size flows if traffic is dense, so a
+        fixed window_size gap would under-purge and let a val/test
+        window silently share flows with a training window. This is
+        standard practice for evaluating overlapping/sliding-window time
+        series splits (avoids val/test metrics looking better than the
+        model would do on genuinely unseen data). Only kicks in when
+        stride < window_size; the stride=window_size default keeps the
+        exact original pair-count-based split unchanged.
     """
     print(f"Total flows: {len(df)}")
     if ip_to_idx is None:
@@ -356,18 +394,24 @@ def build_windowed_graphs_from_df(
     print(f"Total unique nodes: {len(ip_to_idx)}")
 
     n = len(df)
+    step = stride if stride is not None else window_size
+    overlapping = step < window_size
     pairs = []
     boundaries = []
+    starts = []  # window start flow index - used by the overlapping-split logic below
+    ends = []    # furthest flow index this window's target reaches
 
     if horizon_seconds is None:
         # Original behavior: target = next window_size flows.
-        for i in range(0, n - window_size, window_size):
+        for i in range(0, n - window_size, step):
             current = df.iloc[i:i + window_size]
             nxt = df.iloc[i + window_size:i + 2 * window_size]
             if len(nxt) < window_size:
                 break
             pairs.append((current, nxt))
             boundaries.append(i + window_size)  # last feature-flow index of this window
+            starts.append(i)
+            ends.append(i + 2 * window_size)
     else:
         # Time-based target: next `horizon_seconds` of real time.
         if "Timestamp" not in df.columns:
@@ -380,7 +424,7 @@ def build_windowed_graphs_from_df(
         last_ts = ts_vals[-1]
         horizon_ns = np.timedelta64(int(round(horizon_seconds * 1e9)), "ns")
 
-        for i in range(0, n - window_size, window_size):
+        for i in range(0, n - window_size, step):
             boundary_idx = i + window_size - 1
             boundary_ts = ts_vals[boundary_idx]
             end_ts = boundary_ts + horizon_ns
@@ -397,6 +441,8 @@ def build_windowed_graphs_from_df(
             nxt = df.iloc[lo:hi]  # may be empty - a genuinely idle 60s, kept
             pairs.append((current, nxt))
             boundaries.append(i + window_size)
+            starts.append(i)
+            ends.append(hi)
         print(f"Time-based targets: horizon={horizon_seconds}s | "
               f"windows with 0 future flows (idle, kept): "
               f"{sum(1 for _, nxt in pairs if len(nxt) == 0)}/{len(pairs)}")
@@ -418,19 +464,67 @@ def build_windowed_graphs_from_df(
         print(f"LSTM context attached: {contexts.shape[0]} windows x {contexts.shape[1]} dims")
 
     n_w = len(pairs)
-    train_end = int(n_w * 0.8)
-    val_end = int(n_w * 0.9)
-    train_pairs = pairs[:train_end]
-    val_pairs = pairs[train_end:val_end]
-    test_pairs = pairs[val_end:]
-    print(f"Train: {len(train_pairs)} | Val: {len(val_pairs)} | Test: {len(test_pairs)}")
 
-    def ctx_slice(a, b):
-        return contexts[a:b] if contexts is not None else [None] * (b - a)
+    if not overlapping:
+        # Original behavior, unchanged: contiguous 80/10/10 split by pair
+        # count (identical result to the old pairs[:train_end] slicing).
+        train_end = int(n_w * 0.8)
+        val_end   = int(n_w * 0.9)
+        train_sel = list(range(0, train_end))
+        val_sel   = list(range(train_end, val_end))
+        test_sel  = list(range(val_end, n_w))
+    else:
+        # Overlapping windows: split by FLOW INDEX with a purge gap on each
+        # side of a split boundary - see the stride section of this
+        # function's docstring for why.
+        #
+        # Purge width = the largest span (target-end minus feature-start)
+        # actually observed across all candidate windows, NOT a fixed
+        # window_size. In flow-count mode every window spans exactly
+        # 2*window_size, so this reduces to that. In horizon_seconds mode
+        # a window's target reaches however many flows occur in the next
+        # horizon_seconds of real time - that can be much more than
+        # window_size flows if traffic is dense, and window_size alone
+        # would under-purge and let a val/test window silently share
+        # flows with a training window.
+        flow_train_end = int(n * 0.8)
+        flow_val_end   = int(n * 0.9)
+        purge = max((e - s for s, e in zip(starts, ends)), default=window_size)
+        train_sel, val_sel, test_sel = [], [], []
+        for k, (s, e) in enumerate(zip(starts, ends)):
+            if e <= flow_train_end - purge:
+                train_sel.append(k)
+            elif s >= flow_train_end + purge and e <= flow_val_end - purge:
+                val_sel.append(k)
+            elif s >= flow_val_end + purge:
+                test_sel.append(k)
+            # else: straddles a split boundary's purge zone - dropped
+        dropped = n_w - len(train_sel) - len(val_sel) - len(test_sel)
+        print(f"Overlapping windows (stride={step}, purge={purge} flows): "
+              f"{n_w} candidates -> "
+              f"train={len(train_sel)} val={len(val_sel)} test={len(test_sel)} "
+              f"({dropped} dropped for straddling a split's purge zone)")
+        if not val_sel or not test_sel:
+            raise ValueError(
+                f"Purge gap ({purge} flows on each side of the 80%/90% split "
+                f"points) left val or test with 0 windows "
+                f"(val={len(val_sel)}, test={len(test_sel)}) - the dataset is "
+                f"too small relative to window_size for this split ratio. "
+                f"Use a smaller window_size, a larger dataset, or fall back "
+                f"to stride=None (non-overlapping)."
+            )
 
-    train_ctx = ctx_slice(0, train_end)
-    val_ctx   = ctx_slice(train_end, val_end)
-    test_ctx  = ctx_slice(val_end, n_w)
+    print(f"Train: {len(train_sel)} | Val: {len(val_sel)} | Test: {len(test_sel)}")
+
+    def ctx_at(idxs):
+        return [contexts[k] for k in idxs] if contexts is not None else [None] * len(idxs)
+
+    train_pairs = [pairs[k] for k in train_sel]
+    val_pairs   = [pairs[k] for k in val_sel]
+    test_pairs  = [pairs[k] for k in test_sel]
+    train_ctx = ctx_at(train_sel)
+    val_ctx   = ctx_at(val_sel)
+    test_ctx  = ctx_at(test_sel)
 
     # Fit scalers on first train window - UNLESS the caller already has
     # persisted scalers from a checkpoint (existing_scalers), in which
@@ -461,7 +555,8 @@ def build_windowed_graphs_from_df(
 
 
 def build_windowed_graphs(data_path: str | None = None, window_size: int = 1000,
-                          horizon_seconds: float | None = None):
+                          horizon_seconds: float | None = None,
+                          stride: int | None = None):
     """Entry point for the non-fused GNN path (no LSTM fusion). For fusion,
     use fusion.load_canonical_df() + build_windowed_graphs_from_df() instead,
     so the LSTM and GNN share one preprocess() call.
@@ -478,7 +573,13 @@ def build_windowed_graphs(data_path: str | None = None, window_size: int = 1000,
     MAE difference you see then reflects the different target definitions
     at least as much as it reflects whether fusion actually helps. See
     build_windowed_graphs_from_df's "Target horizon" docstring section for
-    what each mode means."""
+    what each mode means.
+
+    stride - same MUST-match caveat as horizon_seconds, and same meaning
+    as build_windowed_graphs_from_df's stride parameter (None = original
+    non-overlapping behavior; stride < window_size = overlapping windows
+    for a larger train/val/test set from the same data). See that
+    function's "Overlapping windows (stride)" docstring section."""
     if data_path is not None:
         df = preprocess(data_path)
     else:
@@ -486,7 +587,8 @@ def build_windowed_graphs(data_path: str | None = None, window_size: int = 1000,
         from preprocessing import preprocess_df
         df = preprocess_df(gnn_config.get_dataframe())
     return build_windowed_graphs_from_df(df, window_size=window_size,
-                                         horizon_seconds=horizon_seconds)
+                                         horizon_seconds=horizon_seconds,
+                                         stride=stride)
 
 
 # =========================

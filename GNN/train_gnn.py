@@ -56,6 +56,13 @@ class GraphSAGEModel(nn.Module):
 
         self.lin = nn.Linear(hidden_channels, out_channels)
 
+        # Learnable per-target log-variance for uncertainty-weighted
+        # multi-task loss (Kendall et al., "Multi-Task Learning Using
+        # Uncertainty to Weigh Losses") - see compute_loss's docstring.
+        # Zero-init -> exp(-0)=1, so training starts at plain equal
+        # weighting and only diverges from that once there's a reason to.
+        self.log_vars = nn.Parameter(torch.zeros(out_channels))
+
     def forward(self, x, edge_index):
         for i, (conv, bn) in enumerate(zip(self.convs, self.bns)):
             x = conv(x, edge_index)
@@ -100,6 +107,11 @@ class FusedGraphSAGEModel(nn.Module):
         self.fusion = LSTMContextFusion(lstm_context_dim, hidden_channels, mode=fusion_mode)
         self.lin = nn.Linear(hidden_channels, out_channels)
 
+        # See GraphSAGEModel.log_vars - same uncertainty-weighting
+        # mechanism, independent set of learned weights (the fused model
+        # may reasonably want a different balance than the non-fused one).
+        self.log_vars = nn.Parameter(torch.zeros(out_channels))
+
     def forward(self, x, edge_index, context, batch=None):
         for i, (conv, bn) in enumerate(zip(self.convs, self.bns)):
             x = conv(x, edge_index)
@@ -117,8 +129,37 @@ class FusedGraphSAGEModel(nn.Module):
 # =========================
 # LOSS + METRICS
 # =========================
-def compute_loss(pred, y, mask):
-    return F.huber_loss(pred[mask], y[mask], delta= 0.25)
+def compute_loss(pred, y, mask, log_vars=None):
+    """
+    Huber loss between prediction and target, restricted to `mask`.
+
+    log_vars: optional learnable per-target log-variance (model.log_vars,
+    shape (out_channels,)) for uncertainty-weighted multi-task loss
+    (Kendall et al., "Multi-Task Learning Using Uncertainty to Weigh
+    Losses": loss_i is weighted by exp(-log_vars[i]), regularized by
+    +log_vars[i] so the model can't just set log_vars to +inf to zero out
+    a hard target's contribution). Fixed equal-weight summing was fine
+    with one target, but Flow IAT Std has consistently been the noisiest/
+    hardest of the three across every run so far - a fixed weight can't
+    let training back off it once it hits its own noise floor while an
+    easier target still has signal left on the table. log_vars lets the
+    model learn that trade-off instead of it being hardcoded to 1:1:1.
+
+    None (default, what evaluate()/evaluate_detailed() still pass) -> the
+    original plain equal-weight Huber over every element, so reported
+    val/test loss stays a stable, comparable-across-runs number instead
+    of drifting with whatever the uncertainty weights currently are -
+    only the TRAINING objective (train_epoch) should use log_vars.
+    """
+    p, t = pred[mask], y[mask]
+    if log_vars is None:
+        return F.huber_loss(p, t, delta=0.25)
+
+    total = 0.0
+    for i in range(p.shape[1]):
+        li = F.huber_loss(p[:, i], t[:, i], delta=0.25)
+        total = total + torch.exp(-log_vars[i]) * li + log_vars[i]
+    return total / p.shape[1]
     #return F.mse_loss(pred[mask], y[mask])
 
 
@@ -157,7 +198,7 @@ def train_epoch(model, loader, optimizer, grad_clip=0.5, device=None, fused=Fals
             out = model(batch.x, batch.edge_index, batch.context, batch.batch)
         else:
             out = model(batch.x, batch.edge_index)
-        loss = compute_loss(out, batch.y, batch.train_mask)
+        loss = compute_loss(out, batch.y, batch.train_mask, log_vars=model.log_vars)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=grad_clip)
         optimizer.step()
@@ -224,7 +265,7 @@ def evaluate(model, graphs, scaler, device=None, fused=False):
 # =========================
 def train_model(model, train_graphs, val_graphs, scaler,
                 epochs=10000, lr=0.0015, weight_decay=0.0001,
-                patience=50, grad_clip=0.5, batch_size=8, device=None,
+                patience=150, grad_clip=0.5, batch_size=8, device=None,
                 fused=False):
 
     if device is None:
@@ -280,6 +321,22 @@ def train_model(model, train_graphs, val_graphs, scaler,
               f"Val Loss: {val_loss:.4f} | "
               f"Val MAE (avg, log1p): {val_mae:.4f} | "
               f"[{per_target_tag}]{lr_tag}")
+
+        # Effective per-target loss weight = exp(-log_vars[i]) - how much
+        # each target's gradient is currently being scaled by in the
+        # TRAINING objective (see compute_loss). Printed periodically
+        # (not every epoch, to avoid drowning the line above) so you can
+        # see whether the model is learning to down-weight a noisy target
+        # (e.g. Flow IAT Std) relative to the others, or whether the
+        # weights stay near 1.0 the whole run (in which case uncertainty
+        # weighting isn't doing much for this data and equal weighting
+        # would've been just as good).
+        if epoch % 50 == 0 or epoch == 1:
+            weights = torch.exp(-model.log_vars.detach()).cpu()
+            weight_tag = " | ".join(
+                f"{name}: {weights[i]:.3f}" for i, name in enumerate(TARGET_COLS)
+            )
+            print(f"           Effective loss weights -> [{weight_tag}]")
 
         if val_loss < best_val_loss:
             best_val_loss    = val_loss
@@ -419,13 +476,17 @@ def run_training():
     # that difference, not just by whether fusion helps. See
     # graph_builder.build_windowed_graphs's horizon_seconds docstring.
     HORIZON_SECONDS = 600.0
+    # Also keep in sync with train_fused.py's run_fused_training(stride=...)
+    # for a fair fused-vs-non-fused comparison - same reasoning as
+    # HORIZON_SECONDS above. None = non-overlapping (original behavior).
+    STRIDE = None
 
     # data_path=None -> build_windowed_graphs reads gnn_config.DATA_SOURCE
     # ("csv" or "influx") itself, same as fusion.load_canonical_df.
     train_graphs, val_graphs, test_graphs, \
     ip_to_idx, node_scaler, edge_scaler, target_scaler = \
         build_windowed_graphs(data_path=None, window_size=WINDOW_SIZE,
-                              horizon_seconds=HORIZON_SECONDS)
+                              horizon_seconds=HORIZON_SECONDS, stride=STRIDE)
 
     print(f"\nGraph stats (per window):")
     print(f"  Nodes:    {train_graphs[0].num_nodes}")

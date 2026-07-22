@@ -91,6 +91,12 @@ def run_fused_training(
     lstm_wes_alpha: float = 0.5,  # MUST match what run_pipeline()'s save_path checkpoint used
     window_size: int = 750,
     horizon_seconds: float = 600.0,
+    stride: int | None = None,   # None = non-overlapping (original behavior).
+                                  # See graph_builder.build_windowed_graphs_from_df's
+                                  # "Overlapping windows (stride)" docstring section -
+                                  # e.g. stride=250 (with window_size=750) roughly
+                                  # triples usable windows on the same data, at the
+                                  # cost of adjacent windows sharing flows.
     hidden_channels: int = 128,
     num_layers: int = 3,
     dropout: float = 0.3,
@@ -125,7 +131,7 @@ def run_fused_training(
         build_windowed_graphs_from_df(
             df, window_size=window_size,
             lstm_model=lstm_model, lstm_series=series, lstm_lookback=lstm_lookback,
-            lstm_device=device, horizon_seconds=horizon_seconds,
+            lstm_device=device, horizon_seconds=horizon_seconds, stride=stride,
         )
 
     ctx_dim = train_graphs[0].context.shape[1]
@@ -192,4 +198,66 @@ def run_fused_training(
 
 
 if __name__ == "__main__":
-    run_fused_training()
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Train the fused LSTM+GNN model.")
+    parser.add_argument("--data-path", default=None,
+                         help="Override CSV path. Defaults to gnn_config.DATA_SOURCE ('csv' or 'influx').")
+    parser.add_argument("--lstm-checkpoint", default=str(gnn_config.OUTPUT_DIR / "lstm_weights.pt"),
+                         help="Path to the LSTM checkpoint from network_traffic_model.py's "
+                              "run_pipeline(save_path=...) (default: gnn/output/lstm_weights.pt).")
+    parser.add_argument("--lstm-hidden", type=int, default=128)
+    parser.add_argument("--lstm-dropout", type=float, default=0.2)
+    parser.add_argument("--lstm-lookback", type=int, default=48)
+    parser.add_argument("--lstm-n-clusters", type=int, default=5,
+                         help="MUST match what the lstm_checkpoint's run_pipeline() call used.")
+    parser.add_argument("--lstm-wes-alpha", type=float, default=0.5,
+                         help="MUST match what the lstm_checkpoint's run_pipeline() call used.")
+    parser.add_argument("--window-size", type=int, default=750)
+    parser.add_argument("--horizon-seconds", type=float, default=600.0,
+                         help="MUST match train_gnn.py's HORIZON_SECONDS constant for a fair "
+                              "fused-vs-non-fused comparison.")
+    parser.add_argument("--stride", type=int, default=None,
+                         help="None (default) = non-overlapping windows (original behavior). "
+                              "A value < window_size gives overlapping windows - e.g. --stride 250 "
+                              "with the default --window-size 750 roughly triples usable windows "
+                              "from the same data. MUST match train_gnn.py's STRIDE constant for a "
+                              "fair fused-vs-non-fused comparison. See graph_builder."
+                              "build_windowed_graphs_from_df's 'Overlapping windows (stride)' "
+                              "docstring section for how the train/val/test split stays leakage-free.")
+    parser.add_argument("--hidden-channels", type=int, default=128)
+    parser.add_argument("--num-layers", type=int, default=3)
+    parser.add_argument("--dropout", type=float, default=0.3)
+    parser.add_argument("--fusion-mode", default="film", choices=["film", "concat"])
+    parser.add_argument("--lr", type=float, default=0.0015)
+    parser.add_argument("--weight-decay", type=float, default=0.0001)
+    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--grad-clip", type=float, default=0.5)
+    parser.add_argument("--patience", type=int, default=150)
+    parser.add_argument("--save-path", default=str(gnn_config.OUTPUT_DIR / "trained_fused_model.pt"),
+                         help="Where to write the trained fused checkpoint "
+                              "(default: gnn/output/trained_fused_model.pt).")
+    args = parser.parse_args()
+
+    run_fused_training(
+        data_path        = args.data_path,
+        lstm_checkpoint  = args.lstm_checkpoint,
+        lstm_hidden      = args.lstm_hidden,
+        lstm_dropout     = args.lstm_dropout,
+        lstm_lookback    = args.lstm_lookback,
+        lstm_n_clusters  = args.lstm_n_clusters,
+        lstm_wes_alpha   = args.lstm_wes_alpha,
+        window_size      = args.window_size,
+        horizon_seconds  = args.horizon_seconds,
+        stride           = args.stride,
+        hidden_channels  = args.hidden_channels,
+        num_layers       = args.num_layers,
+        dropout          = args.dropout,
+        fusion_mode      = args.fusion_mode,
+        lr               = args.lr,
+        weight_decay     = args.weight_decay,
+        batch_size       = args.batch_size,
+        grad_clip        = args.grad_clip,
+        patience         = args.patience,
+        save_path        = args.save_path,
+    )
