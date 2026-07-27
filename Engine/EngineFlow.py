@@ -23,7 +23,7 @@ logging.basicConfig(
 class InfluxWriter:
     
     def __init__(self):
-        self.bucket = "timestamp"
+        self.bucket = "engine2"
         self.org = "home"
         self.client = InfluxDBClient(url="http://localhost:8086", token ="5zbCQobqcq3Cv5xo0KV_CTyL89gzIYJov6nHzj1LEelL-IH9LglLEy9aZ_kW5gJPKVtMmUh2iM7hfY1cDMlZRA==", org=self.org)
         self.write_api = self.client.write_api(write_options=SYNCHRONOUS)
@@ -128,7 +128,7 @@ metadata.update_column("Protocol", sdtype="categorical")
 
 model = CTGANSynthesizer(
     metadata,
-    epochs=500,
+    epochs=200,
 
     verbose=True
 )
