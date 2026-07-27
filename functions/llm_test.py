@@ -15,16 +15,18 @@ builder = PromptBuilder()
 MAX_ATTEMPTS = 50
 
 
-def generate_slice(user_query: str, top_k: int = 8):
+def generate_slice(user_query: str, traffic_data: dict, top_k: int = 8):
 
     docs = retriever.retrieve(
         query=user_query,
         top_k=top_k
+        
     )
 
     prompt = builder.build(
         user_query,
-        docs
+        retrieved_documents=docs,
+        predictions=traffic_data
     )
 
     for attempt in range(MAX_ATTEMPTS):

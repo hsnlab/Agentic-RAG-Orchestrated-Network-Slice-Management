@@ -1,4 +1,5 @@
 from typing import List, Dict
+import json
 
 
 SYSTEM_PROMPT = """
@@ -74,7 +75,8 @@ Metadata:
     def build(
         self,
         user_query: str,
-        retrieved_documents: List[Dict]
+        retrieved_documents: List[Dict],
+        predictions: Dict | None = None
     ) -> str:
 
         api_docs = []
@@ -110,6 +112,9 @@ Metadata:
             "STANDARDS",
             standard_docs
         )
+        prompt += "\n\n========== NETWORK TRAFFIC PREDICTIONS (JSON) ==========\n"
+        prompt += json.dumps(predictions, indent=4)
+        prompt += "\n======================================================\n"
 
         prompt += f"""
 
