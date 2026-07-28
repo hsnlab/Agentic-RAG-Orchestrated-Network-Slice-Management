@@ -3,7 +3,9 @@ import simpy.rt
 import random
 import threading
 import sys
-sys.path.append("..")
+from pathlib import Path
+root_dir = Path(__file__).resolve().parent.parent
+sys.path.append(str(root_dir))
 from datetime import UTC, datetime
 
 
