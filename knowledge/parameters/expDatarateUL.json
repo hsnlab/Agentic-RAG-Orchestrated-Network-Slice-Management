@@ -1,7 +1,7 @@
 {
     "parameter": "expDataRateUL",
     "standard_name":"Throughput Uplink",
-    "description": "The Experienced Data Rate in the uplink represents the actual throughput a user achieves when sending data from their device to the network. This metric is increasingly important for gauging the quality of high-definition video calls, professional remote uploads, and real-time gaming inputs where uplink reliability is paramount. Providing a consistent experienced uplink rate is good for maintaining a seamless interactive experience for the user. Values are generally measured in Mbit/s, typically ranging from a few Mbit/s to over 100 Mbit/s or even higher in eMBB depending on the device’s proximity to the base station and local signal conditions.",
+    "description": "The Experienced Data Rate in the uplink represents the actual throughput a user achieves when sending data from their device to the network. This metric is increasingly important for gauging the quality of high-definition video calls, professional remote uploads, and real-time gaming inputs where uplink reliability is paramount. Providing a consistent experienced uplink rate is good for maintaining a seamless interactive experience for the user. Values are generally measured in Mbit/s, typically ranging from a few Mbit/s to over 100 Mbit/s or even higher in eMBB depending on the device’s proximity to the base station and local signal conditions.The higher is the better!",
     "type": "integer",
     "unit": "Mbps",
     "slice_type":[
@@ -9,8 +9,8 @@
         "urllc"
     ],
     "recommended":{
-        "urllc": "10-50",
-        "embb": "10-5000"
+        "urllc": "100-800",
+        "embb": "100-5000"
     },
     "api_field": "expDataRateUL",
     "source": {

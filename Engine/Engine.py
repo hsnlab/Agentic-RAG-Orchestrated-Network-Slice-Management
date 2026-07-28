@@ -1,0 +1,279 @@
+import simpy
+import simpy.rt
+import random
+import threading
+import sys
+sys.path.append("..")
+
+from scapy.all import IP, TCP, UDP, ICMP
+from scapy.utils import PcapWriter
+
+from config.robot_profiles import ROBOT_TRAFFIC
+from config.sla_profiles import SLA_PROFILES
+
+
+# =========================
+# SLICE-SPECIFIKUS INDEXEK
+# =========================
+SCENARIO_INDEX = {
+    "normal": 0,
+    "peak": 1,
+    "emergency": 2
+}
+
+
+# =========================
+# MODELL
+# =========================
+
+class Packet:
+    def __init__(self, pid, timestamp, src_ip, dst_ip, protocol, qos, size):
+        self.id = pid
+        self.timestamp = timestamp
+        self.src_ip = src_ip
+        self.dst_ip = dst_ip
+        self.protocol = protocol
+        self.qos = qos
+        self.size = size
+
+    def __repr__(self):
+        return f"[{self.timestamp:8.3f}s] Pkt {self.id:05d} | {self.protocol:5} | {self.qos:5} | {self.size:4d}B"
+
+
+# =========================
+# GENERATOR
+# =========================
+
+class PacketGenerator:
+    def __init__(self, robot_type, scenario):
+        self.robot_type = robot_type
+        self.scenario = scenario
+        self.slice_weights = ROBOT_TRAFFIC[robot_type][scenario]
+        total = sum(self.slice_weights.values())
+        self.slice_probs = {k: v/total for k, v in self.slice_weights.items()}
+        
+    def _get_interarrival_time(self, slice_type):
+
+        sla = SLA_PROFILES[slice_type]
+
+        
+        scenario_idx = SCENARIO_INDEX[
+            self.scenario
+        ]
+
+        
+        base_rate = sla["packets_per_sec"][
+            scenario_idx
+        ]
+
+        
+        random_factor = random.uniform(
+            0.8,
+            1.2
+        )
+
+        rate = base_rate * random_factor
+
+        return random.expovariate(rate)
+        
+    def generate(self, pid, time):
+
+        slice_type = random.choices(
+            list(self.slice_probs.keys()),
+            weights=list(self.slice_probs.values())
+        )[0]
+
+        sla = SLA_PROFILES[slice_type]
+
+        
+        protocol = random.choice(
+            sla["protocols"]
+        )
+
+        
+        size = random.randint(
+            *sla["packet_size"]
+        )
+
+        
+
+        src_prefix, src_min, src_max = sla["src_ip_range"]
+        dst_prefix, dst_min, dst_max = sla["dst_ip_range"]
+
+        src_ip = f"{src_prefix}{random.randint(src_min, src_max)}"
+        dst_ip = f"{dst_prefix}{random.randint(dst_min, dst_max)}"
+
+        return Packet(
+            pid,
+            time,
+            src_ip,
+            dst_ip,
+            protocol,
+            slice_type,
+            size
+    )
+
+
+# =========================
+# TRANSFORMER (Scapy packet)
+# =========================
+
+class PacketBuilder:
+    @staticmethod
+    def build(packet):
+        ip = IP(src=packet.src_ip, dst=packet.dst_ip)
+        payload = b"X" * packet.size
+        
+        if packet.protocol == "TCP":
+            pkt = ip / TCP(sport=random.randint(1024, 65535), dport=random.choice([80, 443])) / payload
+        elif packet.protocol == "UDP":
+            pkt = ip / UDP(sport=random.randint(1024, 65535), dport=random.choice([53, 123, 5000])) / payload
+        elif packet.protocol == "QUIC":
+            pkt = ip / UDP(sport=random.randint(1024, 65535), dport=443) / payload
+        elif packet.protocol == "ICMP":
+            pkt = ip / ICMP() / payload
+        else:
+            pkt = ip / payload
+            
+        pkt.time = packet.timestamp
+        return pkt
+
+
+# =========================
+# STATE
+# =========================
+
+class SimulationState:
+    def __init__(self):
+        self.running = True
+
+
+# =========================
+# OUTPUT
+# =========================
+
+class PcapOutput:
+    def __init__(self, filename):
+        self.writer = PcapWriter(filename, append=False, sync=True)
+        
+    def write(self, packet):
+        self.writer.write(packet)
+        
+    def close(self):
+        self.writer.close()
+
+
+# =========================
+# CONTROL
+# =========================
+
+def control(state):
+    """Kilépés 'q' billentyűre"""
+    while state.running:
+        cmd = input()
+        if cmd == 'q':
+            state.running = False
+            print("\nStopping simulation...")
+
+
+# =========================
+# PACKET GENERATION PROCESS
+# =========================
+
+def packet_process(env, generator, output, state):
+    pid = 0
+    
+    while state.running:
+        
+        packet = generator.generate(pid, env.now)
+        print(packet)
+        
+        
+        scapy_pkt = PacketBuilder.build(packet)
+        output.write(scapy_pkt)
+        
+        pid += 1
+        
+        
+        interval = generator._get_interarrival_time(
+            packet.qos
+        )
+
+        yield env.timeout(interval)
+
+
+# =========================
+# CONFIGURATION SELECTION
+# =========================
+
+def select_configuration():
+    print("\n" + "="*50)
+    print("PACKET GENERATOR - Smart City Use Case")
+    print("="*50)
+    print("Robots: AGV, RoboticArm, Drone")
+    print("Scenarios: normal, peak, emergency")
+    print("-"*50)
+    
+    while True:
+        user_input = input("\nEnter robot,scenario (e.g., AGV,normal): ")
+        
+        try:
+            robot, scenario = user_input.split(",")
+            robot = robot.strip()
+            scenario = scenario.strip()
+            
+            valid_robots = ["AGV", "RoboticArm", "Drone"]
+            valid_scenarios = ["normal", "peak", "emergency"]
+            
+            if robot not in valid_robots:
+                print(f"Invalid robot. Choose: {valid_robots}")
+                continue
+            if scenario not in valid_scenarios:
+                print(f"Invalid scenario. Choose: {valid_scenarios}")
+                continue
+                
+            return robot, scenario
+            
+        except ValueError:
+            print("Invalid format. Use: robot,scenario")
+
+
+# =========================
+# MAIN
+# =========================
+
+if __name__ == "__main__":
+    
+    robot_type, scenario = select_configuration()
+    
+    
+    output_file = f"traffic_{robot_type}_{scenario}.pcap"
+    
+    
+    env = simpy.rt.RealtimeEnvironment(factor=1.0)
+    state = SimulationState()
+    
+    
+    generator = PacketGenerator(robot_type, scenario)
+    output = PcapOutput(output_file)
+    
+    
+    control_thread = threading.Thread(target=control, args=(state,), daemon=True)
+    control_thread.start()
+    
+    
+    env.process(packet_process(env, generator, output, state))
+    
+    print(f"\n[RUNNING] {robot_type} | {scenario} scenario")
+    print(f"[OUTPUT] {output_file}")
+    print("[CONTROL] Press 'q' + Enter to stop and save\n")
+    
+    
+    try:
+        env.run()
+    except KeyboardInterrupt:
+        state.running = False
+    
+    
+    output.close()
+    print(f"\n[SAVED] {output_file}")

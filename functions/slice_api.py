@@ -22,7 +22,7 @@ class SliceAPI:
         print("=" * 60)
 
         response = requests.post(
-            "https://httpbin.org/post",
+            "https://postman-echo.com/post",
             json=request_json["body"],
             timeout=30
         )

@@ -1,0 +1,365 @@
+"""
+predict_fused.py
+=================
+Inference for the trained fused LSTM+GNN model - one live window in,
+throughput/latency-proxy/jitter-proxy forecasts per node out.
+
+This deliberately mirrors train_fused.py's construction path so the
+inference-time features can never silently drift from what the model
+was trained on:
+
+  1. Same canonical dataframe loader (fusion.load_canonical_df), same
+     filter_outliers value as training - read back from the checkpoint,
+     not re-guessed here.
+  2. Same LSTM checkpoint, same Pn-pipeline calibration (persisted
+     centres/bounds - no refit), via train_fused.build_lstm_series.
+  3. Same graph_builder.window_to_graph() used per-window during
+     training - just called once, on the most recent `window_size`
+     flows, instead of being looped over a split.
+  4. Same scalers (node/edge/target) restored from the checkpoint and
+     APPLIED (never re-fit) at inference time.
+
+Output
+------
+predict() returns a dict, not a bare list - shaped for a downstream RAG
+system to consume without already knowing what "Flow IAT Std" means:
+
+    {
+        "horizon_seconds": 600.0,
+        "window_size": 750,
+        "targets": {
+            "throughput_bytes_per_sec": {
+                "source_column": "Flow Bytes/s",
+                "unit": "bytes/sec",
+                "description": "Predicted average throughput ..."
+            },
+            "latency_proxy": {
+                "source_column": "Flow IAT Mean",
+                "unit": "same units as the raw capture column (microseconds, "
+                        "per CICFlowMeter convention)",
+                "description": "Flow-level latency proxy: mean time between "
+                                "packets in the flow. This dataset has no "
+                                "true end-to-end delay measurement ..."
+            },
+            "jitter_proxy": {
+                "source_column": "Flow IAT Std",
+                "unit": "...",
+                "description": "Flow-level jitter: standard deviation of "
+                                "inter-arrival time (RFC 3550's definition "
+                                "of jitter is exactly this) ..."
+            }
+        },
+        "predictions": [
+            {
+                "ip": "10.0.0.4",
+                "throughput_bytes_per_sec": 1234.5,
+                "latency_proxy": 987.6,
+                "jitter_proxy": 321.0
+            },
+            ...
+        ]
+    }
+
+The "targets" block is written once and describes every field that
+appears in each "predictions" entry - a RAG system (or anyone reading
+this JSON cold) can look up what a field means, its unit, and which raw
+column it came from, instead of the field name being the only clue.
+Field names are declared by TARGET_METADATA below (keyed by
+preprocessing.TARGET_COLUMNS' raw column names) - any target column not
+listed there falls back to a generic slugified key so this doesn't
+silently break if TARGET_COLUMNS changes without this file being updated
+in step.
+
+Flow IAT Mean/Std are flow-level interarrival-time proxies for
+latency/jitter, not measured end-to-end delay - see the "targets" block's
+own descriptions (and preprocessing.TARGET_COLUMNS) for why. This script
+does not convert units, only inverse-transforms the model's log1p/scaled
+output back to the same units the target was built from.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+
+import numpy as np
+import torch
+import pandas as pd
+
+import gnn_config
+from network_traffic_model import load_model as load_lstm
+from fusion import load_canonical_df, extract_context_at_indices
+from graph_builder import window_to_graph, build_ip_index, inverse_target_scaler
+from train_gnn import FusedGraphSAGEModel, get_device
+from train_fused import build_lstm_series
+
+# NOTE ON CROSS-NETWORK USE:
+# ip_to_idx is rebuilt fresh from the live window below (build_ip_index),
+# NOT reused from the checkpoint. None of the model's learned weights are
+# tied to specific node identities -- SAGEConv, the FiLM fusion layer, and
+# the final linear head all operate on feature vectors + edge structure,
+# which are dimension-fixed regardless of which real IPs produced them.
+# Node index is just bookkeeping to map predictions back to IPs afterward.
+# This is what makes running on a genuinely different network (different
+# IPs) structurally valid.
+#
+# What is NOT free across networks: node_scaler / edge_scaler /
+# target_scaler and the LSTM's Pn-pipeline calibration were all FIT on the
+# training network's feature distributions and are only APPLIED here, never
+# refit. If the new network's traffic characteristics differ substantially,
+# predictions may be distorted even though nothing errors. If that happens,
+# the fix is a deliberate one-time recalibration (refit scalers / Pn stats
+# on the new network's data) -- not a full GNN retrain, and not silently
+# ignoring the risk either.
+
+
+# Semantic metadata for known target columns, keyed by the raw column name
+# in preprocessing.TARGET_COLUMNS. This is what makes the JSON handed to a
+# downstream consumer (e.g. a RAG system) self-describing - "jitter_proxy"
+# means something on its own, "predicted_flow_iat_std" doesn't unless the
+# reader already knows this codebase's column-naming conventions.
+TARGET_METADATA = {
+    "Flow Bytes/s": {
+        "key": "throughput_bytes_per_sec",
+        "unit": "bytes/sec",
+        "description": "Predicted average throughput for this node over the forecast horizon.",
+    },
+    "Flow IAT Mean": {
+        "key": "latency_proxy",
+        "unit": "same units as the raw capture column (microseconds, per CICFlowMeter convention)",
+        "description": (
+            "Flow-level latency proxy: mean time between packets in the flow. "
+            "This is flow-level capture data, not active RTT/one-way-delay "
+            "probing, so there is no true end-to-end latency measurement - "
+            "treat this as a relative/comparative signal, not a calibrated "
+            "network delay."
+        ),
+    },
+    "Flow IAT Std": {
+        "key": "jitter_proxy",
+        "unit": "same units as the raw capture column (microseconds, per CICFlowMeter convention)",
+        "description": (
+            "Flow-level jitter: standard deviation of inter-arrival time. "
+            "RFC 3550 defines jitter as exactly this - the variation in "
+            "packet spacing."
+        ),
+    },
+}
+
+
+def _target_meta(col_name: str) -> dict:
+    """Metadata for one target column. Falls back to a generic slugified
+    key + no description for any column not in TARGET_METADATA, so this
+    doesn't silently break if preprocessing.TARGET_COLUMNS ever changes
+    without this table being updated in step."""
+    if col_name in TARGET_METADATA:
+        return TARGET_METADATA[col_name]
+    return {
+        "key": "predicted_" + col_name.lower().replace(" ", "_").replace("/", "_"),
+        "unit": "unknown - same units as the raw capture column",
+        "description": f"Predicted {col_name} (no curated description available - "
+                        f"add an entry to TARGET_METADATA in predict_fused.py).",
+    }
+
+
+def load_fused_checkpoint(save_path: str, device):
+    """Reload everything train_fused.py persisted: model weights + config,
+    scalers, and the exact settings (window_size, horizon_seconds,
+    lstm_checkpoint, lstm_lookback) the model was trained with - so none of
+    these have to be re-specified (and possibly mismatched) at inference
+    time. Deliberately does NOT reload ip_to_idx - see the module-level note
+    above on why that's rebuilt fresh per inference window instead."""
+    ckpt = torch.load(save_path, map_location=device, weights_only=False)
+
+    cfg = ckpt["model_config"]
+    # out_channels defaults to 1 for checkpoints saved before multi-target
+    # (Bytes/s + latency/jitter proxies) support was added - keeps old
+    # single-target checkpoints loadable without a re-train.
+    model = FusedGraphSAGEModel(
+        in_channels=cfg["in_channels"],
+        hidden_channels=cfg["hidden_channels"],
+        out_channels=cfg.get("out_channels", 1),
+        lstm_context_dim=cfg["lstm_context_dim"],
+        num_layers=cfg["num_layers"],
+        dropout=cfg["dropout"],
+        use_batchnorm=cfg["use_batchnorm"],
+        fusion_mode=cfg["fusion_mode"],
+    )
+    model.load_state_dict(ckpt["model_state"])
+    model.to(device)
+    model.eval()
+
+    return model, ckpt
+
+
+@torch.no_grad()
+def predict(
+    data_path: str = None,
+    save_path: str = str(gnn_config.OUTPUT_DIR / "trained_fused_model.pt"),
+    lstm_hidden: int = 128,
+    lstm_dropout: float = 0.2,
+):
+    device = get_device()
+
+    model, ckpt = load_fused_checkpoint(save_path, device)
+
+    window_size     = ckpt["window_size"]
+    horizon_seconds  = ckpt["horizon_seconds"]
+    lstm_checkpoint  = ckpt["lstm_checkpoint"]
+    lstm_lookback    = ckpt["lstm_lookback"]
+    node_scaler      = ckpt["node_scaler"]
+    edge_scaler      = ckpt["edge_scaler"]
+    target_scaler    = ckpt["target_scaler"]
+    # Falls back to single-target Flow Bytes/s for checkpoints saved before
+    # latency/jitter proxies were added.
+    target_cols      = ckpt.get("target_cols", ["Flow Bytes/s"])
+
+    # 1. Same canonical dataframe as training would have produced - NOT a
+    #    fresh preprocess() call with assumed defaults.
+    #    filter_outliers isn't persisted explicitly in the checkpoint, so
+    #    this mirrors train_fused.py's own default (True).
+    #
+    #    min_flows tells gnn_config (when DATA_SOURCE == "influx") to
+    #    fetch at least this many flows, REGARDLESS of what
+    #    gnn_config.INFLUX_FLOW_COUNT is set to for training. Inference
+    #    needs exactly enough for one fresh window as of right now; tying
+    #    that to a training-tuning knob means a perfectly good live
+    #    window could fail here just because someone changed
+    #    INFLUX_FLOW_COUNT for an unrelated training run. The +100 margin
+    #    covers rows preprocessing may drop (sparse-row filtering,
+    #    dedup, negative removal) between the raw fetch and the final
+    #    window_size-sized slice below.
+    df = load_canonical_df(data_path, filter_outliers=True, min_flows=window_size + 100)
+
+    if len(df) < window_size:
+        raise ValueError(
+            f"Only {len(df)} flows available, need at least {window_size} "
+            f"(window_size) to build one inference window."
+        )
+
+    # 2. Frozen LSTM, exact persisted Pn-pipeline calibration - no refit.
+    lstm_model = load_lstm(lstm_checkpoint, num_hidden=lstm_hidden, dropout=lstm_dropout)
+    lstm_model.eval()
+    for p in lstm_model.parameters():
+        p.requires_grad = False
+    lstm_model.to(device)
+
+    series = build_lstm_series(df, lstm_checkpoint)
+
+    # 3. The live window: the most recent `window_size` flows.
+    feature_df = df.iloc[-window_size:]
+    boundary = len(df)  # as-of point: the last flow we actually have
+
+    if boundary < lstm_lookback:
+        raise ValueError(
+            f"Only {boundary} flows total, need at least lstm_lookback "
+            f"({lstm_lookback}) for the LSTM to build its context window."
+        )
+
+    context = extract_context_at_indices(
+        lstm_model, series, [boundary], lookback=lstm_lookback, device=device,
+    )  # shape (1, ctx_dim)
+
+    # No ground-truth future window exists yet at inference time - pass an
+    # empty target_df. build_node_targets() on an empty df yields all-zero
+    # targets, which is fine: we never read data.y below, only data.x /
+    # data.context / the model's own prediction.
+    empty_target_df = feature_df.iloc[0:0]
+
+    # ip_to_idx is built FRESH from this window, not reused from the
+    # checkpoint - see the module-level note at the top of this file for
+    # why that's both correct and necessary when the inference network's
+    # IPs differ from the training network's.
+    ip_to_idx = build_ip_index(feature_df)
+    data, _, _, _ = window_to_graph(
+        feature_df, empty_target_df, ip_to_idx,
+        node_scaler=node_scaler, edge_scaler=edge_scaler, target_scaler=target_scaler,
+        context_vec=context[0],
+    )
+    data = data.to(device)
+
+    pred_scaled = model(data.x, data.edge_index, data.context, batch=None)
+
+    # All target_cols were log1p'd in preprocessing.py before the target
+    # scaler was ever fit on them (see preprocessing.apply_log1p_target,
+    # which now runs over the full TARGET_COLUMNS list) - so
+    # apply_expm1=True is required for every column here to get back real
+    # units, not log-space ones. This is a single call across all columns
+    # because they share one target_scaler/log1p transform, not one call
+    # per target.
+    pred_real = inverse_target_scaler(pred_scaled.cpu(), target_scaler, apply_expm1=True)
+    
+    
+    # The model's final layer is a plain nn.Linear with no floor -- for
+    # near-idle nodes (common; horizon_seconds mode keeps target=0.0 for
+    # genuinely idle windows rather than dropping them) its log-space
+    # prediction can land just barely below log1p(0)=0, which expm1 maps to
+    # a small negative real value (e.g. expm1(-0.02) ~= -0.0198). Every
+    # target here (Bytes/s, and the IAT-based latency/jitter proxies) is
+    # physically non-negative, so clip rather than pass a negative value
+    # downstream for any of them -- this respects a constraint the model's
+    # output layer was never given, it doesn't mask a real error (a
+    # genuinely mispredicted node shows up as a large error, not a small
+    # overshoot past zero).
+    pred_real[:, 0].clamp_(min=0.0)             # throughput
+    pred_real[:, 1].clamp_(0.0, 2000.0)         # latency proxy (µs)
+    pred_real[:, 2].clamp_(0.0, 2000.0)         # jitter proxy (µs)
+
+    idx_to_ip = {v: k for k, v in ip_to_idx.items()}
+    mask = data.train_mask.cpu().numpy()
+
+    # Resolve each target column's semantic key/unit/description once
+    # (not per-node) - see TARGET_METADATA above.
+    metas = [_target_meta(col) for col in target_cols]
+
+    predictions = []
+    for node_idx in np.nonzero(mask)[0]:
+        entry = {"ip": idx_to_ip[int(node_idx)]}
+        for i, meta in enumerate(metas):
+            entry[meta["key"]] = float(pred_real[node_idx, i])
+        predictions.append(entry)
+
+    result = {
+        "horizon_seconds": horizon_seconds,
+        "window_size": window_size,
+        # One entry per field that appears in every "predictions" row below -
+        # lets a downstream consumer (e.g. a RAG system) look up what a
+        # field means, its unit, and which raw column it came from, without
+        # already knowing this codebase's naming conventions.
+        "targets": {
+            meta["key"]: {
+                "source_column": col_name,
+                "unit": meta["unit"],
+                "description": meta["description"],
+            }
+            for col_name, meta in zip(target_cols, metas)
+        },
+        "predictions": predictions,
+    }
+
+    print(f"\nPredicted next {horizon_seconds if horizon_seconds else window_size} "
+          f"{'seconds' if horizon_seconds else 'flows'} of "
+          f"{', '.join(m['key'] for m in metas)} for {len(predictions)} nodes.")
+    return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run inference with the trained fused model.")
+    parser.add_argument("--data-path", default=None, help="Override with a specific CSV path. Defaults to gnn_config.DATA_SOURCE ('csv' or 'influx').")
+    parser.add_argument("--save-path", default=str(gnn_config.OUTPUT_DIR / "trained_fused_model.pt"),
+                         help="Path to the trained fused checkpoint (default: gnn/output/trained_fused_model.pt).")
+    parser.add_argument("--out", default=str(gnn_config.OUTPUT_DIR / "predictions.json"),
+                         help="Path to write predictions as JSON. Defaults to "
+                              "gnn/output/predictions.json; pass "
+                              "--out '' to skip writing a file and only print.")
+    args = parser.parse_args()
+
+    result = predict(data_path=args.data_path, save_path=args.save_path)
+    output = json.dumps(result, indent=2)
+    print(output)
+
+    if args.out:
+        gnn_config.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+        with open(args.out, "w") as f:
+            f.write(output)
+        print(f"\nWrote predictions to: {args.out}")

@@ -1,0 +1,376 @@
+import pandas as pd
+import numpy as np
+
+
+# Used features
+# "Fwd IAT Mean" removed — correlation with "Flow IAT Mean" = 1.0 (redundant)
+NUMERICAL_FEATURES = [
+    "Flow Duration",
+    "Flow Bytes/s",
+    "Flow Packets/s",
+    "Flow IAT Mean",
+    "Flow IAT Std",
+    "Bwd IAT Mean",
+    "Bwd IAT Std",
+    "Active Mean",
+    "Active Std",
+    "Idle Mean",
+    "Idle Std"
+]
+
+# Features with high zero ratio — used for imputation and row filtering
+HIGH_ZERO_FEATURES = [
+    "Flow IAT Mean",
+    "Flow IAT Std",
+    "Idle Mean",
+    "Idle Std",
+]
+
+# Threshold: rows with more than this fraction of zeros are dropped
+ZERO_ROW_THRESHOLD = 0.5
+
+# Node-level prediction targets. All three are also present in
+# NUMERICAL_FEATURES (i.e. usable as input features from a PAST window) -
+# build_node_targets() in graph_builder.py aggregates them over a FUTURE
+# window instead, exactly the same pattern already used for "Flow Bytes/s".
+# This is the single source of truth for target columns; graph_builder.py,
+# train_gnn.py, train_fused.py, and predict_fused.py all import it rather
+# than hardcoding column names, so adding/removing a target only requires
+# editing this list.
+#
+# This dataset is flow-level (CICFlowMeter-style) capture, not per-packet
+# RTT/one-way-delay measurement - there is no ground-truth "latency" or
+# "jitter" field. Two flow-level proxies are used instead:
+#   - "Flow IAT Mean" as a latency proxy (mean time between packets in the
+#     flow - there's no true end-to-end delay available at this level).
+#   - "Flow IAT Std"  as a jitter proxy (RFC 3550 defines jitter as the
+#     variation in packet spacing - this is exactly what interarrival-time
+#     standard deviation measures).
+# If a real latency/jitter column ever becomes available (e.g. from active
+# probing rather than passive flow capture), swap it in here directly.
+TARGET_COLUMNS = [
+    "Flow Bytes/s",   # throughput
+    "Flow IAT Mean",  # latency proxy
+    "Flow IAT Std",   # jitter proxy
+]
+
+CATEGORICAL_FEATURES = [
+    "Protocol"
+]
+
+STRUCTURAL_COLUMNS = [
+    "Source IP",
+    "Destination IP"
+]
+
+# Kept through the pipeline for building time-based targets, but NOT fed
+# to the model as an input feature (raw wall-clock time isn't stationary
+# across a capture the way hour-of-day/day-of-week cyclical features are).
+METADATA_COLUMNS = [
+    "Timestamp",
+]
+
+PORT_COLUMNS = [
+    "Source Port",
+    "Destination Port"
+]
+
+# IANA standard port categories
+# 0–1023:      well-known (system ports) — HTTP, DNS, SSH etc.
+# 1024–49151:  registered ports          — application specific
+# 49152–65535: dynamic/ephemeral         — client-side generated
+PORT_BINS   = [0, 1023, 49151, 65535]
+PORT_LABELS = [0, 1, 2]  # 0=well-known, 1=registered, 2=dynamic
+
+
+def load_data(path: str) -> pd.DataFrame:
+    # Automatically detect separator: try ';' first, then ','. Or force ';' for your file.
+    with open(path, "r", encoding="utf-8") as f:
+        first_line = f.readline()
+
+    if ";" in first_line and "," not in first_line:
+        sep = ";"
+    else:
+        sep = ","
+    
+    return pd.read_csv(path, sep=sep)
+
+
+# Data cleaning
+def clean_data(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+    df.replace([np.inf, -np.inf], np.nan, inplace=True)
+    df.fillna(0, inplace=True)
+    df.drop_duplicates(inplace=True)
+
+    if "Timestamp" in df.columns:
+        # Common CICFlowMeter format is "%d/%m/%Y %H:%M:%S" but real
+        # exports vary — let pandas infer, coercing unparseable values to
+        # NaT rather than raising. Rows with unparseable timestamps are
+        # dropped since the next-interval target construction requires
+        # every flow to have a valid time.
+        df["Timestamp"] = pd.to_datetime(df["Timestamp"], errors="coerce")
+        n_before = len(df)
+        df = df.dropna(subset=["Timestamp"])
+        if len(df) < n_before:
+            print(f"Dropped {n_before - len(df)} rows with unparseable Timestamp")
+        # Flow order MUST match time order for build_next_interval_targets
+        # (and for the LSTM's own flow-indexed lookback) to mean what it
+        # says — CSV row order isn't guaranteed to already be chronological.
+        df = df.sort_values("Timestamp").reset_index(drop=True)
+
+    return df
+
+
+# C: Row filtering — drop rows where too many features are zero
+def filter_sparse_rows(df: pd.DataFrame,
+                       threshold: float = ZERO_ROW_THRESHOLD) -> pd.DataFrame:
+    """
+    Remove rows where more than `threshold` fraction of
+    HIGH_ZERO_FEATURES are zero. These rows carry little information.
+    """
+    df        = df.copy()
+    cols      = [c for c in HIGH_ZERO_FEATURES if c in df.columns]
+    zero_frac = (df[cols] == 0).mean(axis=1)
+    return df[zero_frac <= threshold]
+
+
+# B: Imputation — replace remaining zeros with column median
+def impute_zeros(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Replace zeros in HIGH_ZERO_FEATURES with the column median.
+    Applied after sparse row filtering so median is not skewed by zeros.
+    """
+    df   = df.copy()
+    cols = [c for c in HIGH_ZERO_FEATURES if c in df.columns]
+    for col in cols:
+        median = df[col][df[col] != 0].median()
+        if pd.notna(median):
+            df[col] = df[col].replace(0, median)
+    return df
+
+
+# Outlier filtering
+def remove_negatives(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+    num_cols = [c for c in NUMERICAL_FEATURES if c in df.columns]
+    for col in num_cols:
+        df = df[df[col] >= 0]
+    return df
+
+
+def clip_outliers(df: pd.DataFrame, col: str = "Flow Bytes/s",
+                  upper_percentile: float = 99.9,
+                  lower_percentile: float = None) -> pd.DataFrame:
+    """
+    Replace the IQR filter with a loose cap on extreme values.
+    Keeps all rows, but clamps the column to the given percentiles.
+    Default: cap at the 99.9th percentile (only the most extreme 0.1% are clipped).
+    """
+    df = df.copy()
+    if upper_percentile is not None:
+        hi = df[col].quantile(upper_percentile / 100.0)
+        df[col] = df[col].clip(upper=hi)
+    if lower_percentile is not None:
+        lo = df[col].quantile(lower_percentile / 100.0)
+        df[col] = df[col].clip(lower=lo)
+    return df
+
+
+import ipaddress
+
+def aggregate_to_subnet(df: pd.DataFrame, prefix_length: int = 24) -> pd.DataFrame:
+    df = df.copy()
+    def to_subnet(ip: str) -> str:
+        try:
+            net = ipaddress.ip_network(f"{ip}/{prefix_length}", strict=False)
+            return str(net.network_address)
+        except Exception:
+            return ip
+    df["Source IP"]      = df["Source IP"].apply(to_subnet)
+    df["Destination IP"] = df["Destination IP"].apply(to_subnet)
+    return df
+
+
+# Feature selection
+def select_features(df: pd.DataFrame) -> pd.DataFrame:
+    # Port columns are optional — included only if present in the dataset
+    port_cols    = [c for c in PORT_COLUMNS if c in df.columns]
+    meta_cols    = [c for c in METADATA_COLUMNS if c in df.columns]
+    columns      = STRUCTURAL_COLUMNS + meta_cols + NUMERICAL_FEATURES + port_cols + CATEGORICAL_FEATURES
+    missing_cols = [col for col in columns if col not in df.columns]
+    if missing_cols:
+        raise ValueError(f"Missing columns in dataset: {missing_cols}")
+    return df[columns].copy()
+
+
+def categorize_port(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Replaces Source Port and Destination Port with categorical values:
+        0 = well-known  (0-1023)
+        1 = registered  (1024-49151)
+        2 = dynamic     (49152-65535)
+
+    Only applied if port columns are present in the dataframe.
+    """
+    df = df.copy()
+    for col in PORT_COLUMNS:
+        if col in df.columns:
+            df[col] = pd.cut(
+                df[col].clip(0, 65535).astype(int),
+                bins   = [-1, 1023, 49151, 65535],
+                labels = [0, 1, 2],
+                right  = True
+            ).astype(int)
+    return df
+
+
+# Protocol encoding
+def encode_protocol(df: pd.DataFrame) -> pd.DataFrame:
+    df = pd.get_dummies(df, columns=["Protocol"], prefix="Protocol")
+    return df
+
+
+# Log1p transform
+def apply_log1p_target(df: pd.DataFrame,
+                       target_col: str | list[str] = "Flow Bytes/s") -> pd.DataFrame:
+    """
+    Apply log1p transformation to one or more target columns.
+    Assumes values are non-negative (guaranteed by remove_negatives upstream).
+
+    Accepts either a single column name (original behavior, still used by
+    anything that only cares about Flow Bytes/s) or a list of column names -
+    preprocess_df/preprocess call this with TARGET_COLUMNS so the latency
+    (Flow IAT Mean) and jitter (Flow IAT Std) proxies get the same
+    heavy-tail compression Flow Bytes/s already got, since they're just as
+    right-skewed (see the real-vs-synthetic comparison: IAT Mean std/mean
+    ratio > 1). This affects these columns' use as INPUT features too, not
+    just as targets - same as how Flow Bytes/s has always been log1p'd on
+    both sides, since there's only one preprocessed dataframe.
+
+    All log1p'd target columns are inverted with the SAME apply_expm1=True
+    call in graph_builder.inverse_target_scaler, so keep this list in sync
+    with preprocessing.TARGET_COLUMNS - inverting a subset would silently
+    leave the rest in log-space.
+    """
+    df = df.copy()
+    cols = [target_col] if isinstance(target_col, str) else target_col
+    for col in cols:
+        df[col] = np.log1p(df[col])
+    return df
+
+
+def standardize_column_names(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Rename common variations to the expected canonical names.
+    """
+    df = df.copy()
+    df.columns = df.columns.str.strip()
+    rename_map = {
+        "Flow Byts/s": "Flow Bytes/s",
+        "Flow Pkts/s": "Flow Packets/s",
+        "Src IP":      "Source IP",
+        "Dst IP":      "Destination IP",
+        "Src Port":    "Source Port",
+        "Dst Port":    "Destination Port",
+    }
+    df.rename(columns=rename_map, inplace=True)
+    return df
+
+
+# =========================
+# PREPROCESSING PIPELINE
+# =========================
+def preprocess_df(df: pd.DataFrame,
+                  filter_outliers: bool = True,
+                  subnet_aggregation: bool = False,
+                  subnet_prefix: int = 24,
+                  fill_missing_features: bool = False) -> pd.DataFrame:
+    """
+    Same pipeline as preprocess(), but starting from an already-loaded
+    DataFrame instead of a CSV path. Use this when the source is
+    InfluxDB (see influx_reader.fetch_flows()) or any other in-memory
+    source — anything that already has the raw column names EngineFlow.py
+    / a CSV would produce (Src IP, Dst IP, Protocol, Flow Duration, ...).
+
+    Args:
+        df                    : Raw flow DataFrame (pre-standardization).
+        filter_outliers       : Remove negatives and IQR outliers (default: True).
+        subnet_aggregation    : Aggregate IPs to subnet level (default: False).
+        subnet_prefix         : Subnet mask bits — 16=/16, 24=/24 (default: 24).
+        fill_missing_features : If True, fill any missing NUMERICAL_FEATURES
+                                columns with 0.0 instead of raising an error.
+    """
+    df = standardize_column_names(df)
+
+    if fill_missing_features:
+        for col in NUMERICAL_FEATURES:
+            if col not in df.columns:
+                df[col] = 0.0
+
+    df = clean_data(df)
+
+    if filter_outliers:
+        df = remove_negatives(df)
+        df = clip_outliers(df, col="Flow Bytes/s", upper_percentile=99.0)
+
+    if subnet_aggregation:
+        df = aggregate_to_subnet(df, prefix_length=subnet_prefix)
+
+    df = filter_sparse_rows(df)
+    df = impute_zeros(df)
+    df = select_features(df)
+    df = categorize_port(df)
+    df = encode_protocol(df)
+    df = apply_log1p_target(df, target_col=TARGET_COLUMNS)
+
+    return df
+
+
+def preprocess(path: str,
+               filter_outliers: bool = True,
+               subnet_aggregation: bool = False,
+               subnet_prefix: int = 24,
+               fill_missing_features: bool = False) -> pd.DataFrame:
+    """
+    Full preprocessing pipeline starting from a CSV path:
+        load -> standardize column names -> clean -> outlier filtering (optional)
+        -> subnet aggregation (optional) -> sparse row filtering -> zero imputation
+        -> feature selection -> port categorization -> protocol encoding
+        -> log1p target transform
+
+    Args:
+        path                  : Path to CSV file.
+        filter_outliers       : Remove negatives and IQR outliers (default: True).
+        subnet_aggregation    : Aggregate IPs to subnet level (default: False).
+        subnet_prefix         : Subnet mask bits — 16=/16, 24=/24 (default: 24).
+        fill_missing_features : If True, fill any missing NUMERICAL_FEATURES
+                                columns with 0.0 instead of raising an error.
+                                Useful when testing with partial datasets.
+    """
+    df = load_data(path)
+    return preprocess_df(
+        df,
+        filter_outliers=filter_outliers,
+        subnet_aggregation=subnet_aggregation,
+        subnet_prefix=subnet_prefix,
+        fill_missing_features=fill_missing_features,
+    )
+
+
+# =========================
+# DEBUG / STANDALONE RUN
+# =========================
+if __name__ == "__main__":
+    from gnn_config import validate
+    path = validate()
+
+    df = preprocess(path)
+
+    print("Preprocessing done.")
+    print("Shape:", df.shape)
+    print(f"Unique Source IPs:      {df['Source IP'].nunique()}")
+    print(f"Unique Destination IPs: {df['Destination IP'].nunique()}")
+    print(f"Total unique nodes:     "
+          f"{pd.concat([df['Source IP'], df['Destination IP']]).nunique()}")
+    print(df.head())
