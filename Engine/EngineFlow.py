@@ -12,7 +12,6 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from sklearn.preprocessing import StandardScaler
-from sklearn.cluster import KMeans
 from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.write_api import SYNCHRONOUS
 
@@ -36,7 +35,8 @@ INFLUX_BUCKET = os.getenv("INFLUX_BUCKET", "timestamp")
 
 if not INFLUX_TOKEN:
     raise RuntimeError(
-        "INFLUX_TOKEN is not set."
+        "INFLUX_TOKEN is not set. Add it to your .env file at the "
+        "project root (see .env.example)."
     )
 
 
@@ -297,36 +297,51 @@ with torch.no_grad():
     MU_ALL, _ = model.encode(X)   # (N_real_rows, latent_dim) - real data's own encoding
 MU_ALL = MU_ALL.numpy()
 
-N_PROFILES = 8
-_profile_km = KMeans(n_clusters=N_PROFILES, n_init=10, random_state=0).fit(MU_ALL)
-# Centroids live in the SAME latent space model.decode() was trained to
-# consume (z = mu + eps*std during training) - sampling near a real
-# centroid is, if anything, MORE in-distribution than fix #1's plain
-# torch.randn(1, latent_dim), not a separate/competing change.
-PROFILE_CENTROIDS = torch.tensor(_profile_km.cluster_centers_, dtype=torch.float32)
+# ---------------------------------------------------------------------
+# IP identity centroids (per-IP, not shared clusters)
+# ---------------------------------------------------------------------
+# Previously this used N_PROFILES=8 KMeans clusters, so many DIFFERENT
+# Src IPs shared the exact same centroid - that caps how much of the
+# generated feature variance can ever be attributed to IP identity,
+# which is exactly what ICC(Source IP -> Flow Bytes/s) measures. Giving
+# every distinct Src IP its own centroid (the mean of that IP's own
+# encoded rows) removes that cap: between-IP separation is now limited
+# only by how differently real IPs actually behaved, not by an
+# arbitrary cluster count.
+#
+# Shrinkage toward the global mean is applied so IPs with very few real
+# rows don't get a centroid that's just noise (an IP with 1-2 samples
+# would otherwise get an overfit, unstable "identity"). IP_SHRINKAGE_K
+# is the effective number of "prior" samples pulling toward the global
+# mean - an IP with N_i real rows gets weight N_i / (N_i + K) on its own
+# empirical mean. Lower K = less shrinkage = more per-IP separation
+# (higher ICC) but noisier for sparse IPs; raise it if generation looks
+# unstable for low-frequency IPs.
+IP_SHRINKAGE_K = 5
 
-# Which profile each real Src IP is historically associated with (majority
-# vote over that IP's own rows). Driven by Src IP only (not Dst IP) -
-# throughput/timing behavior is treated as a property of the sending
-# device, which is the simpler and more defensible assumption for IoT
-# traffic than trying to attribute it to the destination too.
-_ip_profile_df = pd.DataFrame({"ip": df["Src IP"].values, "profile": _profile_km.labels_})
-IP_TO_PROFILE = (
-    _ip_profile_df.groupby("ip")["profile"]
-    .agg(lambda s: s.value_counts().idxmax())
-    .to_dict()
-)
+_global_mu_mean = MU_ALL.mean(axis=0)
 
-print(f"Behavior profiles: {N_PROFILES} clusters over {len(IP_TO_PROFILE)} unique Src IPs")
-for k in range(N_PROFILES):
-    n_ips = sum(1 for v in IP_TO_PROFILE.values() if v == k)
-    print(f"  Profile {k}: {n_ips} IPs")
+_mu_df = pd.DataFrame(MU_ALL)
+_mu_df["ip"] = df["Src IP"].values
+
+IP_CENTROIDS = {}
+for ip, group in _mu_df.groupby("ip"):
+    ip_rows = group.drop(columns="ip").values
+    n_i = len(ip_rows)
+    w = n_i / (n_i + IP_SHRINKAGE_K)
+    IP_CENTROIDS[ip] = w * ip_rows.mean(axis=0) + (1 - w) * _global_mu_mean
+
+IP_CENTROIDS_T = {ip: torch.tensor(v, dtype=torch.float32) for ip, v in IP_CENTROIDS.items()}
+_GLOBAL_MEAN_T = torch.tensor(_global_mu_mean, dtype=torch.float32)
+
+print(f"Behavior profiles: {len(IP_CENTROIDS_T)} per-IP centroids "
+      f"(shrinkage K={IP_SHRINKAGE_K})")
 
 
-def profile_for_ip(ip):
-    """Real IPs (drawn from src_ip_pool, so always in IP_TO_PROFILE) get
-    their historical profile. Fallback exists only for safety."""
-    return IP_TO_PROFILE.get(ip, np.random.randint(N_PROFILES))
+def centroid_for_ip(ip):
+    """Real IPs (drawn from src_ip_pool, so always in IP_CENTROIDS_T) get
+    their own centroid. Fallback exists only for safety."""
+    return IP_CENTROIDS_T.get(ip, _GLOBAL_MEAN_T)
 
 
 # Real empirical (Src IP, Dst IP) pair frequencies - resampling from this
@@ -348,21 +363,33 @@ def sample_real_pair():
 AR_RHO = 0.5   # tune against the real ~0.133 lag-1 autocorrelation target -
                # see the section docstring above for why this is now the
                # ONLY topology-unrelated knob left to adjust for problem #3.
+
+# Scales the AR(1) drift added on top of each IP's centroid. With
+# per-IP centroids now much closer together than the old 8 shared
+# cluster centroids were (many real IPs are behaviorally similar), a
+# full-variance (rho=1-normalized) noise term is more likely to swamp
+# the per-IP signal and drag ICC back down. DRIFT_SCALE < 1 shrinks the
+# noise floor relative to the identity signal, directly trading temporal
+# spread for ICC - raise it back toward 1.0 if lag-1 autocorrelation
+# drops too far below the ~0.133 target while tuning for ICC.
+DRIFT_SCALE = 0.4
+
 _global_z_drift = torch.zeros(latent_dim)
 
 
 def next_flow_z():
     """One step: pick a topologically-realistic (src, dst) pair, and a z
-    that's both IP-behavior-coupled (via that src's profile centroid) and
+    that's both IP-behavior-coupled (via that src's OWN centroid) and
     temporally smooth (via the global AR(1) drift, independent of which
     pair got picked). Returns (src, dst, z)."""
     global _global_z_drift
     src, dst = sample_real_pair()
-    profile = profile_for_ip(src)
+    centroid = centroid_for_ip(src)
     eps = torch.randn(latent_dim)
     _global_z_drift = AR_RHO * _global_z_drift + (1 - AR_RHO ** 2) ** 0.5 * eps
-    z = (PROFILE_CENTROIDS[profile] + _global_z_drift).unsqueeze(0)
+    z = (centroid + DRIFT_SCALE * _global_z_drift).unsqueeze(0)
     return src, dst, z
+
 
 
 # =========================================================
