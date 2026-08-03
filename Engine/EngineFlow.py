@@ -183,9 +183,19 @@ class FlowVAE(nn.Module):
             nn.Linear(256, 128),
             nn.BatchNorm1d(128),
             nn.ReLU(),
-            nn.Linear(128, input_dim),
-            nn.BatchNorm1d(input_dim),
-            nn.ReLU()
+            # NOTE: final layer is intentionally linear, with no ReLU/BatchNorm
+            # after it. The decoder's target is `X` from StandardScaler
+            # (zero-mean, ~half the mass negative for every one of the
+            # input_dim features) - a trailing ReLU made it structurally
+            # impossible to reconstruct any negative standardized value,
+            # which is what was producing the zero-inflation mismatches
+            # (Active Mean/Std never landing on real's exact 0, Flow Bytes/s
+            # zero_pct at 4.8% vs real's 22.6%, etc.). Non-negativity for
+            # genuinely non-negative real-world columns is still enforced
+            # downstream by the postprocess step's clip(lower=0) after
+            # scaler.inverse_transform - that's the correct place for it,
+            # not inside the standardized latent-to-feature mapping.
+            nn.Linear(128, input_dim)
         )
 
     def encode(self, x):
@@ -317,7 +327,29 @@ MU_ALL = MU_ALL.numpy()
 # empirical mean. Lower K = less shrinkage = more per-IP separation
 # (higher ICC) but noisier for sparse IPs; raise it if generation looks
 # unstable for low-frequency IPs.
-IP_SHRINKAGE_K = 5
+#
+# Tuned 2026-07-31: measured ICC(Source IP -> Flow Bytes/s) = 0.312 vs a
+# real target of 0.040, with K=5 and a reported real median per-IP group
+# size of ~8-9 rows. ICC ~= sigma_between^2 / (sigma_between^2 +
+# sigma_within^2), and sigma_between scales with the shrinkage weight
+# w = n / (n + K). Solving the ANOVA-style ratio needed to bring
+# 0.312 -> 0.040 (a ~10.9x reduction in the between/within variance
+# ratio) back out to a target weight w' ~= w / sqrt(10.9) ~= 0.63/3.3 ~=
+# 0.19, then K' = n*(1-w')/w' with n~8.5 gives K' ~= 36. This is a
+# first-order estimate (real per-IP group sizes are heavily skewed -
+# "min/median/max=3/9.0/51240" - so the true ICC integrates over that
+# whole distribution, not just the median), so treat 35 as a starting
+# point and re-run the ICC diagnostic script after regenerating data:
+#   - ICC still above 0.040  -> raise IP_SHRINKAGE_K further (try
+#     roughly doubling it: 70, 140, ...) and re-measure.
+#   - ICC drops below 0.040  -> back off (e.g. bisect between the last
+#     two values tried).
+#   - If lag-1 autocorrelation (tuned separately via AR_RHO, target
+#     ~0.133) drifts noticeably once K changes, DRIFT_SCALE is the
+#     other lever - see its comment below - but change ONE of
+#     {IP_SHRINKAGE_K, DRIFT_SCALE} at a time so you know which knob
+#     moved which metric.
+IP_SHRINKAGE_K = 35
 
 _global_mu_mean = MU_ALL.mean(axis=0)
 
@@ -372,6 +404,13 @@ AR_RHO = 0.5   # tune against the real ~0.133 lag-1 autocorrelation target -
 # noise floor relative to the identity signal, directly trading temporal
 # spread for ICC - raise it back toward 1.0 if lag-1 autocorrelation
 # drops too far below the ~0.133 target while tuning for ICC.
+#
+# Left unchanged (0.4) while IP_SHRINKAGE_K above was raised 5 -> 35:
+# this is the SECONDARY ICC lever. Only touch this one next, and only if
+# after re-measuring ICC with the new IP_SHRINKAGE_K it's still off
+# target AND raising K further would push lag-1 autocorrelation too far
+# from the ~0.133 target - in that case split the correction between the
+# two knobs instead of pushing K alone.
 DRIFT_SCALE = 0.4
 
 _global_z_drift = torch.zeros(latent_dim)
