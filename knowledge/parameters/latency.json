@@ -6,7 +6,8 @@
     "unit": "ms",
     "slice_type":["embb","urllc"],
     "recommended": {
-        "urllc": "0.1-10"
+        "urllc": "0.1-5",
+        "embb" :"5-30"
     },
     "source": {
         "document": "GSMA NG.116"

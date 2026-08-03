@@ -301,9 +301,7 @@ def predict(
     # output layer was never given, it doesn't mask a real error (a
     # genuinely mispredicted node shows up as a large error, not a small
     # overshoot past zero).
-    pred_real[:, 0].clamp_(min=0.0)             # throughput
-    pred_real[:, 1].clamp_(0.0, 2000.0)         # latency proxy (µs)
-    pred_real[:, 2].clamp_(0.0, 2000.0)         # jitter proxy (µs)
+    pred_real = pred_real.clamp(min=0.0)
 
     idx_to_ip = {v: k for k, v in ip_to_idx.items()}
     mask = data.train_mask.cpu().numpy()

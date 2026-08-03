@@ -5,7 +5,10 @@
     "type": "integer",
     "unit": "ms",
     "slice_type": "urllc",
-    "recommended": "0.1-2",
+    "recommended": {
+        "urllc": "0.1-1",
+        "embb" :"5-15"
+    },
     "api_field": "jitter",
     "keywords":[
         "qos",
