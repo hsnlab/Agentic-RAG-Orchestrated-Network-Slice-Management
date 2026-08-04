@@ -10,7 +10,8 @@ AVAILABLE_CATEGORIES = [
     "parameters",
     "standards",
     "defaults",
-    "profiles"
+    "profiles",
+    "informations"
 ]
 
 

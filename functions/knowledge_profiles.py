@@ -1,36 +1,22 @@
-PROFILE_CONFIGS = {
-    "1": ["api"],
-    "2": ["parameters"],
-    "3": ["standards"],
-    "4": ["defaults"],
-    "5": ["profiles"],
-    "6": ["api", "parameters"],
-    "7": ["api", "profiles"],
-    "8": ["api", "defaults"],
-    "9": ["api", "standards"],
-    "10": ["parameters", "standards"],
-    "11": ["parameters", "profiles"],
-    "12": ["parameters", "defaults"],
-    "13": ["standards", "profiles"],
-    "14": ["standards", "defaults"],
-    "15": ["defaults", "profiles"],
-    "16": ["api", "parameters", "standards"],
-    "17": ["api", "parameters", "profiles"],
-    "18": ["api", "parameters", "defaults"],
-    "19": ["api", "standards", "profiles"],
-    "20": ["api", "standards", "defaults"],
-    "21": ["api", "profiles", "defaults"],
-    "22": ["parameters", "standards", "profiles"],
-    "23": ["parameters", "standards", "defaults"],
-    "24": ["parameters", "profiles", "defaults"],
-    "25": ["standards", "profiles", "defaults"],
-    "26": ["api", "parameters", "standards", "defaults"],
-    "27": ["api", "parameters", "standards", "profiles"],
-    "28": ["api", "parameters", "defaults", "profiles"],
-    "29": ["api", "standards", "defaults", "profiles"],
-    "30": ["parameters", "standards", "defaults", "profiles"],
-    "31": ["api", "parameters", "standards", "defaults", "profiles"],
-}
+from itertools import combinations
+
+KNOWLEDGE_FOLDERS = [
+    "api",
+    "parameters",
+    "standards",
+    "defaults",
+    "profiles",
+    "informations",
+]
+
+PROFILE_CONFIGS = {}
+
+index = 1
+
+for r in range(1, len(KNOWLEDGE_FOLDERS) + 1):
+    for combo in combinations(KNOWLEDGE_FOLDERS, r):
+        PROFILE_CONFIGS[str(index)] = list(combo)
+        index += 1
 
 
 def choose_profile():
@@ -42,4 +28,4 @@ def choose_profile():
 
     choice = input("\nChoose profile: ")
 
-    return PROFILE_CONFIGS.get(choice, PROFILE_CONFIGS["31"])
+    return PROFILE_CONFIGS.get(choice, PROFILE_CONFIGS[str(len(PROFILE_CONFIGS))])
