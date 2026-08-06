@@ -35,7 +35,7 @@ INFLUX_BUCKET = os.getenv("INFLUX_BUCKET", "timestamp")
 
 if not INFLUX_TOKEN:
     raise RuntimeError(
-        "INFLUX_TOKEN is not set. Add it to your .env file at the "
+        "INFLUX_TOKEN is not set."
         "project root (see .env.example)."
     )
 
@@ -57,6 +57,23 @@ class InfluxWriter:
             .tag("src_ip", row["Src IP"])
             .tag("dst_ip", row["Dst IP"])
             .tag("protocol", str(row["Protocol"]))
+            # Slice provenance for this flow's Src IP - see section 1b
+            # above (IP_SLICE_MAP / slice_for_ip()). This is the FINAL
+            # slice value itself (one of SLICE_CLASSES, or "Unknown"), NOT
+            # a device-label string - deliberately tagged "slice", not
+            # "label", so it's never mistaken for slice_labeling.py's
+            # DEVICE_LABEL_COLUMN input. Feeding this back in as "Label"
+            # would be wrong: label_slices() re-derives a slice from
+            # Label via keyword-matching/clustering rather than trusting
+            # it verbatim, so a Label value of "eMBB" could get
+            # reassigned to a different slice by that process. This tag
+            # is meant to be read back as the "Slice" column directly
+            # (see preprocessing.preprocess_df's SLICE_COLUMN passthrough)
+            # and trusted as-is, bypassing label_slices() entirely for
+            # rows that already carry it. Written as a tag (not a field)
+            # since it's a low-cardinality categorical value used for
+            # filtering/grouping, matching src_ip/dst_ip/protocol.
+            .tag("slice", row.get("Slice", UNKNOWN_SLICE))
 
             .field("flow_duration", float(row["Flow Duration"]))
             .field("flow_bytes_per_sec", float(row["Flow Byts/s"]))
@@ -93,6 +110,41 @@ df = pd.read_csv(
 )
 
 df = df.replace([np.inf, -np.inf], np.nan).fillna(0)
+
+# =========================================================
+# 1b. SOURCE IP -> SLICE MAP
+# =========================================================
+# Built by `python slice_labeling.py` (with gnn_config.DATA_SOURCE == "csv")
+# from this SAME iot_flows.csv - one slice per real Source IP, via
+# label_slices()'s per-flow clustering fallback (mode across that IP's
+# flows). Since every synthetic flow below is generated from a per-Src-IP
+# latent centroid fit on this same CSV (see IP_CENTROIDS_T further down),
+# a generated flow for a given src_ip is the synthetic twin of that real
+# IP's traffic - so tagging it with that real IP's slice is a real label,
+# not a guess re-derived from synthetic (and therefore less reliable)
+# feature values.
+import json
+
+IP_SLICE_MAP_PATH = BASE_DIR / "ip_slice_map.json"
+UNKNOWN_SLICE = "Unknown"
+
+if IP_SLICE_MAP_PATH.exists():
+    with open(IP_SLICE_MAP_PATH) as f:
+        IP_SLICE_MAP: dict[str, str] = json.load(f)
+    print(f"[EngineFlow] Loaded {len(IP_SLICE_MAP)} Source IP -> Slice "
+          f"entries from {IP_SLICE_MAP_PATH}")
+else:
+    IP_SLICE_MAP = {}
+    print(
+        f"[EngineFlow] WARNING: {IP_SLICE_MAP_PATH} not found - every "
+        f"generated flow will be tagged '{UNKNOWN_SLICE}'. Run "
+        f"`python slice_labeling.py` (with gnn_config.DATA_SOURCE == "
+        f"'csv') once to generate it, then restart this script."
+    )
+
+
+def slice_for_ip(ip: str) -> str:
+    return IP_SLICE_MAP.get(ip, UNKNOWN_SLICE)
 
 # =========================================================
 # 2. KEEP IPs (metadata only)
@@ -183,9 +235,19 @@ class FlowVAE(nn.Module):
             nn.Linear(256, 128),
             nn.BatchNorm1d(128),
             nn.ReLU(),
-            nn.Linear(128, input_dim),
-            nn.BatchNorm1d(input_dim),
-            nn.ReLU()
+            # NOTE: final layer is intentionally linear, with no ReLU/BatchNorm
+            # after it. The decoder's target is `X` from StandardScaler
+            # (zero-mean, ~half the mass negative for every one of the
+            # input_dim features) - a trailing ReLU made it structurally
+            # impossible to reconstruct any negative standardized value,
+            # which is what was producing the zero-inflation mismatches
+            # (Active Mean/Std never landing on real's exact 0, Flow Bytes/s
+            # zero_pct at 4.8% vs real's 22.6%, etc.). Non-negativity for
+            # genuinely non-negative real-world columns is still enforced
+            # downstream by the postprocess step's clip(lower=0) after
+            # scaler.inverse_transform - that's the correct place for it,
+            # not inside the standardized latent-to-feature mapping.
+            nn.Linear(128, input_dim)
         )
 
     def encode(self, x):
@@ -317,7 +379,27 @@ MU_ALL = MU_ALL.numpy()
 # empirical mean. Lower K = less shrinkage = more per-IP separation
 # (higher ICC) but noisier for sparse IPs; raise it if generation looks
 # unstable for low-frequency IPs.
-IP_SHRINKAGE_K = 5
+#
+# Tuned 2026-07-31: measured ICC(Source IP -> Flow Bytes/s) = 0.312 vs a
+# real target of 0.040, with K=5 and a reported real median per-IP group
+# size of ~8-9 rows. ICC ~= sigma_between^2 / (sigma_between^2 +
+# sigma_within^2), and sigma_between scales with the shrinkage weight
+# w = n / (n + K). Solving the ANOVA-style ratio needed to bring
+# 0.312 -> 0.040 (a ~10.9x reduction in the between/within variance
+# ratio) back out to a target weight w' ~= w / sqrt(10.9) ~= 0.63/3.3 ~=
+# 0.19, then K' = n*(1-w')/w' with n~8.5 gives K' ~= 36. This is a
+# first-order estimate (real per-IP group sizes are heavily skewed -
+# "min/median/max=3/9.0/51240" - so the true ICC integrates over that
+# whole distribution, not just the median), so treat 35 as a starting
+# point and re-run the ICC diagnostic script after regenerating data:
+#   - ICC still above 0.040  -> raise IP_SHRINKAGE_K further (try
+#     roughly doubling it: 70, 140, ...) and re-measure.
+#   - ICC drops below 0.040  -> back off (e.g. bisect between the last
+#     two values tried).
+#   - If lag-1 autocorrelation (tuned separately via AR_RHO, target
+#     ~0.133) drifts noticeably once K changes, DRIFT_SCALE is the
+#     other lever - see its comment below - but change ONE of
+IP_SHRINKAGE_K = 35
 
 _global_mu_mean = MU_ALL.mean(axis=0)
 
@@ -372,6 +454,13 @@ AR_RHO = 0.5   # tune against the real ~0.133 lag-1 autocorrelation target -
 # noise floor relative to the identity signal, directly trading temporal
 # spread for ICC - raise it back toward 1.0 if lag-1 autocorrelation
 # drops too far below the ~0.133 target while tuning for ICC.
+#
+# Left unchanged (0.4) while IP_SHRINKAGE_K above was raised 5 -> 35:
+# this is the SECONDARY ICC lever. Only touch this one next, and only if
+# after re-measuring ICC with the new IP_SHRINKAGE_K it's still off
+# target AND raising K further would push lag-1 autocorrelation too far
+# from the ~0.133 target - in that case split the correction between the
+# two knobs instead of pushing K alone.
 DRIFT_SCALE = 0.4
 
 _global_z_drift = torch.zeros(latent_dim)
@@ -442,7 +531,12 @@ output_cols = [
     "Active Mean",
     "Active Std",
     "Idle Mean",
-    "Idle Std"
+    "Idle Std",
+    "Slice"   # see section 1b - not a real CICFlowMeter column; dropped
+              # from the LOCAL CSV write below (via .drop()) so that file
+              # keeps the original schema, but kept here so it survives
+              # into the dict passed to influx.save_flows(), which needs
+              # it to set the "slice" tag.
 ]
 
 # =========================================================
@@ -476,6 +570,13 @@ while state.running:
     df_row["Src IP"] = src_ip
     df_row["Dst IP"] = dst_ip
 
+    # ---------------- SLICE LABEL ----------------
+    # See section 1b - this is the same slice the real src_ip's flows in
+    # iot_flows.csv were assigned (SLICE_COLUMN itself, not a device
+    # label to re-derive from), not something re-derived from this
+    # synthetic row's own (noisier) feature values.
+    df_row["Slice"] = slice_for_ip(src_ip)
+
     # ---------------- POSTPROCESS ----------------
     df_row["Protocol"] = df_row["Protocol"].round().clip(0, 255)
 
@@ -500,7 +601,9 @@ while state.running:
     df_row = df_row[output_cols]
 
     # ---------------- SAVE ----------------
-    df_row.to_csv(
+    # Local CSV keeps the original CICFlowMeter-style schema - Slice isn't
+    # part of that, it's metadata for the Influx path only (see section 1b).
+    df_row.drop(columns=["Slice"]).to_csv(
         output_file,
         mode="a",
         header=write_header,

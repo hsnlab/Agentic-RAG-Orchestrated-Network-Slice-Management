@@ -60,6 +60,15 @@ system to consume without already knowing what "Flow IAT Std" means:
         ]
     }
 
+If the loaded checkpoint's slice classification head was actually trained
+(see load_fused_checkpoint's slice_ready return value), the result also
+gets a top-level "slice_classification" block (classes + meanings, same
+self-describing pattern as "targets") and each "predictions" entry gains
+"recommended_slice" (str), "slice_confidence" (float, 0-1), and
+"slice_probabilities" (dict of class -> probability). Omitted entirely -
+not present as null/empty - for checkpoints without a trained slice head,
+so a RAG system can just check for the key's presence.
+
 The "targets" block is written once and describes every field that
 appears in each "predictions" entry - a RAG system (or anyone reading
 this JSON cold) can look up what a field means, its unit, and which raw
@@ -92,6 +101,7 @@ from fusion import load_canonical_df, extract_context_at_indices
 from graph_builder import window_to_graph, build_ip_index, inverse_target_scaler
 from train_gnn import FusedGraphSAGEModel, get_device
 from train_fused import build_lstm_series
+from slice_labeling import SLICE_CLASSES
 
 # NOTE ON CROSS-NETWORK USE:
 # ip_to_idx is rebuilt fresh from the live window below (build_ip_index),
@@ -162,16 +172,42 @@ def _target_meta(col_name: str) -> dict:
     }
 
 
+# Same self-describing-JSON purpose as TARGET_METADATA above, but for the
+# slice classification head's output classes - see slice_labeling.py for
+# how these are derived from training data.
+SLICE_METADATA = {
+    "URLLC": "Ultra-Reliable Low-Latency Communication - safety/control-critical "
+             "traffic needing minimal delay and jitter (e.g. actuators, locks, alarms).",
+    "eMBB": "Enhanced Mobile Broadband - high-throughput traffic such as video/camera streams.",
+    "mMTC": "Massive Machine-Type Communication - large numbers of low-rate, "
+            "delay-tolerant devices such as sensors and telemetry.",
+}
+
+
 def load_fused_checkpoint(save_path: str, device):
     """Reload everything train_fused.py persisted: model weights + config,
     scalers, and the exact settings (window_size, horizon_seconds,
     lstm_checkpoint, lstm_lookback) the model was trained with - so none of
     these have to be re-specified (and possibly mismatched) at inference
     time. Deliberately does NOT reload ip_to_idx - see the module-level note
-    above on why that's rebuilt fresh per inference window instead."""
+    above on why that's rebuilt fresh per inference window instead.
+
+    Returns (model, ckpt, slice_ready):
+      slice_ready - True only if this checkpoint both HAS a slice
+      classification head AND was actually trained with slice-labeled
+      data (ckpt["slice_trained"], set by train_fused.py - see its
+      run_fused_training docstring note on why "the layer exists" and
+      "the layer learned something" aren't the same thing). predict()
+      below only includes slice fields in its output when this is True,
+      so an untrained/meaningless slice_head never silently reaches the
+      RAG looking like a real recommendation.
+    """
     ckpt = torch.load(save_path, map_location=device, weights_only=False)
 
     cfg = ckpt["model_config"]
+    has_slice_head = "num_slice_classes" in cfg
+    num_slice_classes = cfg.get("num_slice_classes", len(SLICE_CLASSES))
+
     # out_channels defaults to 1 for checkpoints saved before multi-target
     # (Bytes/s + latency/jitter proxies) support was added - keeps old
     # single-target checkpoints loadable without a re-train.
@@ -184,12 +220,46 @@ def load_fused_checkpoint(save_path: str, device):
         dropout=cfg["dropout"],
         use_batchnorm=cfg["use_batchnorm"],
         fusion_mode=cfg["fusion_mode"],
+        num_slice_classes=num_slice_classes,
     )
-    model.load_state_dict(ckpt["model_state"])
+
+    state_dict = dict(ckpt["model_state"])
+    if not has_slice_head:
+        # Checkpoint predates the slice classification head: state_dict has
+        # no slice_head.* keys at all (fine with strict=False - they're
+        # simply "missing", left at their random init), but its log_vars
+        # was saved at length out_channels (e.g. 3), while the model built
+        # just above always allocates out_channels+1 (4) now. A straight
+        # load_state_dict would crash on that size mismatch even with
+        # strict=False (which only tolerates missing/extra KEYS, not a
+        # shape mismatch on a key both sides have) - so log_vars is handled
+        # by hand: old regression weights go into the new tensor's first 3
+        # slots, the new 4th (classification) slot keeps its zero-init
+        # default.
+        old_log_vars = state_dict.pop("log_vars", None)
+        model.load_state_dict(state_dict, strict=False)
+        if old_log_vars is not None:
+            with torch.no_grad():
+                model.log_vars[:old_log_vars.shape[0]] = old_log_vars
+        print(f"[predict_fused] '{save_path}' predates slice classification - "
+              f"loaded regression weights only; no slice recommendations will "
+              f"be produced. Re-train with the current train_fused.py for "
+              f"slice output.")
+    else:
+        model.load_state_dict(state_dict)
+
     model.to(device)
     model.eval()
 
-    return model, ckpt
+    slice_ready = has_slice_head and bool(ckpt.get("slice_trained", False))
+    if has_slice_head and not slice_ready:
+        print(f"[predict_fused] '{save_path}' has a slice head but "
+              f"ckpt['slice_trained'] is False (no slice-labeled nodes were "
+              f"seen during training - see train_fused.py's warning at "
+              f"training time) - suppressing slice output rather than "
+              f"returning untrained predictions.")
+
+    return model, ckpt, slice_ready
 
 
 @torch.no_grad()
@@ -201,7 +271,7 @@ def predict(
 ):
     device = get_device()
 
-    model, ckpt = load_fused_checkpoint(save_path, device)
+    model, ckpt, slice_ready = load_fused_checkpoint(save_path, device)
 
     window_size     = ckpt["window_size"]
     horizon_seconds  = ckpt["horizon_seconds"]
@@ -278,7 +348,12 @@ def predict(
     )
     data = data.to(device)
 
-    pred_scaled = model(data.x, data.edge_index, data.context, batch=None)
+    pred_scaled, slice_logits = model(data.x, data.edge_index, data.context, batch=None)
+
+    if slice_ready:
+        slice_classes = ckpt.get("slice_classes", SLICE_CLASSES)
+        slice_probs = torch.softmax(slice_logits, dim=1).cpu()
+        slice_pred_idx = slice_probs.argmax(dim=1)
 
     # All target_cols were log1p'd in preprocessing.py before the target
     # scaler was ever fit on them (see preprocessing.apply_log1p_target,
@@ -301,7 +376,13 @@ def predict(
     # output layer was never given, it doesn't mask a real error (a
     # genuinely mispredicted node shows up as a large error, not a small
     # overshoot past zero).
+<<<<<<< HEAD
     pred_real = pred_real.clamp(min=0.0)
+=======
+    pred_real[:, 0].clamp_(min=0.0)             # throughput
+    pred_real[:, 1].clamp_(0.0, 2000000000.0)         # latency proxy (µs)
+    pred_real[:, 2].clamp_(0.0, 2000000000.0)         # jitter proxy (µs)
+>>>>>>> origin/GNN
 
     idx_to_ip = {v: k for k, v in ip_to_idx.items()}
     mask = data.train_mask.cpu().numpy()
@@ -315,6 +396,13 @@ def predict(
         entry = {"ip": idx_to_ip[int(node_idx)]}
         for i, meta in enumerate(metas):
             entry[meta["key"]] = float(pred_real[node_idx, i])
+        if slice_ready:
+            pred_i = int(slice_pred_idx[node_idx])
+            entry["recommended_slice"] = slice_classes[pred_i]
+            entry["slice_confidence"] = float(slice_probs[node_idx, pred_i])
+            entry["slice_probabilities"] = {
+                name: float(p) for name, p in zip(slice_classes, slice_probs[node_idx])
+            }
         predictions.append(entry)
 
     result = {
@@ -335,9 +423,29 @@ def predict(
         "predictions": predictions,
     }
 
+    if slice_ready:
+        result["slice_classification"] = {
+            "classes": slice_classes,
+            "description": (
+                "Recommended 3GPP-style network slice per node, predicted by "
+                "the same fused model from live traffic features - not "
+                "looked up from any ground-truth label (none exists at "
+                "inference time; training labels came from "
+                "slice_labeling.py's device-type + clustering hybrid). See "
+                "each 'predictions' entry's 'recommended_slice' (top "
+                "predicted class), 'slice_confidence' (that class's softmax "
+                "probability), and 'slice_probabilities' (full distribution) "
+                "- a RAG system deciding how much to trust the "
+                "recommendation for a given node should look at "
+                "slice_confidence, not just the top class."
+            ),
+            "classes_meaning": SLICE_METADATA,
+        }
+
     print(f"\nPredicted next {horizon_seconds if horizon_seconds else window_size} "
           f"{'seconds' if horizon_seconds else 'flows'} of "
-          f"{', '.join(m['key'] for m in metas)} for {len(predictions)} nodes.")
+          f"{', '.join(m['key'] for m in metas)}"
+          f"{' + slice recommendation' if slice_ready else ''} for {len(predictions)} nodes.")
     return result
 
 

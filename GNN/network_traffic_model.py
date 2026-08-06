@@ -26,7 +26,7 @@ Pipeline
 
 Usage
 -----
-# Train directly on IoT data (saves to gnn/output/lstm_weights.pt by default):
+# Train directly on IoT data (saves to gnn/outputs/lstm_weights.pt by default):
     from network_traffic_model import run_pipeline
     run_pipeline(data_path="iot_flows.csv")
 
@@ -373,8 +373,7 @@ def build_next_interval_targets(
     timestamps : 1-D, parseable by pd.to_datetime, SORTED ascending and
                  index-aligned with `values` (preprocessing.clean_data now
                  sorts by Timestamp for exactly this reason).
-    values     : 1-D float array, same length as `timestamps` - whatever
-                 metric you want aggregated (e.g. log1p'd Flow Bytes/s).
+    values     : 1-D float array, same length as `timestamps`
     horizon_seconds : Width of the forecast window (60 = "next minute").
     agg        : "mean" (average rate over the interval), "sum" (total),
                  or "count" (how many flows arrive - a throughput proxy;
@@ -1177,7 +1176,7 @@ if __name__ == "__main__":
     parser.add_argument("--save-path",   type=str,   default=str(gnn_config.OUTPUT_DIR / "lstm_weights.pt"),
                         help="Where to write the trained weights + FCM/"
                              "normalisation calibration (.pt) - required if "
-                             "you'll use this checkpoint with train_fused.py "
+                             "use this checkpoint with train_fused.py "
                              "or predict_fused.py (default: "
                              "gnn/output/lstm_weights.pt). Pass an empty "
                              "string to skip writing a checkpoint.")

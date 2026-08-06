@@ -9,6 +9,8 @@ read from this file automatically.
 
 from pathlib import Path
 
+from slice_labeling import SLICE_COLUMN
+
 # ============================================================
 # EDIT THESE LINES TO SWITCH DATASET / SOURCE
 # ============================================================
@@ -19,8 +21,8 @@ ACTIVE_CSV = "iot_flows.csv"  # only used when DATA_SOURCE == "csv"
 # window, since the model needs an exact number of flows (window_size,
 # 750 by default in train_fused.py/predict_fused.py) rather than
 # "however many happened to land in the last N minutes".
-INFLUX_FLOW_COUNT = 100000
-INFLUX_LOOKBACK_HOURS = 72     # outer time bound so the count query
+INFLUX_FLOW_COUNT = 1000000
+INFLUX_LOOKBACK_HOURS = 144     # outer time bound so the count query
                                 # doesn't have to scan the whole bucket
 
 # EngineFlow.py names a new measurement per run (flow_YYYY_MM_DD_HH_MM).
@@ -32,7 +34,7 @@ INFLUX_LOOKBACK_HOURS = 72     # outer time bound so the count query
 # training to a single run instead - run
 # `python -c "from influx_reader import list_measurements as l; print(l())"`
 # to see what's available.
-ACTIVE_MEASUREMENT = "flow_2026_07_29_10_10"  # None or exact measurement name (python -c "from influx_reader import list_measurements as l; print(l())")
+ACTIVE_MEASUREMENT = "flow_2026_08_06_12_05"  # None or exact measurement name (python -c "from influx_reader import list_measurements as l; print(l())")
 # ============================================================
 
 # Resolved absolute path — do not edit
@@ -48,6 +50,16 @@ DATA_PATH = DATA_DIR / ACTIVE_CSV
 # is run as `python gnn/train_gnn.py` from the repo root or `python
 # train_gnn.py` from inside gnn/ - both land in the same gnn/outputs.
 OUTPUT_DIR = Path(__file__).parent / "outputs"
+
+# Placeholder device/app label used for sources that don't carry real
+# device identity - currently BOTH the CSV (whose real "Label" column is
+# uniformly "No Label" - not real per-device info) and Influx (which has
+# no "Label" column at all). Kept as one named constant so both paths are
+# demonstrably going through the exact same slice_labeling.py code path
+# (the "insufficient device diversity -> per-flow clustering fallback"
+# branch - see label_slices()'s docstring), not two different behaviors
+# that happen to look similar.
+NO_DEVICE_LABEL = "No Label"
 
 
 def validate():
@@ -87,7 +99,7 @@ def get_dataframe(min_flows: int | None = None):
     """
     if DATA_SOURCE == "csv":
         from preprocessing import load_data
-        return load_data(validate())
+        df = load_data(validate())
     elif DATA_SOURCE == "influx":
         from influx_reader import fetch_latest_flows
         n = INFLUX_FLOW_COUNT if min_flows is None else max(INFLUX_FLOW_COUNT, min_flows)
@@ -102,6 +114,34 @@ def get_dataframe(min_flows: int | None = None):
                 "running, INFLUX_LOOKBACK_HOURS is wide enough"
                 "INFLUX_* environment variables point at the right bucket/org."
             )
-        return df
     else:
         raise ValueError(f"Unknown DATA_SOURCE: {DATA_SOURCE!r} (use 'csv' or 'influx')")
+
+    # FALLBACK ONLY - the primary slice signal for Influx data is now the
+    # "Slice" column carried straight through from EngineFlow.py's "slice"
+    # tag (see EngineFlow.py section 1b and preprocessing.preprocess_df's
+    # SLICE_COLUMN passthrough) - that's a real, IP-derived label, not a
+    # re-derived guess, so when it's present preprocess_df() uses it as-is
+    # and never calls label_slices() at all.
+    #
+    # This block only matters if that "Slice" column ISN'T present (e.g.
+    # older Influx measurements written before EngineFlow.py was updated
+    # to tag flows, or influx_reader.py not yet updated to surface the tag
+    # as a column). In that case, preprocess_df() falls through to calling
+    # label_slices(), which needs a "Label" column to even attempt slice
+    # assignment and otherwise no-ops entirely (see its own early-exit +
+    # module docstring) - correct for genuine live/unlabeled traffic, but
+    # was ALSO incorrectly skipping slice labeling for Influx during
+    # training. The real CSV's own "Label" column is itself uniformly
+    # NO_DEVICE_LABEL ("No Label") with no real per-device signal, so
+    # label_slices() was never actually using device identity for CSV
+    # either - it already falls back to clustering individual flows by
+    # traffic profile whenever device diversity is insufficient (a single
+    # constant value trivially qualifies). Stamping the same constant here
+    # makes this fallback path hit that identical clustering fallback
+    # instead of skipping slice labeling outright - lower-signal than a
+    # real "Slice" column, but better than nothing.
+    if SLICE_COLUMN not in df.columns and "Label" not in df.columns:
+        df["Label"] = NO_DEVICE_LABEL
+
+    return df

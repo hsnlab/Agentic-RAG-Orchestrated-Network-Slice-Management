@@ -1,6 +1,8 @@
 import pandas as pd
 import numpy as np
 
+from slice_labeling import SLICE_COLUMN, label_slices
+
 
 # Used features
 # "Fwd IAT Mean" removed — correlation with "Flow IAT Mean" = 1.0 (redundant)
@@ -84,7 +86,7 @@ PORT_LABELS = [0, 1, 2]  # 0=well-known, 1=registered, 2=dynamic
 
 
 def load_data(path: str) -> pd.DataFrame:
-    # Automatically detect separator: try ';' first, then ','. Or force ';' for your file.
+    # Automatically detect separator: try ';' first, then ','. Or force ';'
     with open(path, "r", encoding="utf-8") as f:
         first_line = f.readline()
 
@@ -197,7 +199,9 @@ def select_features(df: pd.DataFrame) -> pd.DataFrame:
     # Port columns are optional — included only if present in the dataset
     port_cols    = [c for c in PORT_COLUMNS if c in df.columns]
     meta_cols    = [c for c in METADATA_COLUMNS if c in df.columns]
-    columns      = STRUCTURAL_COLUMNS + meta_cols + NUMERICAL_FEATURES + port_cols + CATEGORICAL_FEATURES
+    slice_cols   = [SLICE_COLUMN] if SLICE_COLUMN in df.columns else []
+    columns      = (STRUCTURAL_COLUMNS + meta_cols + NUMERICAL_FEATURES + port_cols
+                     + CATEGORICAL_FEATURES + slice_cols)
     missing_cols = [col for col in columns if col not in df.columns]
     if missing_cols:
         raise ValueError(f"Missing columns in dataset: {missing_cols}")
@@ -285,7 +289,8 @@ def preprocess_df(df: pd.DataFrame,
                   filter_outliers: bool = True,
                   subnet_aggregation: bool = False,
                   subnet_prefix: int = 24,
-                  fill_missing_features: bool = False) -> pd.DataFrame:
+                  fill_missing_features: bool = False,
+                  include_slice_label: bool = False) -> pd.DataFrame:
     """
     Same pipeline as preprocess(), but starting from an already-loaded
     DataFrame instead of a CSV path. Use this when the source is
@@ -300,6 +305,21 @@ def preprocess_df(df: pd.DataFrame,
         subnet_prefix         : Subnet mask bits — 16=/16, 24=/24 (default: 24).
         fill_missing_features : If True, fill any missing NUMERICAL_FEATURES
                                 columns with 0.0 instead of raising an error.
+        include_slice_label   : If True, derive a URLLC/eMBB/mMTC "Slice"
+                                column via slice_labeling.label_slices()
+                                (hybrid device-label + clustering — see
+                                slice_labeling.py) and carry it through
+                                select_features(). Training-time only: it
+                                keys off the dataset's device/app "Label"
+                                column, which doesn't exist on live/
+                                unlabeled traffic, so label_slices() no-ops
+                                gracefully if that column is missing rather
+                                than raising — safe to leave True even for
+                                a pipeline that sometimes runs on live data.
+                                Default False so nothing about the existing
+                                two callers (train_gnn.py's non-fused path,
+                                predict_fused.py's inference path) changes
+                                unless they explicitly opt in.
     """
     df = standardize_column_names(df)
 
@@ -317,6 +337,27 @@ def preprocess_df(df: pd.DataFrame,
     if subnet_aggregation:
         df = aggregate_to_subnet(df, prefix_length=subnet_prefix)
 
+    # Must run BEFORE select_features() narrows the column set — the
+    # clustering fallback in label_slices() needs packet-length/flag/
+    # window columns that select_features() would otherwise strip.
+    #
+    # If a Slice column is ALREADY present at this point (e.g. Influx data
+    # read back with EngineFlow.py's "slice" tag already resolved to a
+    # column - see EngineFlow.py section 1b / gnn_config.get_dataframe()),
+    # trust it as-is rather than re-deriving via label_slices(). That
+    # value is the real slice each row's Source IP was assigned from the
+    # CSV it was generated from - re-running label_slices() on it would
+    # instead try to treat it as a device-label string to keyword-match/
+    # cluster, discarding a known-good value for a re-derived guess.
+    # CSV data has no such pre-existing Slice column, so this doesn't
+    # change that path at all.
+    if include_slice_label:
+        if SLICE_COLUMN in df.columns:
+            print(f"[preprocessing] '{SLICE_COLUMN}' column already present "
+                  f"- using it as-is, skipping label_slices() re-derivation.")
+        else:
+            df, _, _ = label_slices(df)
+
     df = filter_sparse_rows(df)
     df = impute_zeros(df)
     df = select_features(df)
@@ -331,13 +372,14 @@ def preprocess(path: str,
                filter_outliers: bool = True,
                subnet_aggregation: bool = False,
                subnet_prefix: int = 24,
-               fill_missing_features: bool = False) -> pd.DataFrame:
+               fill_missing_features: bool = False,
+               include_slice_label: bool = False) -> pd.DataFrame:
     """
     Full preprocessing pipeline starting from a CSV path:
         load -> standardize column names -> clean -> outlier filtering (optional)
-        -> subnet aggregation (optional) -> sparse row filtering -> zero imputation
-        -> feature selection -> port categorization -> protocol encoding
-        -> log1p target transform
+        -> subnet aggregation (optional) -> slice labeling (optional) ->
+        sparse row filtering -> zero imputation -> feature selection ->
+        port categorization -> protocol encoding -> log1p target transform
 
     Args:
         path                  : Path to CSV file.
@@ -347,6 +389,7 @@ def preprocess(path: str,
         fill_missing_features : If True, fill any missing NUMERICAL_FEATURES
                                 columns with 0.0 instead of raising an error.
                                 Useful when testing with partial datasets.
+        include_slice_label   : See preprocess_df's docstring.
     """
     df = load_data(path)
     return preprocess_df(
@@ -355,6 +398,7 @@ def preprocess(path: str,
         subnet_aggregation=subnet_aggregation,
         subnet_prefix=subnet_prefix,
         fill_missing_features=fill_missing_features,
+        include_slice_label=include_slice_label,
     )
 
 
