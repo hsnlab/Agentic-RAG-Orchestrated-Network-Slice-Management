@@ -11,7 +11,7 @@ class EmbbBody(BaseModel):
     userDensity: float = Field(ge=1, le=10000)
     userSpeed: float = Field(ge=1, le=500)
     trafficType: List[str]
-    imsi: List[str]
+    imsi: List[int]
 
 class EmbbRequest(BaseModel):
     endpoint: Literal["/api/v1/sliceInventory/SB/reportSliceParameters/embb"]
@@ -26,7 +26,7 @@ class UrllcBody(BaseModel):
     expDataRateUL: float = Field(ge=1, le=10000)
     expDataRateDL: float = Field(ge=1, le=10000)
     trafficType: List[str]
-    imsi: List[str]
+    imsi: List[int]
 
 class UrllcRequest(BaseModel):
     endpoint: Literal["/api/v1/sliceInventory/SB/reportSliceParameters/urllc"]

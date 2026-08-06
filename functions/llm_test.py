@@ -22,6 +22,10 @@ def generate_slice(user_query: str, traffic_data: dict, top_k: int = 8):
         top_k=top_k
         
     )
+    print("\nRetrieved documents:")
+    for doc in docs:
+        print(f"- {doc['id']}.json")
+    print()
 
     prompt = builder.build(
         user_query,

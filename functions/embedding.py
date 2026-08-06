@@ -154,19 +154,22 @@ for doc in tqdm(documents):
     ).tolist()
 
     metadata = {
-        "category": doc["category"]
-    }
+    "category": doc["category"]
+}
 
-    data = doc["data"]
+data = doc["data"]
 
-    if "slice_type" in data:
-        metadata["slice_type"] = data["slice_type"]
+if "slice_type" in data:
+    metadata["slice_type"] = data["slice_type"]
 
-    if "parameter" in data:
-        metadata["parameter"] = data["parameter"]
+if "slice_types" in data:
+    metadata["slice_types"] = data["slice_types"]
 
-    if "concept" in data:
-        metadata["concept"] = data["concept"]
+if "parameter" in data:
+    metadata["parameter"] = data["parameter"]
+
+if "concept" in data:
+    metadata["concept"] = data["concept"]
 
     collection.add(
         ids=[doc["id"]],

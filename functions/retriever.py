@@ -89,6 +89,46 @@ class KnowledgeRetriever:
 
         return documents
 
+    def retrieve_slice_docs(self, query: str):
+
+        query_lower = query.lower()
+
+        if "urllc" in query_lower:
+            slice_type = "urllc"
+        else:
+            slice_type = "embb"
+
+        query_embedding = self.model.encode(
+            query,
+            normalize_embeddings=True
+        ).tolist()
+
+        results = self.collection.query(
+            query_embeddings=[query_embedding],
+            where={"slice": slice_type}, 
+            n_results=100
+        )
+
+        documents = []
+
+        ids = results["ids"][0]
+        docs = results["documents"][0]
+        metas = results["metadatas"][0]
+        distances = results["distances"][0]
+
+        for idx, doc, meta, dist in zip(ids, docs, metas, distances):
+
+            documents.append({
+                "id": idx,
+                "document": doc,
+                "metadata": meta,
+                "distance": dist
+            })
+
+        print(f"Using {len(documents)} {slice_type.upper()} documents.")
+
+        return documents
+
     ############################################################
 
     def retrieve_api(self, query, top_k=2):
