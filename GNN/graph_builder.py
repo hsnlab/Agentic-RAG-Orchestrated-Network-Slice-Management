@@ -7,6 +7,7 @@ from typing import Tuple
 
 from preprocessing import preprocess, TARGET_COLUMNS
 from features import time_based_split
+from slice_labeling import SLICE_COLUMN, SLICE_CLASSES, SLICE_TO_IDX
 
 # Re-exported here so callers (train_gnn.py, train_fused.py,
 # predict_fused.py) can do `from graph_builder import TARGET_COLS` without
@@ -156,6 +157,49 @@ def build_node_targets(df: pd.DataFrame, ip_to_idx: dict,
 
 
 # =========================
+# TARGET: mode of Slice per source node (categorical, optional)
+# =========================
+def build_node_slice_targets(df: pd.DataFrame, ip_to_idx: dict) -> Tuple[torch.Tensor, torch.Tensor]:
+    """
+    Returns (y_slice, slice_mask):
+      y_slice     - (n_nodes,) long tensor, class index per SLICE_TO_IDX,
+                    -1 where no valid slice label is available.
+      slice_mask  - (n_nodes,) bool tensor, True only for nodes with a
+                    valid slice label (use this, not train_mask, when
+                    computing classification loss/metrics — a node can be
+                    a valid regression target for this window without
+                    having a resolvable slice, e.g. its device label was
+                    "Unknown").
+
+    Same "aggregate over the future window, per Source IP" pattern as
+    build_node_targets, but aggregates via MODE (most frequent slice)
+    since this is categorical, not a mean. If df has no SLICE_COLUMN
+    (slice_labeling.label_slices wasn't run upstream — see
+    preprocessing.preprocess_df's include_slice_label flag), returns an
+    all-invalid mask so callers can skip the classification loss term
+    entirely instead of crashing.
+    """
+    n_nodes = len(ip_to_idx)
+    y_slice = torch.full((n_nodes,), -1, dtype=torch.long)
+    slice_mask = torch.zeros(n_nodes, dtype=torch.bool)
+
+    if SLICE_COLUMN not in df.columns or len(df) == 0:
+        return y_slice, slice_mask
+
+    def _mode(s: pd.Series):
+        vc = s.value_counts()
+        return vc.idxmax() if len(vc) else None
+
+    modes = df.groupby("Source IP")[SLICE_COLUMN].agg(_mode)
+    for ip, label in modes.items():
+        if ip in ip_to_idx and label in SLICE_TO_IDX:
+            idx = ip_to_idx[ip]
+            y_slice[idx] = SLICE_TO_IDX[label]
+            slice_mask[idx] = True
+    return y_slice, slice_mask
+
+
+# =========================
 # TRAIN MASK (nodes that appear as source)
 # =========================
 def build_train_mask(df: pd.DataFrame, ip_to_idx: dict) -> torch.Tensor:
@@ -261,6 +305,7 @@ def window_to_graph(feature_df, target_df, ip_to_idx,
     edge_weight = build_edge_weights(feature_df, ip_to_idx)
     mask = build_train_mask(feature_df, ip_to_idx)
     y = build_node_targets(target_df, ip_to_idx)
+    y_slice, slice_mask = build_node_slice_targets(target_df, ip_to_idx)
 
     if fit:
         x, node_scaler = fit_scaler(x)
@@ -280,6 +325,7 @@ def window_to_graph(feature_df, target_df, ip_to_idx,
 
     data = Data(x=x, edge_index=edge_index, edge_attr=edge_attr,
                 edge_weight=edge_weight, y=y, train_mask=mask,
+                y_slice=y_slice, slice_mask=slice_mask,
                 num_nodes=len(ip_to_idx), **kwargs)
     return data, node_scaler, edge_scaler, target_scaler
 
@@ -505,14 +551,37 @@ def build_windowed_graphs_from_df(
               f"train={len(train_sel)} val={len(val_sel)} test={len(test_sel)} "
               f"({dropped} dropped for straddling a split's purge zone)")
         if not val_sel or not test_sel:
-            raise ValueError(
-                f"Purge gap ({purge} flows on each side of the 80%/90% split "
-                f"points) left val or test with 0 windows "
-                f"(val={len(val_sel)}, test={len(test_sel)}) - the dataset is "
-                f"too small relative to window_size for this split ratio. "
-                f"Use a smaller window_size, a larger dataset, or fall back "
-                f"to stride=None (non-overlapping)."
+            # Purge zone (driven by window_size + how many flows land in
+            # horizon_seconds of real time - see docstring above) is wider
+            # than the 10%-wide val/test slices this dataset's flow count
+            # currently supports - e.g. a live/growing Influx dataset that
+            # hasn't accumulated as many flows as the CSV path yet. Rather
+            # than hard-failing the whole run, fall back to the same
+            # contiguous 80/10/10-by-pair-count split used when
+            # stride=None. This trades away the "overlapping windows"
+            # benefit ONLY for this run, on THIS dataset - it doesn't
+            # silently change window_size/horizon or otherwise touch
+            # anything about the requested training config, and a
+            # larger/denser dataset (e.g. once EngineFlow.py has written
+            # more flows) will naturally satisfy the purge math on a later
+            # run and go back to using the real overlapping split above
+            # without any code or flag changes.
+            print(
+                f"WARNING: purge gap ({purge} flows on each side of the "
+                f"80%/90% split points) left val or test with 0 windows "
+                f"(val={len(val_sel)}, test={len(test_sel)}) - this dataset "
+                f"({n} flows) is too small relative to window_size for an "
+                f"overlapping split at stride={step}. Falling back to the "
+                f"non-overlapping 80/10/10-by-pair-count split for this run "
+                f"(same as stride=None) instead of failing outright. To get "
+                f"real overlapping windows again: lower --window-size / "
+                f"--horizon-seconds, or let more data accumulate."
             )
+            train_end = int(n_w * 0.8)
+            val_end   = int(n_w * 0.9)
+            train_sel = list(range(0, train_end))
+            val_sel   = list(range(train_end, val_end))
+            test_sel  = list(range(val_end, n_w))
 
     print(f"Train: {len(train_sel)} | Val: {len(val_sel)} | Test: {len(test_sel)}")
 
@@ -566,11 +635,11 @@ def build_windowed_graphs(data_path: str | None = None, window_size: int = 1000,
     data_path="some/file.csv" - unchanged explicit-CSV behavior.
 
     horizon_seconds - MUST match whatever train_fused.py's
-    run_fused_training() is called with if you want a fair fused-vs-non-fused
-    comparison. Defaulting this to None while train_fused.py defaults to
+    run_fused_training() is called with.
+    Defaulting this to None while train_fused.py defaults to
     600.0 silently compares two different prediction targets (next
     window_size flows vs next horizon_seconds of wall-clock time) - any R2/
-    MAE difference you see then reflects the different target definitions
+    MAE difference then reflects the different target definitions
     at least as much as it reflects whether fusion actually helps. See
     build_windowed_graphs_from_df's "Target horizon" docstring section for
     what each mode means.

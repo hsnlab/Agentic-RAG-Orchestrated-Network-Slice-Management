@@ -30,7 +30,7 @@ from network_traffic_model import TrafficLSTM, _device
 # ──────────────────────────────────────────────────────────────────────────
 
 def load_canonical_df(data_path: str | None = None, filter_outliers: bool = True,
-                       min_flows: int | None = None):
+                       min_flows: int | None = None, label_slices: bool = False):
     """
     preprocess() call both models should derive their data from.
     Returns the dataframe in flow order, ready to feed both:
@@ -60,15 +60,26 @@ def load_canonical_df(data_path: str | None = None, filter_outliers: bool = True
     without depending on gnn_config.INFLUX_FLOW_COUNT, which is tuned for
     training's very different need (a large historical pull to build many
     windows, not one fresh one).
+
+    label_slices - passed through to preprocessing.preprocess_df's
+    include_slice_label. Default False so predict_fused.py (live/unlabeled
+    traffic) and any other existing caller are unaffected; train_fused.py's
+    run_fused_training() passes True explicitly. See
+    preprocessing.preprocess_df's docstring and slice_labeling.py for what
+    this actually does - it's a training-time-only signal derived from the
+    dataset's device/app Label column and no-ops safely if that column
+    isn't present.
     """
     from preprocessing import preprocess, preprocess_df
 
     if data_path is not None:
-        return preprocess(data_path, filter_outliers=filter_outliers)
+        return preprocess(data_path, filter_outliers=filter_outliers,
+                           include_slice_label=label_slices)
 
     import gnn_config
     raw_df = gnn_config.get_dataframe(min_flows=min_flows)
-    return preprocess_df(raw_df, filter_outliers=filter_outliers)
+    return preprocess_df(raw_df, filter_outliers=filter_outliers,
+                          include_slice_label=label_slices)
 
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -154,9 +165,8 @@ def gnn_window_boundaries(
     Parameters
     ----------
     stride : Step between consecutive window closes. Defaults to
-             `gnn_window` (non-overlapping windows). Pass a smaller stride (e.g. 75) if you want
-             overlapping GNN windows for more training samples - common
-             when 750-flow windows leave you with very few windows per
+             `gnn_window` (non-overlapping windows). Pass a smaller stride (e.g. 75) for
+             overlapping GNN windows for more training samples
              dataset.
 
     Any boundary before `lstm_lookback` is dropped (the LSTM has nothing
@@ -184,9 +194,7 @@ def build_gnn_context(
     boundaries : (M,) flow indices where each GNN window closes.
     contexts   : (M, num_hidden // 2) LSTM context, row-aligned with
                  `boundaries`. contexts[k] belongs with the GNN window
-                 covering series[boundaries[k]-gnn_window : boundaries[k]]
-                 (or, for overlapping windows, whatever window your GNN
-                 pipeline built ending at boundaries[k]).
+                 covering series[boundaries[k]-gnn_window : boundaries[k]].
     """
     boundaries = gnn_window_boundaries(
         len(series), gnn_window, lstm_lookback, stride=stride
@@ -298,7 +306,7 @@ class LSTMContextFusion(nn.Module):
 
 
 # ──────────────────────────────────────────────────────────────────────────
-# 4. Example end-to-end wiring (adapt to your actual GNN class)
+# 4. Example end-to-end wiring
 # ──────────────────────────────────────────────────────────────────────────
 
 def example_usage():
@@ -311,8 +319,7 @@ def example_usage():
 
     data_path=None here (same default as everywhere else) means this now
     respects gnn_config.DATA_SOURCE - so running this file directly no
-    longer crashes just because a demo CSV path doesn't exist, and no
-    longer silently ignores your Influx setup if DATA_SOURCE == "influx".
+    longer crashes just because a demo CSV path doesn't exist
     """
     from network_traffic_model import load_model
     from graph_builder import build_windowed_graphs_from_df

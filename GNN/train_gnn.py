@@ -14,6 +14,7 @@ from graph_builder import (
     inverse_target_scaler,
     TARGET_COLS,
 )
+from slice_labeling import SLICE_CLASSES
 
 
 from fusion import LSTMContextFusion
@@ -87,11 +88,30 @@ class FusedGraphSAGEModel(nn.Module):
         model gathers context[batch] internally.
       - evaluating a single ungathered Data object: pass data.context
         (shape (1, ctx_dim)) and batch=None; it's broadcast to all nodes.
+
+    Auxiliary slice classification head
+    ------------------------------------
+    In addition to the `out_channels` regression targets (Bytes/s, IAT
+    Mean, IAT Std), this model also predicts a URLLC/eMBB/mMTC slice
+    class per node, off the same fused embedding — see slice_labeling.py
+    for how the training targets are derived (device-label + clustering
+    hybrid). forward() therefore returns a (reg_out, slice_logits) TUPLE,
+    not a single tensor — every fused=True call site in this file
+    (train_epoch/evaluate/evaluate_detailed) unpacks it accordingly.
+    This is fused-only: GraphSAGEModel (the non-fused model above) is
+    unchanged and still returns a single tensor.
+
+    log_vars is now length out_channels + 1 - one learned uncertainty
+    weight per regression target (indices 0..out_channels-1, same as
+    before) plus one more (index out_channels) for the classification
+    task, so all four objectives are balanced automatically rather than
+    the classification loss being hardcoded to some fixed weight against
+    the three regression losses. See compute_fused_loss.
     """
 
     def __init__(self, in_channels, hidden_channels, out_channels,
                  lstm_context_dim, num_layers=1, dropout=0.1,
-                 use_batchnorm=True, fusion_mode="film"):
+                 use_batchnorm=True, fusion_mode="film", num_slice_classes=3):
         super().__init__()
         self.dropout       = dropout
         self.use_batchnorm = use_batchnorm
@@ -106,11 +126,13 @@ class FusedGraphSAGEModel(nn.Module):
 
         self.fusion = LSTMContextFusion(lstm_context_dim, hidden_channels, mode=fusion_mode)
         self.lin = nn.Linear(hidden_channels, out_channels)
+        self.slice_head = nn.Linear(hidden_channels, num_slice_classes)
 
         # See GraphSAGEModel.log_vars - same uncertainty-weighting
         # mechanism, independent set of learned weights (the fused model
         # may reasonably want a different balance than the non-fused one).
-        self.log_vars = nn.Parameter(torch.zeros(out_channels))
+        # +1 for the classification task - see class docstring above.
+        self.log_vars = nn.Parameter(torch.zeros(out_channels + 1))
 
     def forward(self, x, edge_index, context, batch=None):
         for i, (conv, bn) in enumerate(zip(self.convs, self.bns)):
@@ -124,7 +146,7 @@ class FusedGraphSAGEModel(nn.Module):
         if batch is not None:
             context = context[batch]          # (num_nodes, ctx_dim) per-node gather
         x = self.fusion(x, context)            # context.dim()==1 case handled inside
-        return self.lin(x)
+        return self.lin(x), self.slice_head(x)
 
 # =========================
 # LOSS + METRICS
@@ -163,6 +185,55 @@ def compute_loss(pred, y, mask, log_vars=None):
     #return F.mse_loss(pred[mask], y[mask])
 
 
+def compute_fused_loss(reg_pred, reg_y, mask, slice_logits, slice_y, slice_mask, log_vars=None):
+    """
+    Fused-model loss: the same per-column Huber regression loss as
+    compute_loss (indices 0..n_reg-1 of log_vars), PLUS a cross-entropy
+    slice-classification term (index n_reg of log_vars), combined with
+    the same Kendall-et-al. uncertainty weighting - see compute_loss's
+    docstring for the mechanism.
+
+    slice_mask may be all-False for a given window/batch (e.g. slice
+    labeling wasn't enabled upstream, or every node's device label in
+    this window was "Unknown" - see slice_labeling.py). In that case the
+    classification term is skipped entirely for that window rather than
+    computing cross_entropy on an empty tensor (which would be NaN) -
+    the model still trains on the 3 regression targets as before.
+
+    log_vars=None (what evaluate()/evaluate_detailed() pass) -> plain
+    equal-weight average across whichever terms are actually present,
+    same "stable reported number" reasoning as compute_loss.
+    """
+    p, t = reg_pred[mask], reg_y[mask]
+    n_reg = p.shape[1]
+    reg_losses = [F.huber_loss(p[:, i], t[:, i], delta=0.25) for i in range(n_reg)]
+
+    has_slice = bool(slice_mask.any())
+    if has_slice:
+        ce = F.cross_entropy(slice_logits[slice_mask], slice_y[slice_mask])
+        all_losses = reg_losses + [ce]
+    else:
+        all_losses = reg_losses
+
+    if log_vars is None:
+        return sum(all_losses) / len(all_losses)
+
+    total = 0.0
+    for i, li in enumerate(all_losses):
+        total = total + torch.exp(-log_vars[i]) * li + log_vars[i]
+    return total / len(all_losses)
+
+
+def compute_slice_accuracy(slice_logits, slice_y, slice_mask):
+    """Returns (accuracy, n_valid) over nodes where slice_mask is True, or
+    (None, 0) if there are none in this batch/window."""
+    if not bool(slice_mask.any()):
+        return None, 0
+    preds = slice_logits[slice_mask].argmax(dim=1)
+    correct = (preds == slice_y[slice_mask]).float().mean().item()
+    return correct, int(slice_mask.sum().item())
+
+
 def compute_metrics(pred, y, mask, scaler):
     """
     Returns {target_name: (mae, rmse)} - one pair per column in
@@ -195,10 +266,15 @@ def train_epoch(model, loader, optimizer, grad_clip=0.5, device=None, fused=Fals
             batch = batch.to(device)
         optimizer.zero_grad()
         if fused:
-            out = model(batch.x, batch.edge_index, batch.context, batch.batch)
+            reg_out, slice_logits = model(batch.x, batch.edge_index, batch.context, batch.batch)
+            loss = compute_fused_loss(
+                reg_out, batch.y, batch.train_mask,
+                slice_logits, batch.y_slice, batch.slice_mask,
+                log_vars=model.log_vars,
+            )
         else:
             out = model(batch.x, batch.edge_index)
-        loss = compute_loss(out, batch.y, batch.train_mask, log_vars=model.log_vars)
+            loss = compute_loss(out, batch.y, batch.train_mask, log_vars=model.log_vars)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=grad_clip)
         optimizer.step()
@@ -214,16 +290,25 @@ def train_epoch(model, loader, optimizer, grad_clip=0.5, device=None, fused=Fals
 def evaluate(model, graphs, scaler, device=None, fused=False):
     model.eval()
     all_preds, all_true = [], []
+    all_slice_correct, all_slice_n = 0, 0
     total_loss = 0.0
 
     for data in graphs:
         if device is not None:
             data = data.to(device)
         if fused:
-            out = model(data.x, data.edge_index, data.context, batch=None)
+            out, slice_logits = model(data.x, data.edge_index, data.context, batch=None)
+            loss = compute_fused_loss(
+                out, data.y, data.train_mask,
+                slice_logits, data.y_slice, data.slice_mask,
+            )
+            acc, n_valid = compute_slice_accuracy(slice_logits, data.y_slice, data.slice_mask)
+            if acc is not None:
+                all_slice_correct += acc * n_valid
+                all_slice_n += n_valid
         else:
             out = model(data.x, data.edge_index)
-        loss = compute_loss(out, data.y, data.train_mask)
+            loss = compute_loss(out, data.y, data.train_mask)
         total_loss += loss.item()
 
         all_preds.append(out[data.train_mask])
@@ -231,6 +316,7 @@ def evaluate(model, graphs, scaler, device=None, fused=False):
 
     preds = torch.cat(all_preds)
     true  = torch.cat(all_true)
+    slice_acc = (all_slice_correct / all_slice_n) if all_slice_n > 0 else None
 
     # De-standardized but still log1p-space (apply_expm1=False) - fine for
     # an epoch-to-epoch training signal since every target column was
@@ -257,7 +343,7 @@ def evaluate(model, graphs, scaler, device=None, fused=False):
     rmse = sum(rmse_per_target.values()) / len(TARGET_COLS)
     loss = total_loss / max(len(graphs), 1)
 
-    return loss, mae, rmse, mae_per_target, rmse_per_target
+    return loss, mae, rmse, mae_per_target, rmse_per_target, slice_acc
 
 
 # =========================
@@ -303,7 +389,7 @@ def train_model(model, train_graphs, val_graphs, scaler,
                 pg["lr"] = warmup_lr
 
         train_loss = train_epoch(model, loader, optimizer, grad_clip, device=device, fused=fused)
-        val_loss, val_mae, val_rmse, val_mae_per_target, _ = \
+        val_loss, val_mae, val_rmse, val_mae_per_target, _, val_slice_acc = \
             evaluate(model, val_graphs, scaler, device=device, fused=fused)
 
         if epoch > warmup_epochs:
@@ -316,16 +402,17 @@ def train_model(model, train_graphs, val_graphs, scaler,
         per_target_tag = " | ".join(
             f"{name}: {val_mae_per_target[name]:.4f}" for name in TARGET_COLS
         )
+        slice_tag = f" | Val Slice Acc: {val_slice_acc:.3f}" if val_slice_acc is not None else ""
         print(f"Epoch {epoch:04d} | "
               f"Train Loss: {train_loss:.4f} | "
               f"Val Loss: {val_loss:.4f} | "
               f"Val MAE (avg, log1p): {val_mae:.4f} | "
-              f"[{per_target_tag}]{lr_tag}")
+              f"[{per_target_tag}]{lr_tag}{slice_tag}")
 
         # Effective per-target loss weight = exp(-log_vars[i]) - how much
         # each target's gradient is currently being scaled by in the
         # TRAINING objective (see compute_loss). Printed periodically
-        # (not every epoch, to avoid drowning the line above) so you can
+        # (not every epoch, to avoid drowning the line above)
         # see whether the model is learning to down-weight a noisy target
         # (e.g. Flow IAT Std) relative to the others, or whether the
         # weights stay near 1.0 the whole run (in which case uncertainty
@@ -336,6 +423,8 @@ def train_model(model, train_graphs, val_graphs, scaler,
             weight_tag = " | ".join(
                 f"{name}: {weights[i]:.3f}" for i, name in enumerate(TARGET_COLS)
             )
+            if fused and len(weights) > len(TARGET_COLS):
+                weight_tag += f" | Slice: {weights[len(TARGET_COLS)]:.3f}"
             print(f"           Effective loss weights -> [{weight_tag}]")
 
         if val_loss < best_val_loss:
@@ -358,6 +447,8 @@ def evaluate_detailed(model, graphs, scaler, clip_log1p=50.0, device=None, fused
 
     all_preds = []
     all_true = []
+    all_slice_pred = []
+    all_slice_true = []
     total_loss = 0.0
 
     for data in graphs:
@@ -365,15 +456,21 @@ def evaluate_detailed(model, graphs, scaler, clip_log1p=50.0, device=None, fused
             data = data.to(device)
 
         if fused:
-            out = model(data.x, data.edge_index, data.context, batch=None)
+            out, slice_logits = model(data.x, data.edge_index, data.context, batch=None)
+            total_loss += compute_fused_loss(
+                out, data.y, data.train_mask,
+                slice_logits, data.y_slice, data.slice_mask,
+            ).item()
+            if bool(data.slice_mask.any()):
+                all_slice_pred.append(slice_logits[data.slice_mask].argmax(dim=1))
+                all_slice_true.append(data.y_slice[data.slice_mask])
         else:
             out = model(data.x, data.edge_index)
-
-        total_loss += compute_loss(
-            out,
-            data.y,
-            data.train_mask
-        ).item()
+            total_loss += compute_loss(
+                out,
+                data.y,
+                data.train_mask
+            ).item()
 
         all_preds.append(out[data.train_mask])
         all_true.append(data.y[data.train_mask])
@@ -426,10 +523,33 @@ def evaluate_detailed(model, graphs, scaler, clip_log1p=50.0, device=None, fused
             "frac_clipped_pred": (pl > clip_log1p).float().mean().item(),
         }
 
+    slice_report = None
+    if all_slice_pred:
+        sp = torch.cat(all_slice_pred).cpu()
+        st = torch.cat(all_slice_true).cpu()
+        n = len(sp)
+        overall_acc = (sp == st).float().mean().item()
+        per_class = {}
+        for idx, name in enumerate(SLICE_CLASSES):
+            true_pos  = ((sp == idx) & (st == idx)).sum().item()
+            pred_pos  = (sp == idx).sum().item()
+            actual_pos = (st == idx).sum().item()
+            precision = true_pos / pred_pos if pred_pos > 0 else float("nan")
+            recall    = true_pos / actual_pos if actual_pos > 0 else float("nan")
+            f1 = (2 * precision * recall / (precision + recall)
+                  if precision + recall > 0 and not np.isnan(precision) and not np.isnan(recall)
+                  else float("nan"))
+            per_class[name] = {
+                "precision": precision, "recall": recall, "f1": f1,
+                "support": actual_pos,
+            }
+        slice_report = {"accuracy": overall_acc, "n_labeled_nodes": n, "per_class": per_class}
+
     return {
         "loss": total_loss / max(len(graphs), 1),
         "n_windows": len(graphs),
         "targets": per_target,   # {target_name: {mae, rmse, r2, ...}} - see per_target above
+        "slice": slice_report,   # None if fused=False or no slice-labeled nodes were seen
     }
 
 def print_results(tag, r):
@@ -456,6 +576,15 @@ def print_results(tag, r):
         print(f"    Target mean:    {t['y_mean']:.4f}")
         if t["y_mean"] > 0:
             print(f"    MAE % of mean:  {100*t['mae']/t['y_mean']:.1f}%")
+
+    if r.get("slice") is not None:
+        s = r["slice"]
+        print(f"\n  ---- Slice classification (URLLC/eMBB/mMTC) ----")
+        print(f"    Labeled nodes:  {s['n_labeled_nodes']}")
+        print(f"    Accuracy:       {s['accuracy']:.4f}")
+        for name, m in s["per_class"].items():
+            print(f"    {name:<7} precision={m['precision']:.3f}  "
+                  f"recall={m['recall']:.3f}  f1={m['f1']:.3f}  support={m['support']}")
 
 # =========================
 # MAIN RUN

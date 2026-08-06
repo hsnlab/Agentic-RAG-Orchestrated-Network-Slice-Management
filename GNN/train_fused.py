@@ -40,6 +40,7 @@ import gnn_config
 from network_traffic_model import load_model as load_lstm, load_pn_stats, _build_pn_norm
 from fusion import load_canonical_df
 from graph_builder import build_windowed_graphs_from_df, TARGET_COLS
+from slice_labeling import SLICE_CLASSES, SLICE_TO_IDX
 from train_gnn import (
     FusedGraphSAGEModel, train_model, evaluate_detailed, print_results, get_device,
 )
@@ -114,7 +115,7 @@ def run_fused_training(
     #    -> load_canonical_df reads gnn_config.DATA_SOURCE ("csv" or
     #    "influx") itself. Pass an explicit path here only to override
     #    that for a one-off run against a specific CSV.
-    df = load_canonical_df(data_path, filter_outliers=True)
+    df = load_canonical_df(data_path, filter_outliers=True, label_slices=True)
 
     # 2. LSTM, frozen. Its input series is Pn_norm (FCM+WES+normalize),
     #    NOT raw Flow Bytes/s - see build_lstm_series() docstring.
@@ -155,9 +156,26 @@ def run_fused_training(
         dropout             = dropout,
         use_batchnorm       = True,
         fusion_mode         = fusion_mode,
+        num_slice_classes   = len(SLICE_CLASSES),
     )
     print(f"\nModel parameters: {sum(p.numel() for p in model.parameters()):,}")
     print("\nTraining fused model...")
+
+    # Whether ANY training window had at least one slice-labeled node - if
+    # not (e.g. this run's data had no device/app "Label" column, such as
+    # live-only Influx traffic), the classification term in
+    # compute_fused_loss was skipped on every batch and slice_head never
+    # received a gradient - its weights are still just random init.
+    # Persisted below so predict_fused.py can tell a genuinely-trained
+    # slice head from a structurally-present-but-untrained one, instead of
+    # silently handing the RAG a meaningless "recommended_slice".
+    slice_trained = any(bool(g.slice_mask.any()) for g in train_graphs)
+    if not slice_trained:
+        print("WARNING: no slice-labeled nodes found in any training window - "
+              "the slice classification head will train to nothing meaningful. "
+              "Check that load_canonical_df(..., label_slices=True) actually "
+              "found a 'Label' column (see slice_labeling.py's printed output "
+              "above) if this is unexpected.")
 
     model = train_model(
         model, train_graphs, val_graphs, target_scaler,
@@ -182,6 +200,7 @@ def run_fused_training(
             "lstm_context_dim": ctx_dim,
             "fusion_mode":     fusion_mode,
             "out_channels":    out_channels,
+            "num_slice_classes": len(SLICE_CLASSES),
         },
         "node_scaler":   node_scaler,
         "edge_scaler":   edge_scaler,
@@ -192,6 +211,9 @@ def run_fused_training(
         "lstm_checkpoint": lstm_checkpoint,
         "lstm_lookback":   lstm_lookback,
         "target_cols":     TARGET_COLS,
+        "slice_classes":   SLICE_CLASSES,
+        "slice_to_idx":    SLICE_TO_IDX,
+        "slice_trained":   slice_trained,
     }, save_path)
     print(f"\nSaved fused model to: {save_path}")
     return model, results
@@ -213,7 +235,7 @@ if __name__ == "__main__":
                          help="MUST match what the lstm_checkpoint's run_pipeline() call used.")
     parser.add_argument("--lstm-wes-alpha", type=float, default=0.5,
                          help="MUST match what the lstm_checkpoint's run_pipeline() call used.")
-    parser.add_argument("--window-size", type=int, default=750)
+    parser.add_argument("--window-size", type=int, default=1500)
     parser.add_argument("--horizon-seconds", type=float, default=600.0,
                          help="MUST match train_gnn.py's HORIZON_SECONDS constant for a fair "
                               "fused-vs-non-fused comparison.")
