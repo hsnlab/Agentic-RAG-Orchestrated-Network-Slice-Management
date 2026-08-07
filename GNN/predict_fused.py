@@ -102,6 +102,7 @@ from graph_builder import window_to_graph, build_ip_index, inverse_target_scaler
 from train_gnn import FusedGraphSAGEModel, get_device
 from train_fused import build_lstm_series
 from slice_labeling import SLICE_CLASSES
+from pathlib import Path
 
 # NOTE ON CROSS-NETWORK USE:
 # ip_to_idx is rebuilt fresh from the live window below (build_ip_index),
@@ -444,6 +445,28 @@ def predict(
           f"{' + slice recommendation' if slice_ready else ''} for {len(predictions)} nodes.")
     return result
 
+def split_predictions(result, output_dir):
+
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    common = {
+        "horizon_seconds": result["horizon_seconds"],
+        "window_size": result["window_size"],
+        "targets": result["targets"]
+    }
+
+    for prediction in result["predictions"]:
+
+        single_json = {
+            **common,
+            "prediction": prediction
+        }
+
+        filename = prediction["ip"].replace(".", "_") + ".json"
+
+        with open(output_dir / filename, "w") as f:
+            json.dump(single_json, f, indent=4)
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run inference with the trained fused model.")
@@ -461,7 +484,13 @@ if __name__ == "__main__":
     print(output)
 
     if args.out:
+
         gnn_config.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
         with open(args.out, "w") as f:
             f.write(output)
-        print(f"\nWrote predictions to: {args.out}")
+
+        split_predictions(
+            result,
+            gnn_config.OUTPUT_DIR / "jsonpredictions"
+        )

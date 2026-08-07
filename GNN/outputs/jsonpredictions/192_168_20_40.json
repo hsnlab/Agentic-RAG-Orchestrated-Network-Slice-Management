@@ -1,0 +1,34 @@
+{
+    "horizon_seconds": 600.0,
+    "window_size": 1500,
+    "targets": {
+        "throughput_bytes_per_sec": {
+            "source_column": "Flow Bytes/s",
+            "unit": "bytes/sec",
+            "description": "Predicted average throughput for this node over the forecast horizon."
+        },
+        "latency_proxy": {
+            "source_column": "Flow IAT Mean",
+            "unit": "same units as the raw capture column (microseconds, per CICFlowMeter convention)",
+            "description": "Flow-level latency proxy: mean time between packets in the flow. This is flow-level capture data, not active RTT/one-way-delay probing, so there is no true end-to-end latency measurement - treat this as a relative/comparative signal, not a calibrated network delay."
+        },
+        "jitter_proxy": {
+            "source_column": "Flow IAT Std",
+            "unit": "same units as the raw capture column (microseconds, per CICFlowMeter convention)",
+            "description": "Flow-level jitter: standard deviation of inter-arrival time. RFC 3550 defines jitter as exactly this - the variation in packet spacing."
+        }
+    },
+    "prediction": {
+        "ip": "192.168.20.40",
+        "throughput_bytes_per_sec": 7.929525375366211,
+        "latency_proxy": 43795736.0,
+        "jitter_proxy": 1216324.375,
+        "recommended_slice": "eMBB",
+        "slice_confidence": 0.9997175335884094,
+        "slice_probabilities": {
+            "URLLC": 0.00025132030714303255,
+            "eMBB": 0.9997175335884094,
+            "mMTC": 3.106605799985118e-05
+        }
+    }
+}

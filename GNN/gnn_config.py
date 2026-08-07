@@ -34,7 +34,7 @@ INFLUX_LOOKBACK_HOURS = 144     # outer time bound so the count query
 # training to a single run instead - run
 # `python -c "from influx_reader import list_measurements as l; print(l())"`
 # to see what's available.
-ACTIVE_MEASUREMENT = "flow_2026_08_06_12_05"  # None or exact measurement name (python -c "from influx_reader import list_measurements as l; print(l())")
+ACTIVE_MEASUREMENT = "flow_2026_08_07_10_47"  # None or exact measurement name (python -c "from influx_reader import list_measurements as l; print(l())")
 # ============================================================
 
 # Resolved absolute path — do not edit

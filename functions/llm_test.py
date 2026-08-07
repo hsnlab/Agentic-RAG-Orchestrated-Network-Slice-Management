@@ -12,10 +12,10 @@ from config import OLLAMA_URL, MODEL
 retriever = KnowledgeRetriever()
 builder = PromptBuilder()
 
-MAX_ATTEMPTS = 50
+MAX_ATTEMPTS = 7
 
 
-def generate_slice(user_query: str, traffic_data: dict, top_k: int = 12):
+def generate_slice(user_query: str, traffic_data: dict, top_k: int = 10):
 
     docs = retriever.retrieve(
         query=user_query,
@@ -48,6 +48,7 @@ def generate_slice(user_query: str, traffic_data: dict, top_k: int = 12):
         )
 
         response = r.json()["response"]
+        print(response[:1000])
 
         try:
 
