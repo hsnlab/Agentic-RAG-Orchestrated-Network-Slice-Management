@@ -134,12 +134,13 @@ def build_node_targets(df: pd.DataFrame, ip_to_idx: dict,
     """
     Returns shape (n_nodes, len(target_cols)), column order matching
     target_cols (defaults to graph_builder.TARGET_COLS, i.e.
-    preprocessing.TARGET_COLUMNS: [Flow Bytes/s, Flow IAT Mean (latency
-    proxy), Flow IAT Std (jitter proxy)]).
+    preprocessing.TARGET_COLUMNS: [TotLen Fwd Pkts, TotLen Bwd Pkts,
+    Flow IAT Mean (latency proxy), Flow IAT Std (jitter proxy),
+    Pkt Len Mean, Pkt Len Std, Pkt Len Var]).
 
     Same "mean over the future window, per Source IP" aggregation
     previously used for Flow Bytes/s alone - extended to every target
-    column so latency/jitter get identical treatment (same window, same
+    column so all seven get identical treatment (same window, same
     aggregation, same scaler machinery) rather than a bespoke path.
     An empty target_df (predict_fused.py's inference-time placeholder)
     still produces an all-zero (n_nodes, len(target_cols)) tensor, same
