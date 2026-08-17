@@ -1,7 +1,7 @@
 """
 slice_labeling.py
 ==================
-Derives a 3-class network-slice label (URLLC / eMBB / mMTC) for each flow,
+Derives a 2-class network-slice label (URLLC / eMBB) for each flow,
 so it can be trained as an auxiliary classification target alongside the
 existing throughput/latency/jitter regression targets (see
 preprocessing.TARGET_COLUMNS) and handed to the RAG orchestrator alongside
@@ -23,10 +23,10 @@ using two signals combined (Option D from the original discussion):
      place). Unrecognized device types are grouped by their AGGREGATE
      traffic profile (throughput, IAT, packet size, window size, flag
      counts - a richer feature set than the 3 regression targets alone)
-     and clustered into 3 groups with k-means. Each cluster is then mapped
+     and clustered into 2 groups with k-means. Each cluster is then mapped
      to whichever slice its centroid's throughput/latency/jitter profile
      best matches (3GPP-style: eMBB = highest throughput, URLLC = lowest
-     latency+jitter, mMTC = the remainder - low-rate, delay-tolerant).
+     latency+jitter ).
 
 Clustering/keyword-matching happens ONCE PER DEVICE TYPE, not per flow -
 a device's traffic profile is aggregated first, then the whole device type
@@ -71,7 +71,8 @@ from sklearn.preprocessing import StandardScaler
 SLICE_COLUMN = "Slice"          # column name added to the dataframe
 DEVICE_LABEL_COLUMN = "Label"   # raw dataset column this is derived from
 
-SLICE_CLASSES = ["URLLC", "eMBB", "mMTC"]
+SLICE_CLASSES = ["URLLC", "eMBB"]
+
 SLICE_TO_IDX = {name: i for i, name in enumerate(SLICE_CLASSES)}
 IDX_TO_SLICE = {i: name for name, i in SLICE_TO_IDX.items()}
 
@@ -96,19 +97,16 @@ RICH_FEATURE_COLS = [
 # and "alarm" resolves toward the safety-critical interpretation. THESE
 # ARE A STARTING POINT, not a verified mapping for your specific dataset -
 # see MANUAL_OVERRIDES below and the WORKFLOW note at the top of the file.
-DEVICE_KEYWORDS: dict[str, list[str]] = {
+DEVICE_KEYWORDS = {
     "URLLC": [
-        "lock", "alarm", "panic", "actuator", "valve", "brake",
-        "emergency", "robot", "drone", "safety", "control", "plc",
+        "lock", "alarm", "panic", "actuator", "valve",
+        "brake", "emergency", "robot", "drone",
+        "safety", "control", "plc",
     ],
-    "mMTC": [
-        "sensor", "thermostat", "temp", "humid", "motion", "contact",
-        "plug", "switch", "bulb", "light", "meter", "tracker", "beacon",
-        "env", "gps",
-    ],
+
     "eMBB": [
-        "camera", "cam", "video", "stream", "tv", "media", "voip",
-        "audio", "speaker",
+        "camera", "cam", "video", "stream",
+        "tv", "media", "voip", "audio", "speaker",
     ],
 }
 
@@ -117,6 +115,9 @@ DEVICE_KEYWORDS: dict[str, list[str]] = {
 # Keys must match the raw values in the DEVICE_LABEL_COLUMN exactly.
 MANUAL_OVERRIDES: dict[str, str] = {}
 
+def _rank(value: float, reference: pd.Series) -> float:
+    """Return percentile rank in [0, 1]."""
+    return float((reference <= value).mean())
 
 def _match_device_keyword(label: str) -> str | None:
     lower = str(label).lower()
@@ -161,7 +162,6 @@ def _map_centroids_to_slices(
                             defining trait; a cluster having decent
                             throughput too shouldn't disqualify it)
                          2. highest throughput among what's left -> eMBB
-                         3. whatever remains -> mMTC
                        This guarantees every cluster gets a DIFFERENT
                        slice (up to 3 clusters) - the earlier absolute-
                        threshold version tested each cluster against a
@@ -182,26 +182,60 @@ def _map_centroids_to_slices(
     if n <= 1:
         return _classify_by_absolute_threshold(centroids, idx, thresholds)
 
-    remaining = list(range(n))
-    assignment: dict[int, str] = {}
-
-    if "Flow IAT Mean" in idx and "Flow IAT Std" in idx and remaining:
-        urllc_cluster = min(
-            remaining,
-            key=lambda i: centroids[i, idx["Flow IAT Mean"]] + centroids[i, idx["Flow IAT Std"]],
+    if n == 2:
+        assignment = {}
+        throughput = centroids[:, idx["Flow Bytes/s"]]
+        iat_jitter = (
+            centroids[:, idx["Flow IAT Mean"]]
+            + centroids[:, idx["Flow IAT Std"]]
         )
-        assignment[urllc_cluster] = "URLLC"
-        remaining.remove(urllc_cluster)
 
-    if "Flow Bytes/s" in idx and remaining:
-        embb_cluster = max(remaining, key=lambda i: centroids[i, idx["Flow Bytes/s"]])
+        # A két klaszter között normalizálunk.
+        t_min, t_max = throughput.min(), throughput.max()
+        j_min, j_max = iat_jitter.min(), iat_jitter.max()
+
+        t_norm = (
+            (throughput - t_min) / (t_max - t_min)
+            if t_max > t_min
+            else np.zeros(2)
+        )
+
+        j_norm = (
+            (iat_jitter - j_min) / (j_max - j_min)
+            if j_max > j_min
+            else np.zeros(2)
+        )
+
+        # eMBB: elsősorban magas throughput
+        # URLLC: elsősorban alacsony latency + jitter
+        embb_score = (
+            0.7 * t_norm
+            + 0.3 * (1.0 - j_norm)
+        )
+        
+        embb_cluster = int(np.argmax(embb_score))
+        urllc_cluster = 1 - embb_cluster
+
         assignment[embb_cluster] = "eMBB"
-        remaining.remove(embb_cluster)
-
-    for i in remaining:
-        assignment[i] = "mMTC"
+        assignment[urllc_cluster] = "URLLC"
 
     return assignment
+
+def _classify_traffic_profile(
+    throughput: float,
+    iat_mean: float,
+    iat_std: float,
+    reference_df: pd.DataFrame,
+) -> str:
+
+    urllc_score, embb_score = _traffic_slice_scores(
+        throughput,
+        iat_mean,
+        iat_std,
+        reference_df,
+    )
+
+    return "URLLC" if urllc_score >= embb_score else "eMBB"
 
 
 def _classify_by_absolute_threshold(
@@ -223,7 +257,7 @@ def _classify_by_absolute_threshold(
         elif thpt is not None and thpt >= thresholds["throughput_hi"]:
             assignment[i] = "eMBB"
         else:
-            assignment[i] = "mMTC"
+            assignment[i] = "eMBB"
 
     return assignment
 
@@ -245,7 +279,7 @@ def _cluster_and_classify(
     _slice_thresholds) keeps the comparison apples-to-apples: both are
     rank-based, neither is mean-based.
 
-    k defaults to min(3, len(df)) - fewer rows than 3 (e.g. clustering
+    k defaults to min(2, len(df)) - fewer rows than 3 (e.g. clustering
     device-level profiles when only 1-2 devices are unresolved) still
     produces a sensible result rather than erroring.
 
@@ -255,7 +289,7 @@ def _cluster_and_classify(
     explain_slice_assignment (n_members renamed to n_flows by callers).
     """
     if k is None:
-        k = min(3, len(df))
+        k = min(2, len(df))
 
     scaler = StandardScaler()
     X = scaler.fit_transform(df[cols].values)
@@ -280,7 +314,7 @@ def _cluster_and_classify(
 
 
 def _label_slices_by_flow_clustering(
-    df: pd.DataFrame, cols: list[str], random_state: int = 42, n_clusters: int = 3,
+    df: pd.DataFrame, cols: list[str], random_state: int = 42, n_clusters: int = 2,
 ) -> tuple[pd.Series, dict[int, str], pd.DataFrame]:
     """
     Clusters INDIVIDUAL FLOWS directly on their traffic profile (RICH_FEATURE_COLS),
@@ -490,6 +524,41 @@ def explain_slice_assignment(device_profile: pd.DataFrame) -> None:
     print("\nSlice distribution (by flow count):")
     print(device_profile.groupby("assigned_slice")["n_flows"].sum().to_string())
 
+def _traffic_slice_scores(
+    throughput: float,
+    iat_mean: float,
+    iat_std: float,
+    reference_df: pd.DataFrame,
+) -> tuple[float, float]:
+
+    throughput_rank = _rank(
+        throughput,
+        reference_df["Flow Bytes/s"]
+    )
+
+    iat_rank = _rank(
+        iat_mean,
+        reference_df["Flow IAT Mean"]
+    )
+
+    jitter_rank = _rank(
+        iat_std,
+        reference_df["Flow IAT Std"]
+    )
+
+    urllc_score = (
+        0.50 * (1.0 - iat_rank)
+        + 0.35 * (1.0 - jitter_rank)
+        + 0.15 * (1.0 - throughput_rank)
+    )
+
+    embb_score = (
+        0.75 * throughput_rank
+        + 0.15 * iat_rank
+        + 0.10 * jitter_rank
+    )
+
+    return urllc_score, embb_score
 
 if __name__ == "__main__":
     import json
