@@ -2,7 +2,9 @@
 predict_fused.py
 =================
 Inference for the trained fused LSTM+GNN model - one live window in,
-throughput/latency-proxy/jitter-proxy forecasts per node out.
+per-node forecasts of the seven traffic-shape targets in
+preprocessing.TARGET_COLUMNS out (forward/backward byte volume, latency
+proxy, jitter proxy, and packet-length mean/std/variance).
 
 This deliberately mirrors train_fused.py's construction path so the
 inference-time features can never silently drift from what the model
@@ -22,16 +24,25 @@ was trained on:
 Output
 ------
 predict() returns a dict, not a bare list - shaped for a downstream RAG
-system to consume without already knowing what "Flow IAT Std" means:
+system to consume without already knowing what "Flow IAT Std" (or any
+other raw column name) means:
 
     {
         "horizon_seconds": 600.0,
         "window_size": 750,
         "targets": {
-            "throughput_bytes_per_sec": {
-                "source_column": "Flow Bytes/s",
-                "unit": "bytes/sec",
-                "description": "Predicted average throughput ..."
+            "total_fwd_bytes": {
+                "source_column": "TotLen Fwd Pkts",
+                "unit": "bytes",
+                "description": "Predicted total bytes carried in the "
+                                "forward direction over the forecast "
+                                "horizon ..."
+            },
+            "total_bwd_bytes": {
+                "source_column": "TotLen Bwd Pkts",
+                "unit": "bytes",
+                "description": "Predicted total bytes carried in the "
+                                "backward (reply) direction ..."
             },
             "latency_proxy": {
                 "source_column": "Flow IAT Mean",
@@ -47,14 +58,35 @@ system to consume without already knowing what "Flow IAT Std" means:
                 "description": "Flow-level jitter: standard deviation of "
                                 "inter-arrival time (RFC 3550's definition "
                                 "of jitter is exactly this) ..."
+            },
+            "packet_length_mean": {
+                "source_column": "Pkt Len Mean",
+                "unit": "bytes",
+                "description": "Predicted mean packet length within the flow ..."
+            },
+            "packet_length_std": {
+                "source_column": "Pkt Len Std",
+                "unit": "bytes",
+                "description": "Predicted standard deviation of packet "
+                                "length within the flow ..."
+            },
+            "packet_length_variance": {
+                "source_column": "Pkt Len Var",
+                "unit": "bytes^2",
+                "description": "Predicted variance of packet length within "
+                                "the flow ..."
             }
         },
         "predictions": [
             {
                 "ip": "10.0.0.4",
-                "throughput_bytes_per_sec": 1234.5,
+                "total_fwd_bytes": 18234.5,
+                "total_bwd_bytes": 9021.2,
                 "latency_proxy": 987.6,
-                "jitter_proxy": 321.0
+                "jitter_proxy": 321.0,
+                "packet_length_mean": 88.3,
+                "packet_length_std": 41.7,
+                "packet_length_variance": 1739.2
             },
             ...
         ]
@@ -81,9 +113,13 @@ in step.
 
 Flow IAT Mean/Std are flow-level interarrival-time proxies for
 latency/jitter, not measured end-to-end delay - see the "targets" block's
-own descriptions (and preprocessing.TARGET_COLUMNS) for why. This script
-does not convert units, only inverse-transforms the model's log1p/scaled
-output back to the same units the target was built from.
+own descriptions (and preprocessing.TARGET_COLUMNS) for why. "TotLen Fwd
+Pkts" / "TotLen Bwd Pkts" are CICFlowMeter's (slightly misleading) names
+for total BYTES per direction, not a packet count - despite "Pkts" in the
+name, the values (and the TARGET_METADATA unit below) are bytes; see
+preprocessing.TARGET_COLUMNS's own docstring. This script does not
+convert units, only inverse-transforms the model's log1p/scaled output
+back to the same units the target was built from.
 """
 
 from __future__ import annotations
@@ -130,10 +166,26 @@ from pathlib import Path
 # means something on its own, "predicted_flow_iat_std" doesn't unless the
 # reader already knows this codebase's column-naming conventions.
 TARGET_METADATA = {
-    "Flow Bytes/s": {
-        "key": "throughput_bytes_per_sec",
-        "unit": "bytes/sec",
-        "description": "Predicted average throughput for this node over the forecast horizon.",
+    "TotLen Fwd Pkts": {
+        "key": "total_fwd_bytes",
+        "unit": "bytes",
+        "description": (
+            "Predicted total bytes carried in the forward direction "
+            "(originator -> responder) over the forecast horizon. Despite "
+            "the raw column's name (a CICFlowMeter naming quirk - \"TotLen\" "
+            "= total length in bytes, not a packet count), this is a byte "
+            "volume, not a count of packets."
+        ),
+    },
+    "TotLen Bwd Pkts": {
+        "key": "total_bwd_bytes",
+        "unit": "bytes",
+        "description": (
+            "Predicted total bytes carried in the backward direction "
+            "(responder -> originator, i.e. the reply traffic) over the "
+            "forecast horizon. Same \"TotLen\" naming quirk as "
+            "total_fwd_bytes - this is bytes, not a packet count."
+        ),
     },
     "Flow IAT Mean": {
         "key": "latency_proxy",
@@ -155,6 +207,60 @@ TARGET_METADATA = {
             "packet spacing."
         ),
     },
+    "Pkt Len Mean": {
+        "key": "packet_length_mean",
+        "unit": "bytes",
+        "description": (
+            "Predicted mean packet length across all packets (both "
+            "directions) in the flow - a traffic-shape signal distinct from "
+            "total volume (total_fwd_bytes/total_bwd_bytes): a flow can move "
+            "the same total bytes as many small packets or few large ones, "
+            "and this is what tells those apart."
+        ),
+    },
+    "Pkt Len Std": {
+        "key": "packet_length_std",
+        "unit": "bytes",
+        "description": (
+            "Predicted standard deviation of packet length within the flow "
+            "- how uniform or variable packet sizes are (e.g. a mix of "
+            "small control packets and large bulk-data packets shows up as "
+            "high std; a stream of near-identical-size packets as low std)."
+        ),
+    },
+    "Pkt Len Var": {
+        "key": "packet_length_variance",
+        "unit": "bytes^2",
+        "description": (
+            "Predicted variance of packet length within the flow - the "
+            "square of packet_length_std. Predicted by a separate model "
+            "output rather than derived from packet_length_std, so the two "
+            "are not guaranteed to be numerically exact squares of each "
+            "other; treat small discrepancies between them as prediction "
+            "noise, not an error."
+        ),
+    },
+}
+
+
+# Sanity clamp bounds (min, max) applied to inverse-transformed real-unit
+# predictions, keyed by raw target column name - see the clamp block in
+# predict() for why a floor is needed at all (log-space predictions just
+# under log1p(0) expm1 to small negative reals) and why the ceiling exists
+# (guard against a wildly-off log-space prediction blowing up under expm1,
+# not to encode a "real" physical maximum). Every current target is
+# physically non-negative, hence min=0.0 across the board. Missing from
+# this dict -> (0.0, None) fallback in predict() (floor only, no ceiling)
+# so a future TARGET_COLUMNS addition doesn't KeyError here even before
+# someone adds a bespoke bound for it.
+CLAMP_BOUNDS = {
+    "TotLen Fwd Pkts": (0.0, 1e10),           # total bytes/window - generous cap
+    "TotLen Bwd Pkts": (0.0, 1e10),
+    "Flow IAT Mean":   (0.0, 2_000_000_000.0),  # microseconds (~33 min)
+    "Flow IAT Std":    (0.0, 2_000_000_000.0),
+    "Pkt Len Mean":    (0.0, 65535.0),         # bytes - max IP packet size
+    "Pkt Len Std":     (0.0, 65535.0),
+    "Pkt Len Var":     (0.0, 65535.0 ** 2),    # bytes^2
 }
 
 
@@ -371,15 +477,24 @@ def predict(
     # genuinely idle windows rather than dropping them) its log-space
     # prediction can land just barely below log1p(0)=0, which expm1 maps to
     # a small negative real value (e.g. expm1(-0.02) ~= -0.0198). Every
-    # target here (Bytes/s, and the IAT-based latency/jitter proxies) is
-    # physically non-negative, so clip rather than pass a negative value
-    # downstream for any of them -- this respects a constraint the model's
-    # output layer was never given, it doesn't mask a real error (a
-    # genuinely mispredicted node shows up as a large error, not a small
-    # overshoot past zero).
-    pred_real[:, 0].clamp_(min=0.0)             # throughput
-    pred_real[:, 1].clamp_(0.0, 2000000000.0)         # latency proxy (µs)
-    pred_real[:, 2].clamp_(0.0, 2000000000.0)         # jitter proxy (µs)
+    # current target (byte volumes, IAT-based latency/jitter proxies,
+    # packet-length mean/std/variance) is physically non-negative, so clip
+    # rather than pass a negative value downstream for any of them -- this
+    # respects a constraint the model's output layer was never given, it
+    # doesn't mask a real error (a genuinely mispredicted node shows up as
+    # a large error, not a small overshoot past zero).
+    #
+    # Driven by target_cols (this checkpoint's actual saved column order),
+    # not fixed indices -- with 7 targets now instead of 3, hardcoding
+    # pred_real[:, 0]/[:, 1]/[:, 2] would silently clamp the wrong columns
+    # (or leave the last 4 unclamped entirely) the moment TARGET_COLUMNS
+    # changes again.
+    for i, col in enumerate(target_cols):
+        lo, hi = CLAMP_BOUNDS.get(col, (0.0, None))
+        if hi is not None:
+            pred_real[:, i].clamp_(lo, hi)
+        else:
+            pred_real[:, i].clamp_(min=lo)
 
     idx_to_ip = {v: k for k, v in ip_to_idx.items()}
     mask = data.train_mask.cpu().numpy()

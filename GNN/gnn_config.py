@@ -14,7 +14,7 @@ from slice_labeling import SLICE_COLUMN
 # ============================================================
 # EDIT THESE LINES TO SWITCH DATASET / SOURCE
 # ============================================================
-DATA_SOURCE = "csv"          # "csv" or "influx"
+DATA_SOURCE = "influx"          # "csv" or "influx"
 ACTIVE_CSV = "iot_flows.csv"  # only used when DATA_SOURCE == "csv"
 
 # only used when DATA_SOURCE == "influx" — fetched by COUNT, not by time
@@ -22,7 +22,7 @@ ACTIVE_CSV = "iot_flows.csv"  # only used when DATA_SOURCE == "csv"
 # 750 by default in train_fused.py/predict_fused.py) rather than
 # "however many happened to land in the last N minutes".
 INFLUX_FLOW_COUNT = 1000000
-INFLUX_LOOKBACK_HOURS = 144     # outer time bound so the count query
+INFLUX_LOOKBACK_HOURS = 288     # outer time bound so the count query
                                 # doesn't have to scan the whole bucket
 
 # EngineFlow.py names a new measurement per run (flow_YYYY_MM_DD_HH_MM).
@@ -34,7 +34,7 @@ INFLUX_LOOKBACK_HOURS = 144     # outer time bound so the count query
 # training to a single run instead - run
 # `python -c "from influx_reader import list_measurements as l; print(l())"`
 # to see what's available.
-ACTIVE_MEASUREMENT = "flow_2026_08_07_10_47"  # None or exact measurement name (python -c "from influx_reader import list_measurements as l; print(l())")
+ACTIVE_MEASUREMENT = "flow_2026_08_17_11_23"  # None or exact measurement name (python -c "from influx_reader import list_measurements as l; print(l())")
 # ============================================================
 
 # Resolved absolute path — do not edit

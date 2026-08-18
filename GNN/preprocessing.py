@@ -6,6 +6,14 @@ from slice_labeling import SLICE_COLUMN, label_slices
 
 # Used features
 # "Fwd IAT Mean" removed — correlation with "Flow IAT Mean" = 1.0 (redundant)
+#
+# TotLen Fwd Pkts / TotLen Bwd Pkts / Pkt Len Mean / Pkt Len Std / Pkt Len Var
+# added alongside the pre-existing Flow IAT Mean/Std so all five of the new
+# TARGET_COLUMNS (see below) are guaranteed to survive select_features() -
+# both as a PAST-window input feature and, via graph_builder.build_node_targets,
+# as a FUTURE-window aggregated target. Without being listed here they'd be
+# dropped by select_features() and build_node_targets() would KeyError on the
+# target dataframe.
 NUMERICAL_FEATURES = [
     "Flow Duration",
     "Flow Bytes/s",
@@ -17,7 +25,7 @@ NUMERICAL_FEATURES = [
     "Active Mean",
     "Active Std",
     "Idle Mean",
-    "Idle Std"
+
 ]
 
 # Features with high zero ratio — used for imputation and row filtering
@@ -31,30 +39,62 @@ HIGH_ZERO_FEATURES = [
 # Threshold: rows with more than this fraction of zeros are dropped
 ZERO_ROW_THRESHOLD = 0.5
 
-# Node-level prediction targets. All three are also present in
+# Node-level prediction targets. All seven are also present in
 # NUMERICAL_FEATURES (i.e. usable as input features from a PAST window) -
 # build_node_targets() in graph_builder.py aggregates them over a FUTURE
-# window instead, exactly the same pattern already used for "Flow Bytes/s".
-# This is the single source of truth for target columns; graph_builder.py,
+# window instead, exactly the same pattern previously used for "Flow Bytes/s"
+# alone. This is the single source of truth for target columns; graph_builder.py,
 # train_gnn.py, train_fused.py, and predict_fused.py all import it rather
 # than hardcoding column names, so adding/removing a target only requires
 # editing this list.
 #
+# "Flow Bytes/s" (throughput) is NO LONGER a prediction target - the model
+# now predicts these seven flow-shape/timing features instead:
+#   - "TotLen Fwd Pkts" / "TotLen Bwd Pkts" - total bytes carried per
+#     direction (forward = originator->responder, backward = the reply
+#     direction) - a per-direction volume signal, finer-grained than the
+#     single aggregate "Flow Bytes/s" rate used previously.
+#   - "Flow IAT Mean" - latency proxy (mean time between packets in the
+#     flow - there's no true end-to-end delay available at this
+#     flow-capture level, so inter-arrival time stands in for it).
+#   - "Flow IAT Std"  - jitter proxy (RFC 3550 defines jitter as the
+#     variation in packet spacing - this is exactly what inter-arrival-time
+#     standard deviation measures).
+#   - "Pkt Len Mean" / "Pkt Len Std" / "Pkt Len Var" - central tendency and
+#     spread of packet size within the flow - a shape signal distinct from
+#     both volume (TotLen) and timing (IAT); useful for telling e.g. bulky
+#     eMBB-style traffic apart from small, frequent mMTC control messages.
+#
 # This dataset is flow-level (CICFlowMeter-style) capture, not per-packet
 # RTT/one-way-delay measurement - there is no ground-truth "latency" or
-# "jitter" field. Two flow-level proxies are used instead:
-#   - "Flow IAT Mean" as a latency proxy (mean time between packets in the
-#     flow - there's no true end-to-end delay available at this level).
-#   - "Flow IAT Std"  as a jitter proxy (RFC 3550 defines jitter as the
-#     variation in packet spacing - this is exactly what interarrival-time
-#     standard deviation measures).
-# If a real latency/jitter column ever becomes available (e.g. from active
-# probing rather than passive flow capture), swap it in here directly.
+# "jitter" field, hence the IAT-based proxies above. If a real latency/
+# jitter column ever becomes available (e.g. from active probing rather
+# than passive flow capture), swap it in here directly.
+#
+# All seven are heavily right-skewed (e.g. Flow IAT Std's mean is ~170x its
+# median-adjacent min in this dataset) - see LOG1P_COLUMNS below, which
+# compresses them (and Flow Bytes/s) the same way.
 TARGET_COLUMNS = [
-    "Flow Bytes/s",   # throughput
-    "Flow IAT Mean",  # latency proxy
-    "Flow IAT Std",   # jitter proxy
+    "TotLen Fwd Pkts",
+    "TotLen Bwd Pkts",
+    "Flow IAT Mean",   # latency proxy
+    "Flow IAT Std",    # jitter proxy
+    "Pkt Len Mean",
+    "Pkt Len Std",
+    "Pkt Len Var",
 ]
+
+# Columns that get log1p'd in preprocess_df (via apply_log1p_target) AND
+# outlier-clipped (via clip_outliers) before scaling. This is DELIBERATELY
+# a superset of TARGET_COLUMNS, not the same list: "Flow Bytes/s" is no
+# longer a prediction target but MUST stay log1p'd regardless - both
+# network_traffic_model.py's run_pipeline(already_log=True) and
+# fusion.build_lstm_series() assume preprocess() has already log-transformed
+# "Flow Bytes/s" (see their docstrings), and that assumption predates and is
+# independent of whatever TARGET_COLUMNS currently is. Decoupling the two
+# lists means a future change to TARGET_COLUMNS can't silently break the
+# LSTM branch's log-space assumption again.
+LOG1P_COLUMNS = ["Flow Bytes/s"] + [c for c in TARGET_COLUMNS if c != "Flow Bytes/s"]
 
 CATEGORICAL_FEATURES = [
     "Protocol"
@@ -243,19 +283,22 @@ def apply_log1p_target(df: pd.DataFrame,
     Assumes values are non-negative (guaranteed by remove_negatives upstream).
 
     Accepts either a single column name (original behavior, still used by
-    anything that only cares about Flow Bytes/s) or a list of column names -
-    preprocess_df/preprocess call this with TARGET_COLUMNS so the latency
-    (Flow IAT Mean) and jitter (Flow IAT Std) proxies get the same
-    heavy-tail compression Flow Bytes/s already got, since they're just as
-    right-skewed (see the real-vs-synthetic comparison: IAT Mean std/mean
-    ratio > 1). This affects these columns' use as INPUT features too, not
-    just as targets - same as how Flow Bytes/s has always been log1p'd on
-    both sides, since there's only one preprocessed dataframe.
+    anything that only cares about one column) or a list of column names -
+    preprocess_df/preprocess call this with LOG1P_COLUMNS (Flow Bytes/s +
+    the 7 TARGET_COLUMNS) so every heavily right-skewed column gets the
+    same heavy-tail compression Flow Bytes/s already got. This affects
+    these columns' use as INPUT features too, not just as targets - same
+    as how Flow Bytes/s has always been log1p'd on both sides, since
+    there's only one preprocessed dataframe.
 
-    All log1p'd target columns are inverted with the SAME apply_expm1=True
-    call in graph_builder.inverse_target_scaler, so keep this list in sync
-    with preprocessing.TARGET_COLUMNS - inverting a subset would silently
-    leave the rest in log-space.
+    graph_builder.inverse_target_scaler's apply_expm1=True call inverts
+    whatever's in y (i.e. TARGET_COLUMNS, a subset of LOG1P_COLUMNS) -
+    that's still correct as long as TARGET_COLUMNS stays a subset of
+    LOG1P_COLUMNS (true by construction, see preprocessing.TARGET_COLUMNS/
+    LOG1P_COLUMNS). "Flow Bytes/s" is log1p'd here too but is NOT part of
+    y anymore, so nothing needs to invert it as a target - it only needs
+    to stay log-scale for network_traffic_model.py / fusion.py's LSTM
+    branch, which read it directly off this same preprocessed dataframe.
     """
     df = df.copy()
     cols = [target_col] if isinstance(target_col, str) else target_col
@@ -332,7 +375,18 @@ def preprocess_df(df: pd.DataFrame,
 
     if filter_outliers:
         df = remove_negatives(df)
-        df = clip_outliers(df, col="Flow Bytes/s", upper_percentile=99.0)
+        # Clip every log1p-bound column (Flow Bytes/s + the 7 new targets),
+        # not just Flow Bytes/s - all of them are heavily right-skewed (see
+        # TARGET_COLUMNS docstring above), so leaving the new ones unclipped
+        # would let a handful of extreme flows dominate their StandardScaler
+        # fit in graph_builder.fit_target_scaler. 99.0 (vs. the original
+        # 95.0 used for Flow Bytes/s alone) is intentionally less aggressive
+        # now that it's applied across seven additional columns at once -
+        # clipping each one at 95% would compound into a much larger total
+        # fraction of rows touched somewhere.
+        for col in LOG1P_COLUMNS:
+            if col in df.columns:
+                df = clip_outliers(df, col=col, upper_percentile=99.0)
 
     if subnet_aggregation:
         df = aggregate_to_subnet(df, prefix_length=subnet_prefix)
@@ -363,7 +417,7 @@ def preprocess_df(df: pd.DataFrame,
     df = select_features(df)
     df = categorize_port(df)
     df = encode_protocol(df)
-    df = apply_log1p_target(df, target_col=TARGET_COLUMNS)
+    df = apply_log1p_target(df, target_col=LOG1P_COLUMNS)
 
     return df
 

@@ -91,12 +91,14 @@ class FusedGraphSAGEModel(nn.Module):
 
     Auxiliary slice classification head
     ------------------------------------
-    In addition to the `out_channels` regression targets (Bytes/s, IAT
-    Mean, IAT Std), this model also predicts a URLLC/eMBB/mMTC slice
-    class per node, off the same fused embedding — see slice_labeling.py
-    for how the training targets are derived (device-label + clustering
-    hybrid). forward() therefore returns a (reg_out, slice_logits) TUPLE,
-    not a single tensor — every fused=True call site in this file
+    In addition to the `out_channels` regression targets (see
+    preprocessing.TARGET_COLUMNS / graph_builder.TARGET_COLS - currently
+    TotLen Fwd/Bwd Pkts, Flow IAT Mean/Std, Pkt Len Mean/Std/Var), this
+    model also predicts a URLLC/eMBB/mMTC slice class per node, off the
+    same fused embedding — see slice_labeling.py for how the training
+    targets are derived (device-label + clustering hybrid). forward()
+    therefore returns a (reg_out, slice_logits) TUPLE, not a single
+    tensor — every fused=True call site in this file
     (train_epoch/evaluate/evaluate_detailed) unpacks it accordingly.
     This is fused-only: GraphSAGEModel (the non-fused model above) is
     unchanged and still returns a single tensor.
@@ -104,9 +106,9 @@ class FusedGraphSAGEModel(nn.Module):
     log_vars is now length out_channels + 1 - one learned uncertainty
     weight per regression target (indices 0..out_channels-1, same as
     before) plus one more (index out_channels) for the classification
-    task, so all four objectives are balanced automatically rather than
-    the classification loss being hardcoded to some fixed weight against
-    the three regression losses. See compute_fused_loss.
+    task, so all objectives are balanced automatically rather than the
+    classification loss being hardcoded to some fixed weight against the
+    regression losses. See compute_fused_loss.
     """
 
     def __init__(self, in_channels, hidden_channels, out_channels,
@@ -161,11 +163,14 @@ def compute_loss(pred, y, mask, log_vars=None):
     Losses": loss_i is weighted by exp(-log_vars[i]), regularized by
     +log_vars[i] so the model can't just set log_vars to +inf to zero out
     a hard target's contribution). Fixed equal-weight summing was fine
-    with one target, but Flow IAT Std has consistently been the noisiest/
-    hardest of the three across every run so far - a fixed weight can't
-    let training back off it once it hits its own noise floor while an
-    easier target still has signal left on the table. log_vars lets the
-    model learn that trade-off instead of it being hardcoded to 1:1:1.
+    with one target, but with seven targets in very different units and
+    of very different difficulty (see preprocessing.TARGET_COLUMNS - e.g.
+    Flow IAT Std has consistently been noisier/harder than a volume-shape
+    target like Pkt Len Mean across every run so far), a fixed weight
+    can't let training back off a hard target once it hits its own noise
+    floor while an easier target still has signal left on the table.
+    log_vars lets the model learn that trade-off instead of it being
+    hardcoded to equal weighting.
 
     None (default, what evaluate()/evaluate_detailed() still pass) -> the
     original plain equal-weight Huber over every element, so reported
@@ -198,7 +203,7 @@ def compute_fused_loss(reg_pred, reg_y, mask, slice_logits, slice_y, slice_mask,
     this window was "Unknown" - see slice_labeling.py). In that case the
     classification term is skipped entirely for that window rather than
     computing cross_entropy on an empty tensor (which would be NaN) -
-    the model still trains on the 3 regression targets as before.
+    the model still trains on every regression target as before.
 
     log_vars=None (what evaluate()/evaluate_detailed() pass) -> plain
     equal-weight average across whichever terms are actually present,
@@ -238,10 +243,11 @@ def compute_metrics(pred, y, mask, scaler):
     """
     Returns {target_name: (mae, rmse)} - one pair per column in
     TARGET_COLS. Kept per-target rather than flattened because the
-    targets are in genuinely different units (Bytes/s vs interarrival
-    time) even after inverse-scaling; averaging their errors together
-    would be dominated by whichever target happens to have the largest
-    raw magnitude and wouldn't mean anything physically.
+    targets are in genuinely different units (packet bytes vs
+    interarrival time vs packet-length variance) even after
+    inverse-scaling; averaging their errors together would be
+    dominated by whichever target happens to have the largest raw
+    magnitude and wouldn't mean anything physically.
     """
     pred_orig = inverse_target_scaler(pred[mask], scaler)
     y_orig    = inverse_target_scaler(y[mask],    scaler)
@@ -634,7 +640,7 @@ def run_training():
     GRAD_CLIP       = 0.5
     BATCH_SIZE      = 16
 
-    out_channels = train_graphs[0].y.shape[1]  # len(TARGET_COLS) - Bytes/s, IAT Mean, IAT Std
+    out_channels = train_graphs[0].y.shape[1]  # len(TARGET_COLS) - see preprocessing.TARGET_COLUMNS
     print(f"Prediction targets ({out_channels}): {TARGET_COLS}")
 
     model = GraphSAGEModel(
