@@ -79,23 +79,28 @@ _FIELD_COLUMNS = {
     "flow_idle_std":          "Idle Std",
     "flow_bytes_per_sec":     "Flow Bytes/s",
     "flow_packets_per_sec":   "Flow Packets/s",
-    # NOT currently written by EngineFlow.py's InfluxWriter (it computes
-    # these for the VAE and puts them in the CSV output, but the
-    # save_flows() Point never includes them) - mapped here anyway so the
-    # column exists (all NaN -> zero-filled by preprocessing.clean_data())
-    # instead of being missing entirely, which crashed select_features().
-    # Real fix is on the writer side: add
-    #   .field("bwd_iat_mean", float(row["Bwd IAT Mean"]))
-    #   .field("bwd_iat_std", float(row["Bwd IAT Std"]))
-    # to InfluxWriter.save_flows()
-    # this feature is silently constant-zero for synthetic training data.
     "bwd_iat_mean":           "Bwd IAT Mean",
     "bwd_iat_std":            "Bwd IAT Std",
+    # New GNN prediction targets (see preprocessing.TARGET_COLUMNS) -
+    # written by EngineFlow.InfluxWriter.save_flows() as of the fields
+    # added alongside the flow_iat_mean/std ones above. Despite "pkts" in
+    # the field/column name, totlen_fwd_pkts/totlen_bwd_pkts are BYTE
+    # totals, not packet counts - CICFlowMeter's own naming carried
+    # straight through the writer; see EngineFlow.py's InfluxWriter and
+    # predict_fused.py's TARGET_METADATA for the same caveat on the write
+    # and consume sides respectively.
+    "totlen_fwd_pkts":        "TotLen Fwd Pkts",
+    "totlen_bwd_pkts":        "TotLen Bwd Pkts",
+    "pkt_len_mean":           "Pkt Len Mean",
+    "pkt_len_std":            "Pkt Len Std",
+    "pkt_len_var":            "Pkt Len Var",
 }
 _NUMERIC_COLUMNS = [
     "Flow IAT Mean", "Flow IAT Std", "Flow Duration", "Active Mean",
     "Active Std", "Idle Mean", "Idle Std", "Flow Bytes/s", "Flow Packets/s",
     "Bwd IAT Mean", "Bwd IAT Std", "Protocol",
+    "TotLen Fwd Pkts", "TotLen Bwd Pkts",
+    "Pkt Len Mean", "Pkt Len Std", "Pkt Len Var",
 ]
 
 

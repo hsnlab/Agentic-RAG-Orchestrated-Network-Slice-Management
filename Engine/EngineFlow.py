@@ -35,7 +35,7 @@ INFLUX_BUCKET = os.getenv("INFLUX_BUCKET", "timestamp")
 
 if not INFLUX_TOKEN:
     raise RuntimeError(
-        "INFLUX_TOKEN is not set."
+        "INFLUX_TOKEN is not set. Add it to your .env file at the "
         "project root (see .env.example)."
     )
 
@@ -93,6 +93,32 @@ class InfluxWriter:
 
             .field("flow_idle_mean", float(row["Idle Mean"]))
             .field("flow_idle_std", float(row["Idle Std"]))
+
+            # New GNN prediction targets (see preprocessing.TARGET_COLUMNS -
+            # the model now predicts these 5 in addition to Flow IAT
+            # Mean/Std above, not "Flow Bytes/s" anymore). Field names are
+            # the literal snake_case of the CICFlowMeter column name, same
+            # convention as every field above - NOT semantically renamed,
+            # so despite "pkts" in the name, totlen_fwd_pkts/totlen_bwd_pkts
+            # are BYTE totals (CICFlowMeter's own naming quirk - "TotLen" =
+            # total length in bytes - carried straight through). See
+            # predict_fused.py's TARGET_METADATA for the same caveat on the
+            # consumer side.
+            #
+            # influx_reader.py (not part of this pipeline's uploaded files)
+            # needs a matching update to surface these 5 fields back as
+            # "TotLen Fwd Pkts" / "TotLen Bwd Pkts" / "Pkt Len Mean" /
+            # "Pkt Len Std" / "Pkt Len Var" columns - the same rename
+            # gnn_config.get_dataframe()/preprocessing.py assume already
+            # happens for flow_bytes_per_sec -> "Flow Bytes/s" etc. Without
+            # that, DATA_SOURCE="influx" training/inference will fall
+            # through to gnn_config.get_dataframe()'s missing-column
+            # handling for whichever of these aren't present.
+            .field("totlen_fwd_pkts", float(row["TotLen Fwd Pkts"]))
+            .field("totlen_bwd_pkts", float(row["TotLen Bwd Pkts"]))
+            .field("pkt_len_mean", float(row["Pkt Len Mean"]))
+            .field("pkt_len_std", float(row["Pkt Len Std"]))
+            .field("pkt_len_var", float(row["Pkt Len Var"]))
 
             .field("src_port", int(row["Src Port"]))
             .field("dst_port", int(row["Dst Port"]))
@@ -171,6 +197,17 @@ feature_cols = [
     "Active Std",
     "Idle Mean",
     "Idle Std",
+    # New GNN prediction targets (see preprocessing.TARGET_COLUMNS). Added
+    # here so the VAE actually models their joint distribution (with each
+    # other AND with everything above, e.g. TotLen Fwd Pkts <-> Flow
+    # Byts/s) instead of leaving them out of the generator entirely, which
+    # would make DATA_SOURCE="influx" training silently fall back to
+    # gnn_config.get_dataframe()'s missing-column handling for these 5.
+    "TotLen Fwd Pkts",
+    "TotLen Bwd Pkts",
+    "Pkt Len Mean",
+    "Pkt Len Std",
+    "Pkt Len Var",
     "Src Port",
     "Dst Port",
     "Protocol"
@@ -182,7 +219,26 @@ df["Protocol"] = df["Protocol"].astype(float)
 # 4. LOG TRANSFORM
 # =========================================================
 
-log_cols = ["Flow Duration", "Flow Byts/s", "Flow Pkts/s"]
+log_cols = [
+    "Flow Duration", "Flow Byts/s", "Flow Pkts/s",
+    # Same heavy-tail rationale as the 3 above (see this section's
+    # docstring below - without log1p, decoder output collapses toward 0
+    # and post-hoc expm1 blows up multiple orders of magnitude past what
+    # training ever saw). All 5 are strongly right-skewed in this dataset
+    # (e.g. Pkt Len Var's mean is ~140x its typical low value), same
+    # shape that justified log1p'ing them in preprocessing.LOG1P_COLUMNS
+    # on the model-training side of this pipeline - kept consistent here.
+    "TotLen Fwd Pkts", "TotLen Bwd Pkts",
+    "Pkt Len Mean", "Pkt Len Std", "Pkt Len Var",
+]
+# NOTE: Flow/Fwd/Bwd IAT Mean/Std and Active/Idle Mean/Std show comparably
+# heavy tails in the same distribution analysis but are deliberately left
+# OUT of log_cols here, unchanged from before this refactor - that's an
+# existing characteristic of this generator, not something decided as
+# part of adding the 5 columns above, and changing it would change this
+# generator's output for columns nobody asked to touch. Worth a deliberate
+# look separately if those columns' generated values turn out to have the
+# same collapse-then-blowup problem the log_cols above were added to fix.
 
 for col in log_cols:
     df[col] = np.log1p(df[col].clip(lower=0))
@@ -235,19 +291,21 @@ class FlowVAE(nn.Module):
             nn.Linear(256, 128),
             nn.BatchNorm1d(128),
             nn.ReLU(),
-            # NOTE: final layer is intentionally linear, with no ReLU/BatchNorm
-            # after it. The decoder's target is `X` from StandardScaler
-            # (zero-mean, ~half the mass negative for every one of the
-            # input_dim features) - a trailing ReLU made it structurally
-            # impossible to reconstruct any negative standardized value,
-            # which is what was producing the zero-inflation mismatches
-            # (Active Mean/Std never landing on real's exact 0, Flow Bytes/s
-            # zero_pct at 4.8% vs real's 22.6%, etc.). Non-negativity for
-            # genuinely non-negative real-world columns is still enforced
-            # downstream by the postprocess step's clip(lower=0) after
-            # scaler.inverse_transform - that's the correct place for it,
-            # not inside the standardized latent-to-feature mapping.
-            nn.Linear(128, input_dim)
+            # NOTE: final layer is Linear -> BatchNorm, with NO ReLU after
+            # it. BatchNorm1d does NOT clip sign (only ReLU did) - it just
+            # re-centers/re-scales via its own learnable affine params -
+            # so keeping it here (with the ReLU dropped) preserves
+            # negative-value coverage for this StandardScaler-normalized
+            # target while keeping the last layer's output variance
+            # explicitly calibrated during training. Without this
+            # BatchNorm, output variance has no explicit calibration
+            # mechanism and collapses toward the origin instead of
+            # spreading to match the real long tail (visible directly in
+            # the Flow IAT Mean/Std and Flow Duration histograms - real
+            # data has substantial mass out to 10-60M+, synthetic data
+            # piles up almost entirely near 0) - keep this BatchNorm.
+            nn.Linear(128, input_dim),
+            nn.BatchNorm1d(input_dim)
         )
 
     def encode(self, x):
@@ -399,7 +457,14 @@ MU_ALL = MU_ALL.numpy()
 #   - If lag-1 autocorrelation (tuned separately via AR_RHO, target
 #     ~0.133) drifts noticeably once K changes, DRIFT_SCALE is the
 #     other lever - see its comment below - but change ONE of
+#     {IP_SHRINKAGE_K, DRIFT_SCALE} at a time so you know which knob
+#     moved which metric.
 IP_SHRINKAGE_K = 35
+
+IP_SHRINKAGE_N_CAP = 40  # caps effective n so high-volume IPs also get
+# meaningfully shrunk - w=n/(n+K) alone put those IPs' weight at ~0.999
+# regardless of K, since K would need to be in the tens of thousands to
+# touch them, at which point every small IP gets crushed instead.
 
 _global_mu_mean = MU_ALL.mean(axis=0)
 
@@ -410,7 +475,8 @@ IP_CENTROIDS = {}
 for ip, group in _mu_df.groupby("ip"):
     ip_rows = group.drop(columns="ip").values
     n_i = len(ip_rows)
-    w = n_i / (n_i + IP_SHRINKAGE_K)
+    n_eff = min(n_i, IP_SHRINKAGE_N_CAP)
+    w = n_eff / (n_eff + IP_SHRINKAGE_K)
     IP_CENTROIDS[ip] = w * ip_rows.mean(axis=0) + (1 - w) * _global_mu_mean
 
 IP_CENTROIDS_T = {ip: torch.tensor(v, dtype=torch.float32) for ip, v in IP_CENTROIDS.items()}
@@ -461,7 +527,8 @@ AR_RHO = 0.5   # tune against the real ~0.133 lag-1 autocorrelation target -
 # target AND raising K further would push lag-1 autocorrelation too far
 # from the ~0.133 target - in that case split the correction between the
 # two knobs instead of pushing K alone.
-DRIFT_SCALE = 0.4
+DRIFT_SCALE = 1.2  # raised from 0.4: measured ms_within (synthetic) was
+# ~240x smaller than real's, independent of centroid shrinkage.
 
 _global_z_drift = torch.zeros(latent_dim)
 
@@ -478,6 +545,131 @@ def next_flow_z():
     _global_z_drift = AR_RHO * _global_z_drift + (1 - AR_RHO ** 2) ** 0.5 * eps
     z = (centroid + DRIFT_SCALE * _global_z_drift).unsqueeze(0)
     return src, dst, z
+
+
+# =========================================================
+# 7c. DIRECT PER-TARGET IDENTITY BLEND
+# =========================================================
+# WHY THIS EXISTS: IP_CENTROIDS above operates on the VAE's single
+# entangled 32-dim latent space, shared across every feature. One
+# shrinkage weight (IP_SHRINKAGE_K) on that shared space can only hit
+# ONE target ICC well - it was tuned against "Flow Bytes/s" (real ICC
+# ~0.04) back when that was the model's only prediction target. Since
+# then, the GNN's actual prediction targets (preprocessing.TARGET_COLUMNS)
+# has grown to 7 columns whose REAL per-node ICC varies enormously - from
+# ~0 (TotLen Fwd/Bwd Pkts: 0.012 / -0.002) up to ~0.27 (Flow IAT Mean) -
+# and a single shared K structurally cannot reproduce 7 different target
+# ICCs at once (see compare_real_vs_synthetic.ipynb's ICC section for the
+# measured per-column real-vs-synthetic gap that motivated this).
+#
+# Rather than hunting for a better compromise K (impossible by
+# construction - it's one lever for seven different targets), this adds a
+# SEPARATE, DIRECT correction in scaled-feature space (X-space, i.e. after
+# log1p+StandardScaler - the same space model.decode() outputs into),
+# applied ONLY to the 7 target columns, layered on top of everything
+# above: topology (section 7b), temporal drift (AR_RHO/DRIFT_SCALE), and
+# every OTHER feature's existing centroid-based identity signal are all
+# left exactly as they were.
+#
+# MECHANISM: blend each target column of the decoded output toward that
+# Src IP's OWN real per-column mean (in the same X-space), at a fixed
+# weight w:
+#
+#     decoded_final[j] = w * ip_feature_mean[src_ip][j] + (1-w) * decoded_raw[j]
+#
+# DERIVATION of w=0.5: model decoded_raw's between-IP variance as ~0 for
+# these columns (that's the diagnosed bug - measured synthetic ICC was
+# 0.003-0.03 across all 7) and its within-IP variance as ~matching real
+# (order-of-magnitude comparable per compare_real_vs_synthetic.ipynb's
+# per-feature std comparison). ip_feature_mean is a real per-IP mean with
+# near-zero internal shrinkage (see IDENTITY_SHRINKAGE_K below), so it
+# carries close to the REAL between-IP variance for that column, and
+# being deterministic per IP, contributes zero within-IP variance on its
+# own. Under those two assumptions:
+#
+#     ICC(blend) = w^2 * sigma_b,real^2
+#                  / (w^2 * sigma_b,real^2 + (1-w)^2 * sigma_w,real^2)
+#
+# Substituting ICC_real = sigma_b,real^2 / (sigma_b,real^2 + sigma_w,real^2)
+# and solving ICC(blend) = ICC_real for w gives w = 1-w, i.e. w = 0.5 -
+# REGARDLESS of what ICC_real actually is for a given column. That's why
+# ONE blend weight works for all 7 targets simultaneously despite their
+# real ICCs ranging from ~0 to ~0.27: a column with near-zero real ICC has
+# near-zero sigma_b,real^2, so the blend naturally reproduces ~0 no matter
+# what w is; a column with high real ICC gets proportionally more identity
+# signal pulled in. This is a first-order approximation (the two
+# assumptions above won't hold exactly in practice) - re-run
+# compare_real_vs_synthetic.ipynb's ICC section after regenerating data
+# and adjust TARGET_IDENTITY_BLEND_WEIGHT per the result:
+#   - a column's synthetic ICC still noticeably below its real ICC -> raise
+#     the weight (toward 1.0).
+#   - a column's synthetic ICC overshot past its real ICC -> lower the
+#     weight (toward 0.0).
+# A single global weight is a compromise across 7 columns just like
+# IP_SHRINKAGE_K was across 1 - the w=0.5 math above is why that
+# compromise should be far less lossy here than it was for a shared LATENT
+# shrinkage, but it's still not exact per-column control. If tuning ever
+# needs to go further (e.g. one column consistently won't cooperate),
+# TARGET_IDENTITY_BLEND_WEIGHT can be split into a per-column dict the
+# same way IP_SHRINKAGE_K would have needed to be for the old mechanism -
+# just not the first thing to reach for.
+TARGET_IDENTITY_BLEND_WEIGHT = 0.5
+
+# Columns this blend applies to - MUST mirror preprocessing.TARGET_COLUMNS.
+# Kept as a literal list here (not imported) the same way feature_cols/
+# log_cols/output_cols above already mirror preprocessing.py's constants,
+# rather than adding a new cross-package import between Engine/ and GNN/.
+TARGET_BLEND_COLS = [
+    "TotLen Fwd Pkts", "TotLen Bwd Pkts",
+    "Flow IAT Mean", "Flow IAT Std",
+    "Pkt Len Mean", "Pkt Len Std", "Pkt Len Var",
+]
+_target_blend_idx = [feature_cols.index(c) for c in TARGET_BLEND_COLS]
+
+# Deliberately LIGHT internal shrinkage here (vs. IP_SHRINKAGE_K=35 above)
+# - just enough to stabilize IPs with very few real rows (the sparse tail
+# down to min=3 rows/IP per compare_real_vs_synthetic.ipynb's printed ICC
+# group sizes), NOT to control ICC itself - that's
+# TARGET_IDENTITY_BLEND_WEIGHT's job (see derivation above, which assumed
+# ip_feature_mean carries ~real between-IP variance; heavy shrinkage here
+# would violate that assumption and require compensating with a higher
+# blend weight instead).
+IDENTITY_SHRINKAGE_K = 3
+IDENTITY_SHRINKAGE_N_CAP = 40  # same rationale as IP_SHRINKAGE_N_CAP above
+
+_X_np = X.numpy()
+_global_feature_mean = _X_np.mean(axis=0)[_target_blend_idx]
+
+_feat_df = pd.DataFrame(_X_np[:, _target_blend_idx], columns=TARGET_BLEND_COLS)
+_feat_df["ip"] = df["Src IP"].values
+
+FEATURE_IP_MEANS = {}
+for ip, group in _feat_df.groupby("ip"):
+    ip_rows = group.drop(columns="ip").values
+    n_i = len(ip_rows)
+    n_eff = min(n_i, IDENTITY_SHRINKAGE_N_CAP)
+    w_id = n_eff / (n_eff + IDENTITY_SHRINKAGE_K)
+    FEATURE_IP_MEANS[ip] = w_id * ip_rows.mean(axis=0) + (1 - w_id) * _global_feature_mean
+
+print(f"Identity blend: {len(FEATURE_IP_MEANS)} per-IP target-column means "
+      f"(shrinkage K={IDENTITY_SHRINKAGE_K}, blend weight={TARGET_IDENTITY_BLEND_WEIGHT}) "
+      f"for columns {TARGET_BLEND_COLS}")
+
+
+def blend_target_identity(flow_row: np.ndarray, src_ip: str) -> np.ndarray:
+    """
+    flow_row: model.decode(z)'s raw (1, input_dim) output, in X-space
+    (BEFORE scaler.inverse_transform). Mutates and returns flow_row with
+    TARGET_BLEND_COLS pulled toward src_ip's own real per-column mean -
+    see the section 7c docstring above for why w=0.5 reproduces each
+    column's real ICC without needing a per-column weight.
+    """
+    ip_means = FEATURE_IP_MEANS.get(src_ip)
+    if ip_means is None:
+        return flow_row  # unseen IP (shouldn't happen - src comes from REAL_PAIRS)
+    w = TARGET_IDENTITY_BLEND_WEIGHT
+    flow_row[0, _target_blend_idx] = w * ip_means + (1 - w) * flow_row[0, _target_blend_idx]
+    return flow_row
 
 
 
@@ -522,12 +714,17 @@ output_cols = [
     "Flow Duration",
     "Flow Byts/s",
     "Flow Pkts/s",
+    "TotLen Fwd Pkts",  # new GNN prediction target - see feature_cols above
+    "TotLen Bwd Pkts",  # new GNN prediction target - see feature_cols above
     "Flow IAT Mean",
     "Flow IAT Std",
     "Fwd IAT Mean",
     "Fwd IAT Std",
     "Bwd IAT Mean",
     "Bwd IAT Std",
+    "Pkt Len Mean",     # new GNN prediction target - see feature_cols above
+    "Pkt Len Std",      # new GNN prediction target - see feature_cols above
+    "Pkt Len Var",      # new GNN prediction target - see feature_cols above
     "Active Mean",
     "Active Std",
     "Idle Mean",
@@ -559,6 +756,12 @@ while state.running:
 
     with torch.no_grad():
         flow = model.decode(z).numpy()
+
+    # Direct per-target ICC correction - see section 7c above. Must run
+    # BEFORE inverse_transform (blend is derived/calibrated in X-space,
+    # i.e. post-log1p+StandardScaler - the same space decode() outputs
+    # into - not in real units).
+    flow = blend_target_identity(flow, src_ip)
 
     flow = scaler.inverse_transform(flow)
     flow = np.nan_to_num(flow)
