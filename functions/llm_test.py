@@ -12,7 +12,7 @@ from config import OLLAMA_URL, MODEL
 retriever = KnowledgeRetriever()
 builder = PromptBuilder()
 
-MAX_ATTEMPTS = 7
+MAX_ATTEMPTS = 50
 
 
 def generate_slice(user_query: str, traffic_data: dict, top_k: int = 10):
@@ -27,12 +27,53 @@ def generate_slice(user_query: str, traffic_data: dict, top_k: int = 10):
         print(f"- {doc['id']}.json")
     print()
 
+    recommended_slice = (
+    traffic_data
+    .get("slice_classifier", {})
+    .get("recommended_slice")
+)
+
+    if recommended_slice not in ("URLLC", "eMBB"):
+        raise ValueError(
+            f"Invalid recommended_slice: {recommended_slice}"
+        )
+
+    forced_query = f"""
+    {user_query}
+
+    IMPORTANT SLICE SELECTION RULE:
+
+    The input JSON contains a slice_classifier.recommended_slice field.
+
+    Its value is:
+
+    {recommended_slice}
+
+    You MUST use this value as the slice type.
+
+    If the value is "URLLC", you MUST generate the URLLC endpoint.
+
+    If the value is "eMBB", you MUST generate the eMBB endpoint.
+    override, reinterpret, recalculate, or question this value.
+
+    The slice_classifier.recommended_slice value has absolute priority
+    over any other traffic characteristics, retrieved knowledge,
+    simil
+    DO NOT arity results, or your own reasoning.
+
+    Therefore:
+
+    recommended_slice = {recommended_slice}
+
+    The generated endpoint MUST correspond to this slice type.
+    """
+
     prompt = builder.build(
-        user_query,
+        forced_query,
         retrieved_documents=docs,
         predictions=traffic_data
     )
-
+    
     for attempt in range(MAX_ATTEMPTS):
 
         r = requests.post(

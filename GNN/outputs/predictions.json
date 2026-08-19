@@ -2,10 +2,15 @@
   "horizon_seconds": 600.0,
   "window_size": 1500,
   "targets": {
-    "throughput_bytes_per_sec": {
-      "source_column": "Flow Bytes/s",
-      "unit": "bytes/sec",
-      "description": "Predicted average throughput for this node over the forecast horizon."
+    "total_fwd_bytes": {
+      "source_column": "TotLen Fwd Pkts",
+      "unit": "bytes",
+      "description": "Predicted total bytes carried in the forward direction (originator -> responder) over the forecast horizon. Despite the raw column's name (a CICFlowMeter naming quirk - \"TotLen\" = total length in bytes, not a packet count), this is a byte volume, not a count of packets."
+    },
+    "total_bwd_bytes": {
+      "source_column": "TotLen Bwd Pkts",
+      "unit": "bytes",
+      "description": "Predicted total bytes carried in the backward direction (responder -> originator, i.e. the reply traffic) over the forecast horizon. Same \"TotLen\" naming quirk as total_fwd_bytes - this is bytes, not a packet count."
     },
     "latency_proxy": {
       "source_column": "Flow IAT Mean",
@@ -16,645 +21,593 @@
       "source_column": "Flow IAT Std",
       "unit": "same units as the raw capture column (microseconds, per CICFlowMeter convention)",
       "description": "Flow-level jitter: standard deviation of inter-arrival time. RFC 3550 defines jitter as exactly this - the variation in packet spacing."
+    },
+    "packet_length_mean": {
+      "source_column": "Pkt Len Mean",
+      "unit": "bytes",
+      "description": "Predicted mean packet length across all packets (both directions) in the flow - a traffic-shape signal distinct from total volume (total_fwd_bytes/total_bwd_bytes): a flow can move the same total bytes as many small packets or few large ones, and this is what tells those apart."
+    },
+    "packet_length_std": {
+      "source_column": "Pkt Len Std",
+      "unit": "bytes",
+      "description": "Predicted standard deviation of packet length within the flow - how uniform or variable packet sizes are (e.g. a mix of small control packets and large bulk-data packets shows up as high std; a stream of near-identical-size packets as low std)."
+    },
+    "packet_length_variance": {
+      "source_column": "Pkt Len Var",
+      "unit": "bytes^2",
+      "description": "Predicted variance of packet length within the flow - the square of packet_length_std. Predicted by a separate model output rather than derived from packet_length_std, so the two are not guaranteed to be numerically exact squares of each other; treat small discrepancies between them as prediction noise, not an error."
     }
   },
   "predictions": [
     {
-      "ip": "192.168.20.42",
-      "throughput_bytes_per_sec": 13.793782234191895,
-      "latency_proxy": 12006269.0,
-      "jitter_proxy": 6506401.5,
-      "recommended_slice": "eMBB",
-      "slice_confidence": 0.997665524482727,
-      "slice_probabilities": {
-        "URLLC": 0.002150146523490548,
-        "eMBB": 0.997665524482727,
-        "mMTC": 0.00018433626974001527
-      }
-    },
-    {
-      "ip": "192.168.20.19",
-      "throughput_bytes_per_sec": 74.61188507080078,
-      "latency_proxy": 4540719.0,
-      "jitter_proxy": 2516059.5,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9776968955993652,
-      "slice_probabilities": {
-        "URLLC": 0.9776968955993652,
-        "eMBB": 0.02199738658964634,
-        "mMTC": 0.000305758323520422
-      }
-    },
-    {
       "ip": "192.168.20.48",
-      "throughput_bytes_per_sec": 381.1124572753906,
-      "latency_proxy": 1911012.5,
-      "jitter_proxy": 2988778.25,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9956790804862976,
-      "slice_probabilities": {
-        "URLLC": 0.9956790804862976,
-        "eMBB": 0.004113169386982918,
-        "mMTC": 0.00020777058671228588
-      }
+      "total_fwd_bytes": 111.4336166381836,
+      "total_bwd_bytes": 51.925785064697266,
+      "latency_proxy": 5520942.5,
+      "jitter_proxy": 7723427.0,
+      "packet_length_mean": 30.9212703704834,
+      "packet_length_std": 20.984392166137695,
+      "packet_length_variance": 453.2765808105469
+    },
+    {
+      "ip": "192.168.20.42",
+      "total_fwd_bytes": 272.76861572265625,
+      "total_bwd_bytes": 13.938401222229004,
+      "latency_proxy": 13983440.0,
+      "jitter_proxy": 13245165.0,
+      "packet_length_mean": 55.66823196411133,
+      "packet_length_std": 10.550673484802246,
+      "packet_length_variance": 124.07674407958984
     },
     {
       "ip": "192.168.20.43",
-      "throughput_bytes_per_sec": 617.9088745117188,
-      "latency_proxy": 1997261.375,
-      "jitter_proxy": 3083858.25,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9978176355361938,
-      "slice_probabilities": {
-        "URLLC": 0.9978176355361938,
-        "eMBB": 0.002118040109053254,
-        "mMTC": 6.431902875192463e-05
-      }
+      "total_fwd_bytes": 57.87435531616211,
+      "total_bwd_bytes": 20.43596649169922,
+      "latency_proxy": 6206048.5,
+      "jitter_proxy": 5740581.5,
+      "packet_length_mean": 23.425052642822266,
+      "packet_length_std": 13.841209411621094,
+      "packet_length_variance": 205.67030334472656
     },
     {
-      "ip": "18.203.57.224",
-      "throughput_bytes_per_sec": 3.841538906097412,
-      "latency_proxy": 8282828.0,
-      "jitter_proxy": 6997559.5,
-      "recommended_slice": "mMTC",
-      "slice_confidence": 0.9442739486694336,
-      "slice_probabilities": {
-        "URLLC": 0.04179447516798973,
-        "eMBB": 0.013931581750512123,
-        "mMTC": 0.9442739486694336
-      }
-    },
-    {
-      "ip": "8.6.0.1",
-      "throughput_bytes_per_sec": 0.36680230498313904,
-      "latency_proxy": 3089245.0,
-      "jitter_proxy": 2252436.25,
-      "recommended_slice": "eMBB",
-      "slice_confidence": 0.9991673231124878,
-      "slice_probabilities": {
-        "URLLC": 0.00036767247365787625,
-        "eMBB": 0.9991673231124878,
-        "mMTC": 0.0004649916954804212
-      }
-    },
-    {
-      "ip": "192.168.20.12",
-      "throughput_bytes_per_sec": 16.101219177246094,
-      "latency_proxy": 7565437.5,
-      "jitter_proxy": 5592951.0,
-      "recommended_slice": "eMBB",
-      "slice_confidence": 0.9998378753662109,
-      "slice_probabilities": {
-        "URLLC": 0.00014359733904711902,
-        "eMBB": 0.9998378753662109,
-        "mMTC": 1.8421293134451844e-05
-      }
-    },
-    {
-      "ip": "52.222.149.3",
-      "throughput_bytes_per_sec": 0.9052294492721558,
-      "latency_proxy": 51114.67578125,
-      "jitter_proxy": 37140.6875,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.7921119928359985,
-      "slice_probabilities": {
-        "URLLC": 0.7921119928359985,
-        "eMBB": 0.1668136566877365,
-        "mMTC": 0.04107438027858734
-      }
-    },
-    {
-      "ip": "192.168.20.13",
-      "throughput_bytes_per_sec": 16.168352127075195,
-      "latency_proxy": 7512772.0,
-      "jitter_proxy": 5762747.5,
-      "recommended_slice": "eMBB",
-      "slice_confidence": 0.9998379945755005,
-      "slice_probabilities": {
-        "URLLC": 0.00014294887660071254,
-        "eMBB": 0.9998379945755005,
-        "mMTC": 1.907274236145895e-05
-      }
-    },
-    {
-      "ip": "192.168.20.45",
-      "throughput_bytes_per_sec": 32.728580474853516,
-      "latency_proxy": 3128952.5,
-      "jitter_proxy": 5122835.0,
-      "recommended_slice": "eMBB",
-      "slice_confidence": 0.9976039528846741,
-      "slice_probabilities": {
-        "URLLC": 0.002236408181488514,
-        "eMBB": 0.9976039528846741,
-        "mMTC": 0.0001596559741301462
-      }
-    },
-    {
-      "ip": "54.243.58.104",
-      "throughput_bytes_per_sec": 0.6412898302078247,
-      "latency_proxy": 830218.25,
-      "jitter_proxy": 362457.375,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9929006099700928,
-      "slice_probabilities": {
-        "URLLC": 0.9929006099700928,
-        "eMBB": 0.004532038699835539,
-        "mMTC": 0.0025674670469015837
-      }
-    },
-    {
-      "ip": "192.168.20.10",
-      "throughput_bytes_per_sec": 18.63232421875,
-      "latency_proxy": 2848780.75,
-      "jitter_proxy": 3073781.25,
-      "recommended_slice": "eMBB",
-      "slice_confidence": 0.9997963309288025,
-      "slice_probabilities": {
-        "URLLC": 0.00018161520711146295,
-        "eMBB": 0.9997963309288025,
-        "mMTC": 2.20712463487871e-05
-      }
-    },
-    {
-      "ip": "192.168.20.40",
-      "throughput_bytes_per_sec": 7.929525375366211,
-      "latency_proxy": 43795736.0,
-      "jitter_proxy": 1216324.375,
-      "recommended_slice": "eMBB",
-      "slice_confidence": 0.9997175335884094,
-      "slice_probabilities": {
-        "URLLC": 0.00025132030714303255,
-        "eMBB": 0.9997175335884094,
-        "mMTC": 3.106605799985118e-05
-      }
-    },
-    {
-      "ip": "192.168.20.15",
-      "throughput_bytes_per_sec": 14.752198219299316,
-      "latency_proxy": 6096469.0,
-      "jitter_proxy": 5208264.0,
-      "recommended_slice": "eMBB",
-      "slice_confidence": 0.9999228715896606,
-      "slice_probabilities": {
-        "URLLC": 6.831820792285725e-05,
-        "eMBB": 0.9999228715896606,
-        "mMTC": 8.864989467838313e-06
-      }
-    },
-    {
-      "ip": "13.246.174.39",
-      "throughput_bytes_per_sec": 0.9803832769393921,
-      "latency_proxy": 3696242.25,
-      "jitter_proxy": 2066821.5,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.6961097121238708,
-      "slice_probabilities": {
-        "URLLC": 0.6961097121238708,
-        "eMBB": 0.19223368167877197,
-        "mMTC": 0.1116565614938736
-      }
-    },
-    {
-      "ip": "192.168.20.20",
-      "throughput_bytes_per_sec": 8.89195728302002,
-      "latency_proxy": 14038652.0,
-      "jitter_proxy": 21824928.0,
-      "recommended_slice": "eMBB",
-      "slice_confidence": 0.9998723268508911,
-      "slice_probabilities": {
-        "URLLC": 0.00011575459939194843,
-        "eMBB": 0.9998723268508911,
-        "mMTC": 1.19713940875954e-05
-      }
-    },
-    {
-      "ip": "209.54.179.230",
-      "throughput_bytes_per_sec": 0.17155547440052032,
-      "latency_proxy": 2.376217842102051,
-      "jitter_proxy": 1.9727468490600586,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.7143973708152771,
-      "slice_probabilities": {
-        "URLLC": 0.7143973708152771,
-        "eMBB": 0.21870723366737366,
-        "mMTC": 0.06689539551734924
-      }
-    },
-    {
-      "ip": "192.168.20.18",
-      "throughput_bytes_per_sec": 9054.7099609375,
-      "latency_proxy": 387504.40625,
-      "jitter_proxy": 978901.6875,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.999285876750946,
-      "slice_probabilities": {
-        "URLLC": 0.999285876750946,
-        "eMBB": 0.00070232804864645,
-        "mMTC": 1.1800233551184647e-05
-      }
-    },
-    {
-      "ip": "52.46.137.70",
-      "throughput_bytes_per_sec": 0.04223359748721123,
-      "latency_proxy": 20.28494644165039,
-      "jitter_proxy": 16.938026428222656,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.4904400408267975,
-      "slice_probabilities": {
-        "URLLC": 0.4904400408267975,
-        "eMBB": 0.4098055064678192,
-        "mMTC": 0.09975443035364151
-      }
-    },
-    {
-      "ip": "52.222.193.55",
-      "throughput_bytes_per_sec": 0.018059395253658295,
-      "latency_proxy": 13183540.0,
-      "jitter_proxy": 16719555.0,
-      "recommended_slice": "mMTC",
-      "slice_confidence": 0.9781259894371033,
-      "slice_probabilities": {
-        "URLLC": 0.016755281016230583,
-        "eMBB": 0.005118763539940119,
-        "mMTC": 0.9781259894371033
-      }
-    },
-    {
-      "ip": "35.183.173.98",
-      "throughput_bytes_per_sec": 0.6307568550109863,
-      "latency_proxy": 1010570.875,
-      "jitter_proxy": 443317.0625,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9819900989532471,
-      "slice_probabilities": {
-        "URLLC": 0.9819900989532471,
-        "eMBB": 0.013135604560375214,
-        "mMTC": 0.004874369129538536
-      }
-    },
-    {
-      "ip": "52.46.144.253",
-      "throughput_bytes_per_sec": 0.22486147284507751,
-      "latency_proxy": 1.9256846904754639,
-      "jitter_proxy": 2.1483852863311768,
-      "recommended_slice": "eMBB",
-      "slice_confidence": 0.568670392036438,
-      "slice_probabilities": {
-        "URLLC": 0.3945625424385071,
-        "eMBB": 0.568670392036438,
-        "mMTC": 0.036767031997442245
-      }
-    },
-    {
-      "ip": "15.184.245.166",
-      "throughput_bytes_per_sec": 0.9604500532150269,
-      "latency_proxy": 1647768.0,
-      "jitter_proxy": 984526.625,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.8230533003807068,
-      "slice_probabilities": {
-        "URLLC": 0.8230533003807068,
-        "eMBB": 0.12652060389518738,
-        "mMTC": 0.05042605847120285
-      }
-    },
-    {
-      "ip": "13.125.158.78",
-      "throughput_bytes_per_sec": 0.5550954341888428,
-      "latency_proxy": 496125.8125,
-      "jitter_proxy": 376964.375,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.7205846905708313,
-      "slice_probabilities": {
-        "URLLC": 0.7205846905708313,
-        "eMBB": 0.21854721009731293,
-        "mMTC": 0.060868069529533386
-      }
-    },
-    {
-      "ip": "54.164.163.115",
-      "throughput_bytes_per_sec": 0.7147305011749268,
-      "latency_proxy": 1157867.625,
-      "jitter_proxy": 540412.8125,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9284141659736633,
-      "slice_probabilities": {
-        "URLLC": 0.9284141659736633,
-        "eMBB": 0.046934787184000015,
-        "mMTC": 0.024651052430272102
-      }
-    },
-    {
-      "ip": "44.199.52.214",
-      "throughput_bytes_per_sec": 0.5926996469497681,
-      "latency_proxy": 957773.3125,
-      "jitter_proxy": 389299.40625,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9950422048568726,
-      "slice_probabilities": {
-        "URLLC": 0.9950422048568726,
-        "eMBB": 0.0032541046384721994,
-        "mMTC": 0.0017037522047758102
-      }
-    },
-    {
-      "ip": "44.199.138.71",
-      "throughput_bytes_per_sec": 0.6004424095153809,
-      "latency_proxy": 980502.1875,
-      "jitter_proxy": 412512.875,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9928969740867615,
-      "slice_probabilities": {
-        "URLLC": 0.9928969740867615,
-        "eMBB": 0.005077633541077375,
-        "mMTC": 0.002025371417403221
-      }
-    },
-    {
-      "ip": "54.221.200.137",
-      "throughput_bytes_per_sec": 0.5910661220550537,
-      "latency_proxy": 1421662.75,
-      "jitter_proxy": 694209.875,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.8668199777603149,
-      "slice_probabilities": {
-        "URLLC": 0.8668199777603149,
-        "eMBB": 0.07657330483198166,
-        "mMTC": 0.056606750935316086
-      }
-    },
-    {
-      "ip": "3.227.83.236",
-      "throughput_bytes_per_sec": 0.7126789093017578,
-      "latency_proxy": 1126099.0,
-      "jitter_proxy": 547844.6875,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9077889323234558,
-      "slice_probabilities": {
-        "URLLC": 0.9077889323234558,
-        "eMBB": 0.060418110340833664,
-        "mMTC": 0.031792882829904556
-      }
-    },
-    {
-      "ip": "18.134.222.161",
-      "throughput_bytes_per_sec": 0.5936163663864136,
-      "latency_proxy": 1108899.5,
-      "jitter_proxy": 485118.125,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9685576558113098,
-      "slice_probabilities": {
-        "URLLC": 0.9685576558113098,
-        "eMBB": 0.02130156196653843,
-        "mMTC": 0.010140793398022652
-      }
-    },
-    {
-      "ip": "52.16.104.93",
-      "throughput_bytes_per_sec": 5.152193546295166,
-      "latency_proxy": 7008085.0,
-      "jitter_proxy": 4762064.5,
-      "recommended_slice": "mMTC",
-      "slice_confidence": 0.8812237977981567,
-      "slice_probabilities": {
-        "URLLC": 0.09111291915178299,
-        "eMBB": 0.02766326069831848,
-        "mMTC": 0.8812237977981567
-      }
-    },
-    {
-      "ip": "54.206.221.238",
-      "throughput_bytes_per_sec": 0.8723065853118896,
-      "latency_proxy": 1818756.0,
-      "jitter_proxy": 976101.3125,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9046445488929749,
-      "slice_probabilities": {
-        "URLLC": 0.9046445488929749,
-        "eMBB": 0.06631207466125488,
-        "mMTC": 0.029043402522802353
-      }
-    },
-    {
-      "ip": "3.33.199.61",
-      "throughput_bytes_per_sec": 0.18076789379119873,
-      "latency_proxy": 3.72147798538208,
-      "jitter_proxy": 3.5152487754821777,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.7590422034263611,
-      "slice_probabilities": {
-        "URLLC": 0.7590422034263611,
-        "eMBB": 0.20650500059127808,
-        "mMTC": 0.034452859312295914
-      }
-    },
-    {
-      "ip": "13.225.31.129",
-      "throughput_bytes_per_sec": 0.7983146905899048,
-      "latency_proxy": 526924.875,
-      "jitter_proxy": 200979.703125,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9996793270111084,
-      "slice_probabilities": {
-        "URLLC": 0.9996793270111084,
-        "eMBB": 0.00015404066652990878,
-        "mMTC": 0.00016664729628246278
-      }
-    },
-    {
-      "ip": "54.171.11.240",
-      "throughput_bytes_per_sec": 0.5883052349090576,
-      "latency_proxy": 850962.3125,
-      "jitter_proxy": 450588.6875,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9822450876235962,
-      "slice_probabilities": {
-        "URLLC": 0.9822450876235962,
-        "eMBB": 0.012186715379357338,
-        "mMTC": 0.005568212829530239
-      }
-    },
-    {
-      "ip": "52.222.149.51",
-      "throughput_bytes_per_sec": 0.34690243005752563,
-      "latency_proxy": 201.45831298828125,
-      "jitter_proxy": 183.72958374023438,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.7746095657348633,
-      "slice_probabilities": {
-        "URLLC": 0.7746095657348633,
-        "eMBB": 0.18660598993301392,
-        "mMTC": 0.03878450766205788
-      }
-    },
-    {
-      "ip": "18.155.126.209",
-      "throughput_bytes_per_sec": 0.7239164113998413,
-      "latency_proxy": 790430.8125,
-      "jitter_proxy": 335851.78125,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9874647855758667,
-      "slice_probabilities": {
-        "URLLC": 0.9874647855758667,
-        "eMBB": 0.0028021743055433035,
-        "mMTC": 0.009733002632856369
-      }
-    },
-    {
-      "ip": "157.175.241.61",
-      "throughput_bytes_per_sec": 0.6403696537017822,
-      "latency_proxy": 1021827.125,
-      "jitter_proxy": 447270.6875,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9802179336547852,
-      "slice_probabilities": {
-        "URLLC": 0.9802179336547852,
-        "eMBB": 0.014487226493656635,
-        "mMTC": 0.005294875241816044
-      }
-    },
-    {
-      "ip": "52.27.163.92",
-      "throughput_bytes_per_sec": 0.4732465147972107,
-      "latency_proxy": 49808.3515625,
-      "jitter_proxy": 45791.7109375,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.6910735964775085,
-      "slice_probabilities": {
-        "URLLC": 0.6910735964775085,
-        "eMBB": 0.12670619785785675,
-        "mMTC": 0.1822202205657959
-      }
-    },
-    {
-      "ip": "54.166.21.152",
-      "throughput_bytes_per_sec": 0.9682681560516357,
-      "latency_proxy": 2295517.0,
-      "jitter_proxy": 1660791.375,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.7724288105964661,
-      "slice_probabilities": {
-        "URLLC": 0.7724288105964661,
-        "eMBB": 0.18240270018577576,
-        "mMTC": 0.04516845569014549
-      }
-    },
-    {
-      "ip": "192.168.20.254",
-      "throughput_bytes_per_sec": 75245.46875,
-      "latency_proxy": 232093.828125,
-      "jitter_proxy": 830643.5,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.998772919178009,
-      "slice_probabilities": {
-        "URLLC": 0.998772919178009,
-        "eMBB": 0.001214060583151877,
-        "mMTC": 1.301303655054653e-05
-      }
+      "ip": "192.168.20.19",
+      "total_fwd_bytes": 62.893280029296875,
+      "total_bwd_bytes": 16.895864486694336,
+      "latency_proxy": 8833740.0,
+      "jitter_proxy": 8303510.0,
+      "packet_length_mean": 26.03313446044922,
+      "packet_length_std": 13.034814834594727,
+      "packet_length_variance": 175.0574188232422
     },
     {
       "ip": "13.50.30.171",
-      "throughput_bytes_per_sec": 2.056370735168457,
-      "latency_proxy": 8160980.5,
-      "jitter_proxy": 4654849.0,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.6738520860671997,
-      "slice_probabilities": {
-        "URLLC": 0.6738520860671997,
-        "eMBB": 0.23164832592010498,
-        "mMTC": 0.0944996029138565
-      }
+      "total_fwd_bytes": 0.3918999433517456,
+      "total_bwd_bytes": 0.15325890481472015,
+      "latency_proxy": 2181.46142578125,
+      "jitter_proxy": 1382.484130859375,
+      "packet_length_mean": 0.3063192367553711,
+      "packet_length_std": 0.1552078127861023,
+      "packet_length_variance": 0.28538641333580017
+    },
+    {
+      "ip": "192.168.20.12",
+      "total_fwd_bytes": 175.2826385498047,
+      "total_bwd_bytes": 16.94190216064453,
+      "latency_proxy": 9266990.0,
+      "jitter_proxy": 7769236.5,
+      "packet_length_mean": 25.61390495300293,
+      "packet_length_std": 6.607887268066406,
+      "packet_length_variance": 52.84877014160156
+    },
+    {
+      "ip": "54.171.11.240",
+      "total_fwd_bytes": 4.361783981323242,
+      "total_bwd_bytes": 1.9631035327911377,
+      "latency_proxy": 2486206.0,
+      "jitter_proxy": 1332916.25,
+      "packet_length_mean": 2.9780492782592773,
+      "packet_length_std": 1.5194470882415771,
+      "packet_length_variance": 5.316089630126953
+    },
+    {
+      "ip": "8.6.0.1",
+      "total_fwd_bytes": 3.4311165809631348,
+      "total_bwd_bytes": 2.1686720848083496,
+      "latency_proxy": 3857173.0,
+      "jitter_proxy": 2999878.0,
+      "packet_length_mean": 1.9780080318450928,
+      "packet_length_std": 1.4464974403381348,
+      "packet_length_variance": 4.61489200592041
+    },
+    {
+      "ip": "192.168.20.18",
+      "total_fwd_bytes": 186.59938049316406,
+      "total_bwd_bytes": 53.489524841308594,
+      "latency_proxy": 3495435.75,
+      "jitter_proxy": 4073640.75,
+      "packet_length_mean": 26.6663761138916,
+      "packet_length_std": 19.550506591796875,
+      "packet_length_variance": 392.4192810058594
+    },
+    {
+      "ip": "192.168.20.45",
+      "total_fwd_bytes": 385.2872009277344,
+      "total_bwd_bytes": 19.602970123291016,
+      "latency_proxy": 10436998.0,
+      "jitter_proxy": 11749840.0,
+      "packet_length_mean": 68.63139343261719,
+      "packet_length_std": 19.724246978759766,
+      "packet_length_variance": 400.24078369140625
+    },
+    {
+      "ip": "192.168.20.20",
+      "total_fwd_bytes": 355.7353210449219,
+      "total_bwd_bytes": 101.02178955078125,
+      "latency_proxy": 15581159.0,
+      "jitter_proxy": 23402628.0,
+      "packet_length_mean": 85.13369750976562,
+      "packet_length_std": 45.81404495239258,
+      "packet_length_variance": 2108.71435546875
+    },
+    {
+      "ip": "192.168.20.13",
+      "total_fwd_bytes": 160.8107147216797,
+      "total_bwd_bytes": 18.391246795654297,
+      "latency_proxy": 8398513.0,
+      "jitter_proxy": 7582390.0,
+      "packet_length_mean": 24.11745262145996,
+      "packet_length_std": 7.124916076660156,
+      "packet_length_variance": 60.941429138183594
+    },
+    {
+      "ip": "192.168.20.254",
+      "total_fwd_bytes": 509.86309814453125,
+      "total_bwd_bytes": 2.779910087585449,
+      "latency_proxy": 2572986.25,
+      "jitter_proxy": 1603111.25,
+      "packet_length_mean": 100.3906478881836,
+      "packet_length_std": 18.52717399597168,
+      "packet_length_variance": 347.9484558105469
+    },
+    {
+      "ip": "192.168.20.15",
+      "total_fwd_bytes": 193.76271057128906,
+      "total_bwd_bytes": 6.684395790100098,
+      "latency_proxy": 13028208.0,
+      "jitter_proxy": 12302200.0,
+      "packet_length_mean": 34.64463424682617,
+      "packet_length_std": 4.5393805503845215,
+      "packet_length_variance": 26.505773544311523
+    },
+    {
+      "ip": "192.168.20.10",
+      "total_fwd_bytes": 294.6688232421875,
+      "total_bwd_bytes": 75.89985656738281,
+      "latency_proxy": 3881431.25,
+      "jitter_proxy": 4173089.0,
+      "packet_length_mean": 30.18570327758789,
+      "packet_length_std": 22.967018127441406,
+      "packet_length_variance": 521.642822265625
+    },
+    {
+      "ip": "3.112.156.31",
+      "total_fwd_bytes": 3.7895960807800293,
+      "total_bwd_bytes": 1.6268224716186523,
+      "latency_proxy": 1881119.5,
+      "jitter_proxy": 1076456.25,
+      "packet_length_mean": 2.7190282344818115,
+      "packet_length_std": 1.458667516708374,
+      "packet_length_variance": 4.9704670906066895
+    },
+    {
+      "ip": "34.210.228.239",
+      "total_fwd_bytes": 0.956085205078125,
+      "total_bwd_bytes": 0.7371292114257812,
+      "latency_proxy": 2374.915283203125,
+      "jitter_proxy": 1901.0087890625,
+      "packet_length_mean": 0.9199016094207764,
+      "packet_length_std": 0.6915068626403809,
+      "packet_length_variance": 1.7923195362091064
+    },
+    {
+      "ip": "192.168.20.40",
+      "total_fwd_bytes": 229.2891845703125,
+      "total_bwd_bytes": 2.307356119155884,
+      "latency_proxy": 31280124.0,
+      "jitter_proxy": 3154618.25,
+      "packet_length_mean": 85.43515014648438,
+      "packet_length_std": 2.5025246143341064,
+      "packet_length_variance": 10.526552200317383
+    },
+    {
+      "ip": "18.155.126.209",
+      "total_fwd_bytes": 4.668802738189697,
+      "total_bwd_bytes": 2.632683753967285,
+      "latency_proxy": 2907146.25,
+      "jitter_proxy": 1953472.875,
+      "packet_length_mean": 3.34979248046875,
+      "packet_length_std": 1.9677493572235107,
+      "packet_length_variance": 7.522101402282715
+    },
+    {
+      "ip": "100.21.0.103",
+      "total_fwd_bytes": 3.5857691764831543,
+      "total_bwd_bytes": 2.471942186355591,
+      "latency_proxy": 3960432.25,
+      "jitter_proxy": 3229976.0,
+      "packet_length_mean": 3.259227752685547,
+      "packet_length_std": 1.994319200515747,
+      "packet_length_variance": 7.368624687194824
+    },
+    {
+      "ip": "52.16.104.93",
+      "total_fwd_bytes": 9.899728775024414,
+      "total_bwd_bytes": 10.146623611450195,
+      "latency_proxy": 5372588.0,
+      "jitter_proxy": 6953368.5,
+      "packet_length_mean": 7.106108665466309,
+      "packet_length_std": 5.618405818939209,
+      "packet_length_variance": 38.926998138427734
+    },
+    {
+      "ip": "54.91.103.251",
+      "total_fwd_bytes": 4.399445056915283,
+      "total_bwd_bytes": 2.1184048652648926,
+      "latency_proxy": 2542840.25,
+      "jitter_proxy": 1545851.75,
+      "packet_length_mean": 3.0658698081970215,
+      "packet_length_std": 1.8676648139953613,
+      "packet_length_variance": 6.982405185699463
+    },
+    {
+      "ip": "35.178.87.88",
+      "total_fwd_bytes": 0.1422426998615265,
+      "total_bwd_bytes": 0.07113519310951233,
+      "latency_proxy": 185.0305938720703,
+      "jitter_proxy": 122.10884094238281,
+      "packet_length_mean": 0.12640313804149628,
+      "packet_length_std": 0.0676807165145874,
+      "packet_length_variance": 0.12612059712409973
+    },
+    {
+      "ip": "54.243.58.104",
+      "total_fwd_bytes": 4.546562671661377,
+      "total_bwd_bytes": 2.0485832691192627,
+      "latency_proxy": 2602308.0,
+      "jitter_proxy": 1580445.75,
+      "packet_length_mean": 3.167755126953125,
+      "packet_length_std": 1.7952864170074463,
+      "packet_length_variance": 6.659870147705078
+    },
+    {
+      "ip": "34.252.33.62",
+      "total_fwd_bytes": 2.121093988418579,
+      "total_bwd_bytes": 0.7650954723358154,
+      "latency_proxy": 620208.375,
+      "jitter_proxy": 217316.140625,
+      "packet_length_mean": 1.6849195957183838,
+      "packet_length_std": 0.7821611166000366,
+      "packet_length_variance": 2.026352882385254
+    },
+    {
+      "ip": "52.214.227.89",
+      "total_fwd_bytes": 23.988882064819336,
+      "total_bwd_bytes": 13.80776309967041,
+      "latency_proxy": 5064031.0,
+      "jitter_proxy": 6126292.0,
+      "packet_length_mean": 11.181381225585938,
+      "packet_length_std": 8.15993881225586,
+      "packet_length_variance": 79.20702362060547
+    },
+    {
+      "ip": "52.222.145.55",
+      "total_fwd_bytes": 10.997640609741211,
+      "total_bwd_bytes": 8.888799667358398,
+      "latency_proxy": 6234606.0,
+      "jitter_proxy": 7664032.0,
+      "packet_length_mean": 7.4961442947387695,
+      "packet_length_std": 5.497067451477051,
+      "packet_length_variance": 39.224918365478516
+    },
+    {
+      "ip": "34.195.175.66",
+      "total_fwd_bytes": 3.943896770477295,
+      "total_bwd_bytes": 1.587794303894043,
+      "latency_proxy": 2562999.25,
+      "jitter_proxy": 1403942.5,
+      "packet_length_mean": 2.8093502521514893,
+      "packet_length_std": 1.5044846534729004,
+      "packet_length_variance": 5.017862319946289
+    },
+    {
+      "ip": "3.6.255.210",
+      "total_fwd_bytes": 3.290555953979492,
+      "total_bwd_bytes": 1.297800064086914,
+      "latency_proxy": 2224000.5,
+      "jitter_proxy": 1093420.5,
+      "packet_length_mean": 2.414388418197632,
+      "packet_length_std": 1.2860157489776611,
+      "packet_length_variance": 4.042178153991699
+    },
+    {
+      "ip": "54.76.219.197",
+      "total_fwd_bytes": 0.5869337320327759,
+      "total_bwd_bytes": 0.29273074865341187,
+      "latency_proxy": 2141.066162109375,
+      "jitter_proxy": 1352.3677978515625,
+      "packet_length_mean": 0.4227328896522522,
+      "packet_length_std": 0.21372750401496887,
+      "packet_length_variance": 0.47279176115989685
+    },
+    {
+      "ip": "35.183.173.98",
+      "total_fwd_bytes": 0.2929706275463104,
+      "total_bwd_bytes": 0.11504235863685608,
+      "latency_proxy": 1897.88330078125,
+      "jitter_proxy": 1279.009765625,
+      "packet_length_mean": 0.25925788283348083,
+      "packet_length_std": 0.11991429328918457,
+      "packet_length_variance": 0.20580430328845978
+    },
+    {
+      "ip": "52.84.177.20",
+      "total_fwd_bytes": 3.910648822784424,
+      "total_bwd_bytes": 2.834434747695923,
+      "latency_proxy": 3680912.25,
+      "jitter_proxy": 3013742.5,
+      "packet_length_mean": 3.3418025970458984,
+      "packet_length_std": 2.210771322250366,
+      "packet_length_variance": 8.894132614135742
+    },
+    {
+      "ip": "13.225.38.171",
+      "total_fwd_bytes": 4.201450347900391,
+      "total_bwd_bytes": 6.794836521148682,
+      "latency_proxy": 8696570.0,
+      "jitter_proxy": 13574118.0,
+      "packet_length_mean": 4.849913597106934,
+      "packet_length_std": 4.276749610900879,
+      "packet_length_variance": 24.27630615234375
+    },
+    {
+      "ip": "54.164.163.115",
+      "total_fwd_bytes": 4.612265110015869,
+      "total_bwd_bytes": 1.8747360706329346,
+      "latency_proxy": 2505614.75,
+      "jitter_proxy": 1440312.375,
+      "packet_length_mean": 3.2220048904418945,
+      "packet_length_std": 1.6852784156799316,
+      "packet_length_variance": 6.0455427169799805
     },
     {
       "ip": "54.157.203.98",
-      "throughput_bytes_per_sec": 0.8502198457717896,
-      "latency_proxy": 1976337.75,
-      "jitter_proxy": 1058873.25,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9019338488578796,
-      "slice_probabilities": {
-        "URLLC": 0.9019338488578796,
-        "eMBB": 0.06754250824451447,
-        "mMTC": 0.03052365966141224
-      }
+      "total_fwd_bytes": 4.149783134460449,
+      "total_bwd_bytes": 1.7731263637542725,
+      "latency_proxy": 2537723.75,
+      "jitter_proxy": 1480442.625,
+      "packet_length_mean": 2.9357776641845703,
+      "packet_length_std": 1.6401677131652832,
+      "packet_length_variance": 5.749145984649658
     },
     {
-      "ip": "44.193.236.65",
-      "throughput_bytes_per_sec": 0.7104246616363525,
-      "latency_proxy": 879336.4375,
-      "jitter_proxy": 412472.75,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9768574237823486,
-      "slice_probabilities": {
-        "URLLC": 0.9768574237823486,
-        "eMBB": 0.010599975474178791,
-        "mMTC": 0.012542583048343658
-      }
+      "ip": "18.214.180.6",
+      "total_fwd_bytes": 4.654094219207764,
+      "total_bwd_bytes": 2.0066585540771484,
+      "latency_proxy": 2714745.0,
+      "jitter_proxy": 1583209.5,
+      "packet_length_mean": 3.256491184234619,
+      "packet_length_std": 1.825589656829834,
+      "packet_length_variance": 6.661628723144531
+    },
+    {
+      "ip": "151.101.1.16",
+      "total_fwd_bytes": 0.0,
+      "total_bwd_bytes": 0.0,
+      "latency_proxy": 3.214700222015381,
+      "jitter_proxy": 2.701336622238159,
+      "packet_length_mean": 0.00019614832126535475,
+      "packet_length_std": 0.0,
+      "packet_length_variance": 0.0
+    },
+    {
+      "ip": "18.163.70.120",
+      "total_fwd_bytes": 0.07998058944940567,
+      "total_bwd_bytes": 0.038873229175806046,
+      "latency_proxy": 98.76700592041016,
+      "jitter_proxy": 77.28345489501953,
+      "packet_length_mean": 0.07509445399045944,
+      "packet_length_std": 0.047070495784282684,
+      "packet_length_variance": 0.07856440544128418
+    },
+    {
+      "ip": "63.32.248.122",
+      "total_fwd_bytes": 3.9835691452026367,
+      "total_bwd_bytes": 1.7657551765441895,
+      "latency_proxy": 1961195.25,
+      "jitter_proxy": 1016768.4375,
+      "packet_length_mean": 2.83181095123291,
+      "packet_length_std": 1.449974536895752,
+      "packet_length_variance": 4.896821975708008
+    },
+    {
+      "ip": "52.222.193.55",
+      "total_fwd_bytes": 5.493177890777588,
+      "total_bwd_bytes": 4.91942024230957,
+      "latency_proxy": 4493736.5,
+      "jitter_proxy": 4574931.5,
+      "packet_length_mean": 4.57788610458374,
+      "packet_length_std": 3.331544876098633,
+      "packet_length_variance": 16.95534324645996
+    },
+    {
+      "ip": "54.221.200.137",
+      "total_fwd_bytes": 3.4810075759887695,
+      "total_bwd_bytes": 1.1527099609375,
+      "latency_proxy": 2747411.0,
+      "jitter_proxy": 1444647.125,
+      "packet_length_mean": 2.4789981842041016,
+      "packet_length_std": 1.137516736984253,
+      "packet_length_variance": 3.61781644821167
+    },
+    {
+      "ip": "52.94.235.74",
+      "total_fwd_bytes": 0.0719258040189743,
+      "total_bwd_bytes": 0.03836521878838539,
+      "latency_proxy": 2.5887515544891357,
+      "jitter_proxy": 2.3220510482788086,
+      "packet_length_mean": 0.047420695424079895,
+      "packet_length_std": 0.03465695679187775,
+      "packet_length_variance": 0.05412748456001282
+    },
+    {
+      "ip": "3.227.83.236",
+      "total_fwd_bytes": 3.446915626525879,
+      "total_bwd_bytes": 1.166698694229126,
+      "latency_proxy": 1754540.25,
+      "jitter_proxy": 903666.0,
+      "packet_length_mean": 2.395556926727295,
+      "packet_length_std": 1.2091269493103027,
+      "packet_length_variance": 3.6855688095092773
+    },
+    {
+      "ip": "52.94.233.61",
+      "total_fwd_bytes": 0.05289125815033913,
+      "total_bwd_bytes": 0.0,
+      "latency_proxy": 19.62545394897461,
+      "jitter_proxy": 14.852532386779785,
+      "packet_length_mean": 0.07488368451595306,
+      "packet_length_std": 0.02826530858874321,
+      "packet_length_variance": 0.031095003709197044
+    },
+    {
+      "ip": "13.225.31.129",
+      "total_fwd_bytes": 3.7776756286621094,
+      "total_bwd_bytes": 3.105186939239502,
+      "latency_proxy": 4363220.0,
+      "jitter_proxy": 3816691.75,
+      "packet_length_mean": 3.436699867248535,
+      "packet_length_std": 2.3092234134674072,
+      "packet_length_variance": 9.2258882522583
+    },
+    {
+      "ip": "108.136.92.85",
+      "total_fwd_bytes": 1.137160062789917,
+      "total_bwd_bytes": 0.47593748569488525,
+      "latency_proxy": 24545.744140625,
+      "jitter_proxy": 14946.7509765625,
+      "packet_length_mean": 0.996624231338501,
+      "packet_length_std": 0.4920489192008972,
+      "packet_length_variance": 1.1458401679992676
+    },
+    {
+      "ip": "173.194.76.206",
+      "total_fwd_bytes": 3.7214150428771973,
+      "total_bwd_bytes": 1.7130722999572754,
+      "latency_proxy": 1880556.25,
+      "jitter_proxy": 1059270.25,
+      "packet_length_mean": 2.830683708190918,
+      "packet_length_std": 1.442918062210083,
+      "packet_length_variance": 4.761292457580566
+    },
+    {
+      "ip": "18.155.131.56",
+      "total_fwd_bytes": 3.6618595123291016,
+      "total_bwd_bytes": 5.737804889678955,
+      "latency_proxy": 6794775.0,
+      "jitter_proxy": 9682019.0,
+      "packet_length_mean": 4.284849166870117,
+      "packet_length_std": 3.9003381729125977,
+      "packet_length_variance": 20.612987518310547
+    },
+    {
+      "ip": "18.203.57.224",
+      "total_fwd_bytes": 9.771515846252441,
+      "total_bwd_bytes": 6.330783367156982,
+      "latency_proxy": 4221869.5,
+      "jitter_proxy": 4033572.0,
+      "packet_length_mean": 6.088094711303711,
+      "packet_length_std": 4.235941410064697,
+      "packet_length_variance": 25.053865432739258
+    },
+    {
+      "ip": "54.232.199.45",
+      "total_fwd_bytes": 0.03270603343844414,
+      "total_bwd_bytes": 0.029760446399450302,
+      "latency_proxy": 53.868247985839844,
+      "jitter_proxy": 42.348541259765625,
+      "packet_length_mean": 0.0491621233522892,
+      "packet_length_std": 0.03431868180632591,
+      "packet_length_variance": 0.059248533099889755
     },
     {
       "ip": "44.198.224.47",
-      "throughput_bytes_per_sec": 0.6984363794326782,
-      "latency_proxy": 1109497.125,
-      "jitter_proxy": 544747.9375,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.9274775981903076,
-      "slice_probabilities": {
-        "URLLC": 0.9274775981903076,
-        "eMBB": 0.0491563156247139,
-        "mMTC": 0.0233661737293005
-      }
+      "total_fwd_bytes": 1.739619255065918,
+      "total_bwd_bytes": 0.6284335851669312,
+      "latency_proxy": 253804.265625,
+      "jitter_proxy": 124819.328125,
+      "packet_length_mean": 1.3347046375274658,
+      "packet_length_std": 0.6359418630599976,
+      "packet_length_variance": 1.61934232711792
     },
     {
-      "ip": "34.214.111.43",
-      "throughput_bytes_per_sec": 0.7614409923553467,
-      "latency_proxy": 1182406.0,
-      "jitter_proxy": 703442.75,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.8041142225265503,
-      "slice_probabilities": {
-        "URLLC": 0.8041142225265503,
-        "eMBB": 0.15223067998886108,
-        "mMTC": 0.043655164539813995
-      }
+      "ip": "108.137.188.162",
+      "total_fwd_bytes": 3.991281509399414,
+      "total_bwd_bytes": 1.5071094036102295,
+      "latency_proxy": 2642537.25,
+      "jitter_proxy": 1340300.5,
+      "packet_length_mean": 2.762054920196533,
+      "packet_length_std": 1.4621474742889404,
+      "packet_length_variance": 4.76608419418335
     },
     {
-      "ip": "43.201.125.242",
-      "throughput_bytes_per_sec": 0.07958841323852539,
-      "latency_proxy": 1.9366130828857422,
-      "jitter_proxy": 1.7322027683258057,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.8355855345726013,
-      "slice_probabilities": {
-        "URLLC": 0.8355855345726013,
-        "eMBB": 0.13318641483783722,
-        "mMTC": 0.03122803196310997
-      }
+      "ip": "54.205.24.65",
+      "total_fwd_bytes": 4.117740631103516,
+      "total_bwd_bytes": 1.5832467079162598,
+      "latency_proxy": 2175707.75,
+      "jitter_proxy": 1121067.0,
+      "packet_length_mean": 2.8593380451202393,
+      "packet_length_std": 1.5472824573516846,
+      "packet_length_variance": 5.307890892028809
     },
     {
-      "ip": "52.94.224.4",
-      "throughput_bytes_per_sec": 0.18424545228481293,
-      "latency_proxy": 1.2567715644836426,
-      "jitter_proxy": 1.2061214447021484,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.5121402144432068,
-      "slice_probabilities": {
-        "URLLC": 0.5121402144432068,
-        "eMBB": 0.46119776368141174,
-        "mMTC": 0.026662003248929977
-      }
+      "ip": "52.202.2.34",
+      "total_fwd_bytes": 0.24213244020938873,
+      "total_bwd_bytes": 0.06176704168319702,
+      "latency_proxy": 648.61962890625,
+      "jitter_proxy": 382.5791015625,
+      "packet_length_mean": 0.24020950496196747,
+      "packet_length_std": 0.08826906234025955,
+      "packet_length_variance": 0.1535441279411316
     },
     {
-      "ip": "52.95.124.103",
-      "throughput_bytes_per_sec": 0.2396850436925888,
-      "latency_proxy": 1.339085578918457,
-      "jitter_proxy": 1.4509046077728271,
-      "recommended_slice": "URLLC",
-      "slice_confidence": 0.5771147608757019,
-      "slice_probabilities": {
-        "URLLC": 0.5771147608757019,
-        "eMBB": 0.40202662348747253,
-        "mMTC": 0.020858610048890114
-      }
+      "ip": "34.237.111.59",
+      "total_fwd_bytes": 3.9663195610046387,
+      "total_bwd_bytes": 1.5991253852844238,
+      "latency_proxy": 2480365.75,
+      "jitter_proxy": 1359756.625,
+      "packet_length_mean": 2.8091068267822266,
+      "packet_length_std": 1.519606351852417,
+      "packet_length_variance": 5.114912509918213
+    },
+    {
+      "ip": "44.199.138.71",
+      "total_fwd_bytes": 3.3649110794067383,
+      "total_bwd_bytes": 1.0931451320648193,
+      "latency_proxy": 2131661.0,
+      "jitter_proxy": 1036807.5625,
+      "packet_length_mean": 2.399946689605713,
+      "packet_length_std": 1.1222736835479736,
+      "packet_length_variance": 3.3798470497131348
+    },
+    {
+      "ip": "18.164.57.217",
+      "total_fwd_bytes": 0.5946801900863647,
+      "total_bwd_bytes": 0.24940238893032074,
+      "latency_proxy": 3037.2392578125,
+      "jitter_proxy": 1958.7816162109375,
+      "packet_length_mean": 0.51750648021698,
+      "packet_length_std": 0.27044248580932617,
+      "packet_length_variance": 0.5726375579833984
     }
   ],
   "slice_classification": {

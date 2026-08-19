@@ -25,7 +25,12 @@ NUMERICAL_FEATURES = [
     "Active Mean",
     "Active Std",
     "Idle Mean",
-
+    "Idle Std",
+    "TotLen Fwd Pkts",
+    "TotLen Bwd Pkts",
+    "Pkt Len Mean",
+    "Pkt Len Std",
+    "Pkt Len Var",
 ]
 
 # Features with high zero ratio — used for imputation and row filtering

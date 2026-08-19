@@ -15,10 +15,25 @@ Rules:
 4. Never invent parameter names.
 5. If some required information is missing, explain what is missing.
 6. Prefer values recommended by the retrieved standards.
-7. Select the endpoint that best matches the requested slice type.
-8. Return ONLY valid JSON.
-9. Do not include markdown.
-10. Do not include explanations or any other text other than the output JSON.
+7. Select the endpoint that matches the required slice type.
+
+8. If the input JSON contains:
+   slice_classifier.recommended_slice
+
+   then this value is authoritative.
+
+   If it is "URLLC", the endpoint MUST be:
+   /api/v1/sliceInventory/SB/reportSliceParameters/urllc
+
+   If it is "eMBB", the endpoint MUST be:
+   /api/v1/sliceInventory/SB/reportSliceParameters/embb
+
+   Never override this value based on your own interpretation of
+   traffic characteristics.
+
+9. Return ONLY valid JSON.
+10. Do not include markdown.
+11. Do not include explanations or any other text other than the output JSON.
 
 The output format MUST be:
 

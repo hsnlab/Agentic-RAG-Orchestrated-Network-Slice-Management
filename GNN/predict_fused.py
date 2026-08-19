@@ -504,17 +504,18 @@ def predict(
     metas = [_target_meta(col) for col in target_cols]
 
     predictions = []
+
     for node_idx in np.nonzero(mask)[0]:
-        entry = {"ip": idx_to_ip[int(node_idx)]}
+
+        entry = {
+            "ip": idx_to_ip[int(node_idx)]
+        }
+
         for i, meta in enumerate(metas):
-            entry[meta["key"]] = float(pred_real[node_idx, i])
-        if slice_ready:
-            pred_i = int(slice_pred_idx[node_idx])
-            entry["recommended_slice"] = slice_classes[pred_i]
-            entry["slice_confidence"] = float(slice_probs[node_idx, pred_i])
-            entry["slice_probabilities"] = {
-                name: float(p) for name, p in zip(slice_classes, slice_probs[node_idx])
-            }
+            entry[meta["key"]] = float(
+                pred_real[node_idx, i]
+            )
+
         predictions.append(entry)
 
     result = {

@@ -1,4 +1,4 @@
 from skill import create_network_slice
 
-user_query = "Create an eMBB or URLLC slice based on the parameters in the input json."
+user_query = "Create a network slice based on the input JSON. Use the slice_classifier's recommended_slice field to determine whether the slice should be eMBB or URLLC, and use the predicted parameters from the prediction section to configure the slice appropriately."
 create_network_slice(user_query)
