@@ -14,7 +14,7 @@ from slice_labeling import SLICE_COLUMN
 # ============================================================
 # EDIT THESE LINES TO SWITCH DATASET / SOURCE
 # ============================================================
-DATA_SOURCE = "influx"          # "csv" or "influx"
+DATA_SOURCE = "csv"          # "csv" or "influx"
 ACTIVE_CSV = "iot_flows.csv"  # only used when DATA_SOURCE == "csv"
 
 # only used when DATA_SOURCE == "influx" — fetched by COUNT, not by time

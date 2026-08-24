@@ -50,24 +50,24 @@
     },
     "slice_classifier": {
         "recommended_slice": "URLLC",
-        "confidence": 0.5888,
+        "confidence": 0.4596,
         "scores": {
-            "URLLC": 0.7239,
-            "eMBB": 0.3002
+            "URLLC": 0.5964,
+            "eMBB": 0.304
         },
-        "score_difference": 0.4236,
+        "score_difference": 0.2924,
         "profile_distances": {
-            "URLLC": 0.1616,
-            "eMBB": 0.6016
+            "URLLC": 0.2584,
+            "eMBB": 0.5953
         },
         "normalized_features": {
-            "total_fwd_bytes": 0.0338,
-            "total_bwd_bytes": 0.0185,
-            "latency_proxy": 0.2971,
-            "jitter_proxy": 0.2808,
-            "packet_length_mean": 0.0387,
-            "packet_length_std": 0.0263,
-            "packet_length_variance": 0.0219
+            "total_fwd_bytes": 0.0367,
+            "total_bwd_bytes": 0.0206,
+            "latency_proxy": 0.4728,
+            "jitter_proxy": 0.4395,
+            "packet_length_mean": 0.047,
+            "packet_length_std": 0.0306,
+            "packet_length_variance": 0.0254
         },
         "classification_type": "heuristic_similarity",
         "ground_truth": false,

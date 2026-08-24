@@ -1,9 +1,11 @@
 from typing import List, Literal, Union
 from pydantic import BaseModel, Field
 
+SiteType = Literal["antwerp", "Antwerp"]
+
 class EmbbBody(BaseModel):
     sliceId: str
-    site: str
+    site: SiteType = "antwerp"
     expDataRateUL: float = Field(ge=100, le=10000)
     expDataRateDL: float = Field(ge=100, le=10000)
     areaTrafficCapUL: float = Field(ge=150, le=10000)
@@ -20,9 +22,9 @@ class EmbbRequest(BaseModel):
 
 class UrllcBody(BaseModel):
     sliceId: str
-    site: str
+    site: SiteType = "antwerp"
     latency: float = Field(ge=0.1, le=10)
-    jitter: float = Field(ge=0.1, le=2)
+    jitter: float = Field(ge=0.01, le=1)
     expDataRateUL: float = Field(ge=1, le=10000)
     expDataRateDL: float = Field(ge=1, le=10000)
     trafficType: List[str]
