@@ -4,10 +4,9 @@
     "standard_name": "Latency",
     "type": "integer",
     "unit": "ms",
-    "slice_type":["embb","urllc"],
+    "slice_type":"urllc",
     "recommended": {
-        "urllc": "0.1-5",
-        "embb" :"5-30"
+        "urllc": "0.1-5"
     },
     "source": {
         "document": "GSMA NG.116"
