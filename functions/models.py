@@ -6,11 +6,11 @@ SiteType = Literal["antwerp", "Antwerp"]
 class EmbbBody(BaseModel):
     sliceId: str
     site: SiteType = "antwerp"
-    expDataRateUL: float = Field(ge=100, le=10000)
-    expDataRateDL: float = Field(ge=100, le=10000)
-    areaTrafficCapUL: float = Field(ge=150, le=10000)
-    areaTrafficCapDL: float = Field(ge=150, le=10000)
-    userDensity: float = Field(ge=1, le=10000)
+    expDataRateUL: float = Field(ge=50, le=10000)
+    expDataRateDL: float = Field(ge=100, le=20000)
+    areaTrafficCapUL: float = Field(ge=1, le=25)
+    areaTrafficCapDL: float = Field(ge=2, le=50)
+    userDensity: float = Field(ge=100, le=10000)
     userSpeed: float = Field(ge=1, le=500)
     trafficType: List[str]
     imsi: List[int]
@@ -25,8 +25,8 @@ class UrllcBody(BaseModel):
     site: SiteType = "antwerp"
     latency: float = Field(ge=0.1, le=10)
     jitter: float = Field(ge=0.01, le=1)
-    expDataRateUL: float = Field(ge=1, le=10000)
-    expDataRateDL: float = Field(ge=1, le=10000)
+    expDataRateUL: float = Field(ge=50, le=10000)
+    expDataRateDL: float = Field(ge=100, le=20000)
     trafficType: List[str]
     imsi: List[int]
 
