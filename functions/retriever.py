@@ -1,102 +1,30 @@
-from logging import config
-from unicodedata import category
+import json
 
 import chromadb
 from sentence_transformers import SentenceTransformer
-from embedding_models import choose_model
-from knowledge_profiles import choose_profile
-import json
 
 
 class KnowledgeRetriever:
 
     def __init__(self):
 
-        with open("..\\chroma_db\\current_config.json") as f:
+        with open("../chroma_db/current_config.json", "r") as f:
             config = json.load(f)
 
         self.model = SentenceTransformer(config["model"])
 
         self.client = chromadb.PersistentClient(
-            path="..\\chroma_db"
+            path="../chroma_db"
         )
 
         self.collection = self.client.get_collection(
             name=config["collection"]
         )
-        self.categories = None
+
         print("Collection:", self.collection.name)
         print("Document count:", self.collection.count())
-    ############################################################
 
-    def retrieve(
-        self,
-        query: str,
-        top_k: int = 5,
-        category: str | None = None,
-        categories: list | None = None
-    ):
-
-        query_embedding = self.model.encode(
-            query,
-            normalize_embeddings=True
-        ).tolist()
-
-        kwargs = {
-            "query_embeddings": [query_embedding],
-            "n_results": top_k
-        }
-
-        if category is not None:
-
-            kwargs["where"] = {
-                "category": category
-            }
-
-        elif categories is not None:
-
-            kwargs["where"] = {
-                "category": {
-                    "$in": categories
-                }
-            }
-        print(self.categories)
-        results = self.collection.query(**kwargs)
-        print("Found:", len(results["ids"][0]))
-
-        documents = []
-
-        ids = results["ids"][0]
-        docs = results["documents"][0]
-        metas = results["metadatas"][0]
-        distances = results["distances"][0]
-
-        for idx, doc, meta, dist in zip(
-            ids,
-            docs,
-            metas,
-            distances
-        ):
-
-            documents.append(
-                {
-                    "id": idx,
-                    "document": doc,
-                    "metadata": meta,
-                    "distance": dist
-                }
-            )
-
-        return documents
-
-    def retrieve_slice_docs(self, query: str):
-
-        query_lower = query.lower()
-
-        if "urllc" in query_lower:
-            slice_type = "urllc"
-        else:
-            slice_type = "embb"
+    def retrieve(self, query: str, top_k: int = 10):
 
         query_embedding = self.model.encode(
             query,
@@ -105,18 +33,17 @@ class KnowledgeRetriever:
 
         results = self.collection.query(
             query_embeddings=[query_embedding],
-            where={"slice": slice_type}, 
-            n_results=100
+            n_results=top_k
         )
 
         documents = []
 
-        ids = results["ids"][0]
-        docs = results["documents"][0]
-        metas = results["metadatas"][0]
-        distances = results["distances"][0]
-
-        for idx, doc, meta, dist in zip(ids, docs, metas, distances):
+        for idx, doc, meta, dist in zip(
+            results["ids"][0],
+            results["documents"][0],
+            results["metadatas"][0],
+            results["distances"][0]
+        ):
 
             documents.append({
                 "id": idx,
@@ -125,71 +52,6 @@ class KnowledgeRetriever:
                 "distance": dist
             })
 
-        print(f"Using {len(documents)} {slice_type.upper()} documents.")
+        print("Found:", len(documents))
 
         return documents
-
-    ############################################################
-
-    def retrieve_api(self, query, top_k=2):
-
-        return self.retrieve(
-            query=query,
-            top_k=top_k,
-            category="api"
-        )
-
-    ############################################################
-
-    def retrieve_parameters(self, query, top_k=5):
-
-        return self.retrieve(
-            query=query,
-            top_k=top_k,
-            category="parameters"
-        )
-
-    ############################################################
-
-    def retrieve_standards(self, query, top_k=5):
-
-        return self.retrieve(
-            query=query,
-            top_k=top_k,
-            category="standards"
-        )
-
-
-##########################################################################
-
-if __name__ == "__main__":
-
-    retriever = KnowledgeRetriever()
-    categories = choose_profile()
-
-    query = "Create an eMBB slice for streaming."
-
-    print("=" * 80)
-    print(query)
-    print("=" * 80)
-
-    docs = retriever.retrieve(query)
-
-    for d in docs:
-
-        print("\n")
-        print("-" * 80)
-
-        print("ID:")
-        print(d["id"])
-
-        print("\nCategory:")
-        print(d["metadata"]["category"])
-
-        print("\nDistance:")
-        print(d["distance"])
-
-        print("\nDocument:")
-        print(d["document"][:400])
-
-    

@@ -1,0 +1,8 @@
+{
+    "parameter": "usedDataRateDL",
+    "standard_name": "Experienced Data Rate Downlink",
+    "description": "The Experienced Data Rate in the downlink defines the actual, usable downlink data rate that a typical user can expect to achieve during a standard session. It represents the effective rate at which data can be received by the user equipment from the network, rather than the theoretical peak transmission speed. This parameter is one of the most direct indicators of the actual end-user experience for downlink-intensive applications such as web browsing, file downloads, video streaming, content delivery, and other services that consume significant downstream traffic. It can be used for assessing service quality, configuring Service Level Agreements (SLAs), and benchmarking the actual downlink performance across different coverage zones and network conditions. Typical values are measured in Mbit/s and may range from a few Mbit/s under poor radio conditions to several hundred Mbit/s or higher under favorable network conditions. Higher values indicate greater available downlink throughput and generally better downlink performance.",
+    "type": "integer",
+    "unit": "Mbps",
+    "recommended": "0-100"
+}

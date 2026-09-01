@@ -8,7 +8,6 @@ KNOWLEDGE_DIR = Path(__file__).resolve().parent.parent / "knowledge"
 AVAILABLE_CATEGORIES = [
     "api",
     "parameters",
-    "standards",
     "defaults",
     "profiles",
     "informations"

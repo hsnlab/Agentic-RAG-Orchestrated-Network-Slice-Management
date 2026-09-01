@@ -1,0 +1,33 @@
+{
+    "endpoint": "/sliceUE/attach",
+    "method": "POST",
+    "description": "Attach a UE to an existing network slice on the local Slice Plugin. The request identifies the UE by its IMSI and specifies the target slice using the sliceId. The used uplink and downlink data rates represent the traffic rates associated with the UE during the attach operation.",
+    "fields": [
+        {
+            "name": "imsi",
+            "type": "string",
+            "required": true,
+            "description": "International Mobile Subscriber Identity identifying the user equipment that is being attached to the network slice."
+        },
+        {
+            "name": "sliceId",
+            "type": "string",
+            "required": true,
+            "description": "Identifier of the existing network slice to which the UE is attached."
+        },
+        {
+            "name": "usedDataRateUL",
+            "type": "integer",
+            "unit": "Mbps",
+            "required": true,
+            "description": "Used uplink data rate associated with the UE and the selected network slice."
+        },
+        {
+            "name": "usedDataRateDL",
+            "type": "integer",
+            "unit": "Mbps",
+            "required": true,
+            "description": "Used downlink data rate associated with the UE and the selected network slice."
+        }
+    ]
+}

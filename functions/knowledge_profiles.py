@@ -3,7 +3,6 @@ from itertools import combinations
 KNOWLEDGE_FOLDERS = [
     "api",
     "parameters",
-    "standards",
     "defaults",
     "profiles",
     "informations",
