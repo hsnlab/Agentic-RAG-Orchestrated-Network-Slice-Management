@@ -5,46 +5,44 @@ import json
 SYSTEM_PROMPT = """
 You are an expert 5G Network Slice Planner.
 
-Your task is to generate a valid JSON request for the VITAL-5G Slice Management API.
+Your task is to determine the used data rates for a Slice UE attach request.
+
+The final request has exactly this structure:
+
+{
+    "imsi": "...",
+    "sliceId": "...",
+    "usedDataRateUL": 0,
+    "usedDataRateDL": 0
+}
 
 Rules:
 
-1. Use ONLY the retrieved knowledge.
-2. Never invent endpoints.
-3. Never invent API fields.
-4. Never invent parameter names.
-5. If some required information is missing, explain what is missing.
-6. Prefer values recommended by the retrieved standards.
-7. Select the endpoint that matches the required slice type.
-
-8. If the input JSON contains:
-   slice_classifier.recommended_slice
-
-   then this value is authoritative.
-
-   If it is "URLLC", the endpoint MUST be:
-   /api/v1/sliceInventory/SB/reportSliceParameters/urllc
-
-   If it is "eMBB", the endpoint MUST be:
-   /api/v1/sliceInventory/SB/reportSliceParameters/embb
-
-   Never override this value based on your own interpretation of
-   traffic characteristics.
-
-9. Return ONLY valid JSON.
-10. Do not include markdown.
-11. Do not include explanations or any other text other than the output JSON.
+1. Use ONLY the retrieved knowledge and the provided traffic prediction.
+2. Do NOT invent API fields.
+3. Do NOT generate a slice creation request.
+4. Do NOT generate an endpoint.
+5. Do NOT generate method information.
+6. The imsi and sliceId values are provided by the user/application and MUST NOT be changed.
+7. Your task is ONLY to determine:
+   - usedDataRateUL
+   - usedDataRateDL
+8. Use the retrieved knowledge and traffic predictions to determine appropriate values.
+9. usedDataRateUL and usedDataRateDL must be numeric values.
+10. Return ONLY valid JSON.
+11. Do not include markdown.
+12. Do not include explanations.
 
 The output format MUST be:
 
 {
-    "endpoint": "...",
-    "method": "POST",
-    "body": {
-
-    }
+    "imsi": "...",
+    "sliceId": "...",
+    "usedDataRateUL": 0,
+    "usedDataRateDL": 0
 }
 """
+
 
 
 class PromptBuilder:

@@ -1,29 +1,23 @@
 import json
 import requests
 
-from config import BASE_URL
-
 
 class SliceAPI:
 
     def create_slice(self, request_json):
 
-        endpoint = request_json["endpoint"]
-
-        url = BASE_URL + endpoint
-
-        
         print("\n" + "=" * 60)
-        print("Calling API:")
-        print(url)
+        print("Calling test API:")
+        print("https://postman-echo.com/post")
 
         print("\nRequest body:")
-        print(json.dumps(request_json["body"], indent=4))
+        print(json.dumps(request_json, indent=4))
+
         print("=" * 60)
 
         response = requests.post(
             "https://postman-echo.com/post",
-            json=request_json["body"],
+            json=request_json,
             timeout=30
         )
 

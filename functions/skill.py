@@ -1,12 +1,12 @@
 from pathlib import Path
-from llm_test import generate_slice
+from llm_test import generate_attach_request
 from slice_api import SliceAPI
 import json
 
 api = SliceAPI()
 
 
-def create_network_slice(user_query):
+def create_network_slice(user_query, imsi, slice_id):
 
     root_dir = Path(__file__).resolve().parent.parent
 
@@ -37,9 +37,11 @@ def create_network_slice(user_query):
         with open(json_file, "r", encoding="utf-8") as f:
             traffic_prediction = json.load(f)
 
-        request_json = generate_slice(
-            user_query,
-            traffic_prediction
+        request_json = generate_attach_request(
+            user_query=user_query,
+            traffic_data=traffic_prediction,
+            imsi=imsi,
+            slice_id=slice_id
         )
 
         result = api.create_slice(request_json)
@@ -49,6 +51,7 @@ def create_network_slice(user_query):
             "request": request_json,
             "result": result
         })
+
         json_file.unlink()
 
         print(f"Deleted: {json_file.name}")
