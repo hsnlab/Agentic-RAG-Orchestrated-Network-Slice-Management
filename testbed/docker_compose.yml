@@ -5,116 +5,116 @@ services:
     network_mode: host
     entrypoint: ["sleep", "infinity"]
 
-  iot-client-1:
-    image: networkstatic/iperf3
-    container_name: iot-client-1
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-1:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-1
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-2:
-    image: networkstatic/iperf3
-    container_name: iot-client-2
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-2:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-2
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-3:
-    image: networkstatic/iperf3
-    container_name: iot-client-3
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-3:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-3
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-4:
-    image: networkstatic/iperf3
-    container_name: iot-client-4
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-4:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-4
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-5:
-    image: networkstatic/iperf3
-    container_name: iot-client-5
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-5:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-5
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-6:
-    image: networkstatic/iperf3
-    container_name: iot-client-6
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-6:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-6
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-7:
-    image: networkstatic/iperf3
-    container_name: iot-client-7
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-7:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-7
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-8:
-    image: networkstatic/iperf3
-    container_name: iot-client-8
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-8:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-8
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-9:
-    image: networkstatic/iperf3
-    container_name: iot-client-9
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-9:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-9
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-10:
-    image: networkstatic/iperf3
-    container_name: iot-client-10
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-10:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-10
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-11:
-    image: networkstatic/iperf3
-    container_name: iot-client-11
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-11:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-11
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-12:
-    image: networkstatic/iperf3
-    container_name: iot-client-12
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-12:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-12
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-13:
-    image: networkstatic/iperf3
-    container_name: iot-client-13
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-13:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-13
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-14:
-    image: networkstatic/iperf3
-    container_name: iot-client-14
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-14:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-14
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-15:
-    image: networkstatic/iperf3
-    container_name: iot-client-15
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-15:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-15
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-16:
-    image: networkstatic/iperf3
-    container_name: iot-client-16
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-16:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-16
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-17:
-    image: networkstatic/iperf3
-    container_name: iot-client-17
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-17:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-17
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-18:
-    image: networkstatic/iperf3
-    container_name: iot-client-18
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-18:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-18
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
 
-  iot-client-19:
-    image: networkstatic/iperf3
-    container_name: iot-client-19
-    network_mode: host
-    entrypoint: ["sleep", "infinity"]
+  # iot-client-19:
+  #   image: networkstatic/iperf3
+  #   container_name: iot-client-19
+  #   network_mode: host
+  #   entrypoint: ["sleep", "infinity"]
