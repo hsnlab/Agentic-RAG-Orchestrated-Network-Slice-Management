@@ -8,7 +8,7 @@ class SliceAPI:
 
         print("\n" + "=" * 60)
         print("Calling test API:")
-        print("https://postman-echo.com/post")
+        print("http://10.10.10.35:8080/sliceUE/attach")
 
         print("\nRequest body:")
         print(json.dumps(request_json, indent=4))
@@ -16,7 +16,7 @@ class SliceAPI:
         print("=" * 60)
 
         response = requests.post(
-            "https://postman-echo.com/post",
+            "http://10.10.10.35:8080/sliceUE/attach",
             json=request_json,
             timeout=30
         )

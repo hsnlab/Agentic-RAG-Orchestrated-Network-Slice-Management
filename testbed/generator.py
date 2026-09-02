@@ -14,18 +14,18 @@ from pathlib import Path
 # CONFIGURATION
 # ============================================================
 
-NUM_IOT_NODES = 20
+NUM_IOT_NODES = 1
 
-SIMULATION_TIME = 36.0
+SIMULATION_TIME = 600.0
 
-FLOW_ARRIVAL_RATE = 5.0
+FLOW_ARRIVAL_RATE = 25.0
 
 MAX_FLOWS = 0
 
 UDP_PORT = 9999
 TCP_PORT = 9998
 
-SERVER_IP = "10.245.11.83"
+SERVER_IP = "10.245.11.84"
 
 OUTPUT_DIR = Path("results")
 OUTPUT_DIR.mkdir(exist_ok=True)
@@ -41,59 +41,13 @@ RESULTS_DIR.mkdir(exist_ok=True)
 
 PROFILES = {
 
-    "PERIODIC_SENSOR": {
-        "probability": 0.20,
-        "packet_size": (40, 180),
-        "rate_kbps": (5, 80),
-        "on_time": (0.02, 0.20),
-        "off_time": (2.0, 30.0),
-        "duration": (2.0, 10.0),
-        "tcp_probability": 0.20,
-        "slice": "mMTC",
-    },
+   
 
-    "TELEMETRY": {
-        "probability": 0.10,
-        "packet_size": (100, 600),
-        "rate_kbps": (50, 1000),
-        "on_time": (0.05, 1.0),
-        "off_time": (0.5, 10.0),
-        "duration": (2.0, 20.0),
-        "tcp_probability": 0.50,
-        "slice": "mMTC",
-    },
 
-    "FAST_SENSOR": {
-        "probability": 0.10,
-        "packet_size": (64, 300),
-        "rate_kbps": (100, 2000),
-        "on_time": (0.02, 0.20),
-        "off_time": (0.02, 1.0),
-        "duration": (1.0, 15.0),
-        "tcp_probability": 0.35,
-        "slice": "mMTC",
-    },
 
-    "INDUSTRIAL_CONTROL": {
-        "probability": 0.12,
-        "packet_size": (32, 128),
-        "period": (0.005, 0.050),
-        "on_time": (0.005, 0.020),
-        "duration": (1.0, 8.0),
-        "tcp_probability": 0.30,
-        "slice": "URLLC",
-    },
+    
 
-    "INDUSTRIAL_ALARM": {
-        "probability": 0.08,
-        "packet_size": (32, 256),
-        "rate_kbps": (32, 500),
-        "on_time": (0.005, 0.050),
-        "off_time": (2.0, 20.0),
-        "duration": (0.5, 4.0),
-        "tcp_probability": 0.10,
-        "slice": "URLLC",
-    },
+   
 
     "CAMERA": {
         "probability": 0.12,

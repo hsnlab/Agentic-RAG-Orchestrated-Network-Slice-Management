@@ -11,7 +11,7 @@ from config import OLLAMA_URL, MODEL
 retriever = KnowledgeRetriever()
 builder = PromptBuilder()
 
-MAX_ATTEMPTS = 10
+MAX_ATTEMPTS = 5
 
 
 def generate_attach_request(
@@ -19,8 +19,12 @@ def generate_attach_request(
     traffic_data: dict,
     imsi: str,
     slice_id: str,
-    top_k: int = 10
+    top_k: int = 12
 ):
+
+    # =========================================================
+    # 1. RAG dokumentumok lekérése
+    # =========================================================
 
     docs = retriever.retrieve(
         query=user_query,
@@ -28,9 +32,15 @@ def generate_attach_request(
     )
 
     print("\nRetrieved documents:")
+
     for doc in docs:
         print(f"- {doc['id']}.json")
+
     print()
+
+    # =========================================================
+    # 2. Prompt felépítése
+    # =========================================================
 
     prompt = builder.build(
         user_query,
@@ -38,87 +48,154 @@ def generate_attach_request(
         predictions=traffic_data
     )
 
+    # =========================================================
+    # 3. Fix IMSI + sliceId
+    # =========================================================
+
     prompt += f"""
 
-========== FIXED REQUEST VALUES ==========
+The application has already selected the slice.
 
-The application has already determined these values.
+IMSI: {imsi}
+sliceId: {slice_id}
 
-imsi:
-{imsi}
+Determine only:
+usedDataRateUL
+usedDataRateDL
 
-sliceId:
-{slice_id}
-
-You MUST use these exact values.
-Do not modify them.
-
-Your ONLY task is to determine:
-- usedDataRateUL
-- usedDataRateDL
-
-========== END FIXED VALUES ==========
-"""
-
-    for attempt in range(MAX_ATTEMPTS):
-
-        r = requests.post(
-            OLLAMA_URL,
-            json={
-                "model": MODEL,
-                "prompt": prompt,
-                "stream": False,
-                "options": {
-                    "num_ctx": 8192
-                }
-            },
-            timeout=120
-        )
-
-        r.raise_for_status()
-
-        response = r.json()["response"]
-
-        print(response[:1000])
-
-        try:
-
-            data = json.loads(response)
-
-            # Python oldalon rákényszerítjük
-            # az imsi és sliceId értékeket
-            data["imsi"] = imsi
-            data["sliceId"] = slice_id
-
-            validated = SliceUEAttachRequest.model_validate(data)
-
-            print(
-                f"Valid JSON generated after {attempt + 1} attempt(s)."
-            )
-
-            return validated.model_dump()
-
-        except (ValidationError, json.JSONDecodeError) as e:
-
-            prompt += f"""
-
-The previous JSON was invalid.
-
-Validation error:
-{e}
-
-Generate ONLY corrected JSON.
-
-The required format is:
+Return ONLY JSON:
 
 {{
-    "imsi": "{imsi}",
-    "sliceId": "{slice_id}",
     "usedDataRateUL": 0,
     "usedDataRateDL": 0
 }}
 """
 
+    # =========================================================
+    # 4. LLM meghívása
+    # =========================================================
+
+    for attempt in range(MAX_ATTEMPTS):
+
+        print(
+            f"\nLLM attempt "
+            f"{attempt + 1}/{MAX_ATTEMPTS}"
+        )
+
+        try:
+
+            r = requests.post(
+                OLLAMA_URL,
+                json={
+                    "model": MODEL,
+                    "prompt": prompt,
+                    "stream": False,
+                    "options": {
+                        "num_ctx": 4096
+                    }
+                },
+                timeout=120
+            )
+
+            r.raise_for_status()
+
+            response = r.json()["response"]
+
+            print("\nLLM response:")
+            print(response[:1000])
+
+            # =================================================
+            # 5. JSON kinyerése a válaszból
+            # =================================================
+
+            start = response.find("{")
+            end = response.rfind("}") + 1
+
+            if start == -1 or end == 0:
+
+                raise ValueError(
+                    "No JSON object found in LLM response."
+                )
+
+            json_text = response[start:end]
+
+            print("\nExtracted JSON:")
+            print(json_text)
+
+            data = json.loads(json_text)
+
+            # =================================================
+            # 6. IMSI + sliceId Python oldalon fixálva
+            # =================================================
+
+            data["imsi"] = imsi
+            data["sliceId"] = slice_id
+
+            # =================================================
+            # 7. Pydantic validáció
+            # =================================================
+
+            validated = SliceUEAttachRequest.model_validate(
+                data
+            )
+
+            print(
+                f"\nValid JSON generated after "
+                f"{attempt + 1} attempt(s)."
+            )
+
+            print("\nFinal attach request:")
+
+            print(
+                json.dumps(
+                    validated.model_dump(),
+                    indent=4
+                )
+            )
+
+            return validated.model_dump()
+
+        # =====================================================
+        # JSON / Pydantic hiba
+        # =====================================================
+
+        except (
+            ValidationError,
+            json.JSONDecodeError,
+            ValueError
+        ) as e:
+
+            print(
+                f"Invalid LLM response: {e}"
+            )
+
+            prompt += f"""
+
+Previous response was invalid.
+
+Return ONLY:
+
+{{
+    "usedDataRateUL": 0,
+    "usedDataRateDL": 0
+}}
+"""
+
+        # =====================================================
+        # Ollama kapcsolat hiba
+        # =====================================================
+
+        except requests.exceptions.RequestException as e:
+
+            print(
+                f"LLM request failed: {e}"
+            )
+
+    # =========================================================
+    # 8. Sikertelen próbálkozások
+    # =========================================================
+
     raise RuntimeError(
-        f"Could not generate valid JSON after {MAX_ATTEMPTS} attempts."
+        f"Could not generate valid JSON after "
+        f"{MAX_ATTEMPTS} attempts."
     )

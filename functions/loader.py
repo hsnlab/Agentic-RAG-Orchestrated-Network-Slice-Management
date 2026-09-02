@@ -9,7 +9,6 @@ AVAILABLE_CATEGORIES = [
     "api",
     "parameters",
     "defaults",
-    "profiles",
     "informations"
 ]
 

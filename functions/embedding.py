@@ -1,107 +1,126 @@
 from pathlib import Path
-import chromadb
-from sentence_transformers import SentenceTransformer
-from loader import load_documents
-from tqdm import tqdm
-from embedding_models import choose_model
 import json
 
+import chromadb
+from sentence_transformers import SentenceTransformer
+from tqdm import tqdm
 
-##########################################################################
+from loader import load_documents
+from embedding_models import choose_model
+
+
+# ============================================================
+# Project paths
+# ============================================================
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+CHROMA_DIR = BASE_DIR / "chroma_db"
+
+
+# ============================================================
 # Embedding model
-##########################################################################
+# ============================================================
+
 model_info = choose_model()
 
-
-
-
-model = SentenceTransformer(model_info["name"])
-
-
-##########################################################################
-# ChromaDB
-##########################################################################
-
-client = chromadb.PersistentClient(path="../chroma_db")
-
-collection = client.get_or_create_collection(
-    name=model_info["collection"]
+model = SentenceTransformer(
+    model_info["name"]
 )
 
 
-##########################################################################
+# ============================================================
+# ChromaDB
+# ============================================================
+
+client = chromadb.PersistentClient(
+    path=str(CHROMA_DIR)
+)
+
+
+# ============================================================
 # JSON -> Text
-##########################################################################
+# ============================================================
 
 def json_to_text(doc):
 
     category = doc["category"]
     data = doc["data"]
 
+    # --------------------------------------------------------
+    # API
+    # --------------------------------------------------------
+
     if category == "api":
 
         text = f"""
 Endpoint:
-{data['endpoint']}
+{data.get('endpoint', '')}
 
 Method:
-{data['method']}
+{data.get('method', '')}
 
 Slice type:
-{data['slice_type']}
+{data.get('slice_type', '')}
 
 Description:
-{data['description']}
+{data.get('description', '')}
 
 Fields:
 """
 
-        for field in data["fields"]:
+        for field in data.get("fields", []):
 
             text += f"""
-- {field['name']}
-Type: {field.get('type','')}
-Required: {field.get('required',False)}
+- {field.get('name', '')}
+Type: {field.get('type', '')}
+Required: {field.get('required', False)}
 """
 
             if "unit" in field:
-                text += f"Unit: {field['unit']}\n"
+
+                text += (
+                    f"Unit: {field.get('unit', '')}\n"
+                )
 
         return text
 
-    ########################################################
+    # --------------------------------------------------------
+    # Parameters
+    # --------------------------------------------------------
 
     elif category == "parameters":
 
         text = f"""
 Parameter:
-{data['parameter']}
+{data.get('parameter', '')}
 
 API Field:
-{data.get('api_field','')}
+{data.get('api_field', '')}
 
 Description:
-{data['description']}
+{data.get('description', '')}
 
 Type:
-{data.get('type','')}
+{data.get('type', '')}
 
 Unit:
-{data.get('unit','')}
+{data.get('unit', '')}
 
 Slice Types:
-{", ".join(data.get("slice_types",[]))}
+{", ".join(data.get('slice_types', []))}
 
 Recommended:
-{data.get("recommended","")}
+{data.get('recommended', '')}
 
 Keywords:
-{", ".join(data.get("keywords",[]))}
+{", ".join(data.get('keywords', []))}
 """
 
         return text
 
-    ########################################################
+    # --------------------------------------------------------
+    # Standards / other structured documents
+    # --------------------------------------------------------
 
     elif category == "standards":
 
@@ -109,40 +128,66 @@ Keywords:
 
         for key, value in data.items():
 
-            lines.append(f"{key}: {value}")
+            lines.append(
+                f"{key}: {value}"
+            )
 
         return "\n".join(lines)
 
-    ########################################################
+    # --------------------------------------------------------
+    # Everything else
+    # --------------------------------------------------------
 
-    return str(data)
+    return json.dumps(
+        data,
+        ensure_ascii=False,
+        indent=2
+    )
 
 
-##########################################################################
-# Load docs
-##########################################################################
+# ============================================================
+# Load documents
+# ============================================================
 
 documents = load_documents()
 
+print(
+    f"Loaded {len(documents)} documents."
+)
 
 
-##########################################################################
-# Clear previous collection
-##########################################################################
+# ============================================================
+# Remove old collection
+# ============================================================
 
 try:
-    client.delete_collection(model_info["collection"])
-except:
-    pass
+
+    client.delete_collection(
+        model_info["collection"]
+    )
+
+    print(
+        f"Deleted old collection: "
+        f"{model_info['collection']}"
+    )
+
+except Exception:
+
+    print("No previous collection found.")
+
+
+# ============================================================
+# Create new collection
+# ============================================================
 
 collection = client.create_collection(
     name=model_info["collection"]
 )
 
 
-##########################################################################
-# Insert
-##########################################################################
+# ============================================================
+# Insert documents
+# ============================================================
 
 for doc in tqdm(documents):
 
@@ -160,16 +205,28 @@ for doc in tqdm(documents):
     data = doc["data"]
 
     if "slice_type" in data:
-        metadata["slice_type"] = data["slice_type"]
+
+        metadata["slice_type"] = (
+            data["slice_type"]
+        )
 
     if "slice_types" in data:
-        metadata["slice_types"] = data["slice_types"]
+
+        metadata["slice_types"] = (
+            ", ".join(data["slice_types"])
+        )
 
     if "parameter" in data:
-        metadata["parameter"] = data["parameter"]
+
+        metadata["parameter"] = (
+            data["parameter"]
+        )
 
     if "concept" in data:
-        metadata["concept"] = data["concept"]
+
+        metadata["concept"] = (
+            data["concept"]
+        )
 
     collection.add(
         ids=[doc["id"]],
@@ -178,20 +235,55 @@ for doc in tqdm(documents):
         metadatas=[metadata]
     )
 
-print()
 
-print("=" * 60)
-print("Knowledge Base created successfully.")
-print(f"Documents: {collection.count()}")
-print("=" * 60)
+# ============================================================
+# Save configuration
+# ============================================================
+
 config = {
     "model": model_info["name"],
     "collection": model_info["collection"]
 }
 
-with open("../chroma_db/current_config.json", "w") as f:
-    json.dump(config, f, indent=4)
+CHROMA_DIR.mkdir(
+    parents=True,
+    exist_ok=True
+)
 
-print("Current configuration saved.")
-print("Collection:", collection.name)
-print("Documents:", collection.count())
+config_path = CHROMA_DIR / "current_config.json"
+
+with open(
+    config_path,
+    "w",
+    encoding="utf-8"
+) as f:
+
+    json.dump(
+        config,
+        f,
+        indent=4
+    )
+
+
+# ============================================================
+# Result
+# ============================================================
+
+print()
+print("=" * 60)
+print("Knowledge Base created successfully.")
+print(
+    f"ChromaDB path: {CHROMA_DIR}"
+)
+print(
+    f"Collection: {collection.name}"
+)
+print(
+    f"Documents: {collection.count()}"
+)
+print("=" * 60)
+
+print(
+    f"Current configuration saved to: "
+    f"{config_path}"
+)
