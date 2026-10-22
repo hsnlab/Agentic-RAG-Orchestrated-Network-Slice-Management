@@ -1,0 +1,24 @@
+# Shared build-context ignore for both the predict-fused and rag images.
+# Keep the context lean but DO NOT exclude anything the Dockerfiles COPY:
+#   predict-fused: GNN/, GNN_models/, iot_flows.csv
+#   rag:           functions/, knowledge/, GNN/slice_classifier.py
+#                  (chroma_db/ is NOT copied - the RAG rebuilds it at startup)
+**/__pycache__/
+**/*.pyc
+**/venv/
+**/.venv/
+chroma_db/
+testbed/
+monitoring/
+Engine/
+other/
+test/
+config/
+GNN/notebooks/
+GNN/outputs/plots/
+# jsonpredictions comes from the shared volume at runtime, not the image.
+GNN/outputs/jsonpredictions/
+*.ipynb
+generated_flows_*.csv
+.git/
+.gitignore
