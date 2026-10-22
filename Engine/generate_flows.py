@@ -437,4 +437,8 @@ try:
 except Exception as e:
     print(e)
 
+<<<<<<< HEAD
 del influx
+=======
+del influx
+>>>>>>> e5c8ac61dea2d1aa08758d07bc754c12d839642f

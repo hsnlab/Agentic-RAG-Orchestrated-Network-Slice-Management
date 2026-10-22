@@ -534,4 +534,8 @@ torch.save({
 }, CHECKPOINT_PATH)
 
 print(f"\nSaved VAE checkpoint to: {CHECKPOINT_PATH}")
+<<<<<<< HEAD
 print("Run generate_flows.py to start streaming synthetic flows from it.")
+=======
+print("Run generate_flows.py to start streaming synthetic flows from it.")
+>>>>>>> e5c8ac61dea2d1aa08758d07bc754c12d839642f
