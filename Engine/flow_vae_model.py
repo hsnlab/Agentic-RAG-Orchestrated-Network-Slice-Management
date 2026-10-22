@@ -75,8 +75,4 @@ class FlowVAE(nn.Module):
     def forward(self, x):
         mu, logvar = self.encode(x)
         z = self.reparam(mu, logvar)
-<<<<<<< HEAD
         return self.decode(z), mu, logvar
-=======
-        return self.decode(z), mu, logvar
->>>>>>> e5c8ac61dea2d1aa08758d07bc754c12d839642f
