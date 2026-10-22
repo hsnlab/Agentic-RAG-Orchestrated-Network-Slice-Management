@@ -1,0 +1,13 @@
+{
+  "slice_type": "eMBB",
+  "sst_value": 1,
+  "standards_reference": "3GPP TS 23.501, TS 28.541, GSMA NG.116",
+  "description": "User Experienced Data Rate defines the minimum achievable data rate that is available to a mobile user across the coverage area, configured in slice profiles as consistent throughput bounds (e.g., peak data rates up to 10 Gbps for eMBB down to a few kbps for mMTC). Packet Delay Budget (PDB) defines an upper bound for the time that a packet may be delayed between the UE and the UPF, up to 300 ms for default eMBB and buffered video services.",
+  "kpis": {
+    "packet_delay_budget_pdb": "300 ms",
+    "packet_error_rate_per": "10^-6",
+    "peak_data_rate": "up to 10 Gbps",
+    "user_experienced_data_rate": "High throughput bounds",
+    "supported_mobility": ["Pedestrian", "Vehicular", "High-Speed Rail"]
+  }
+}

@@ -1,19 +1,21 @@
 from typing import List, Literal, Union
 from pydantic import BaseModel, Field
 
-SiteType = Literal["antwerp", "Antwerp"]
 
 class EmbbBody(BaseModel):
     sliceId: str
-    site: SiteType = "antwerp"
-    expDataRateUL: float = Field(ge=50, le=10000)
-    expDataRateDL: float = Field(ge=100, le=20000)
-    areaTrafficCapUL: float = Field(ge=1, le=25)
-    areaTrafficCapDL: float = Field(ge=2, le=50)
-    userDensity: float = Field(ge=100, le=10000)
-    userSpeed: float = Field(ge=1, le=500)
-    trafficType: List[str]
-    imsi: List[int]
+    sst_value: int = 1
+    userLatency: float = Field(ge=0, le=4)
+    controlPlaneLatency: float = Field(ge=0, le=20)
+    peakDataRateUL: float = Field(ge=0, le=10)
+    peakDataRateDL: float = Field(ge=0, le=20)
+    userDataRateUL: float = Field(ge=0, le=50)
+    userDataRateDL: float = Field(ge=0, le=100)
+    areaTrafficCap: float = Field(ge=0, le=10)
+    Mobility: float = Field(ge=0, le=500)
+
+
+
 
 class EmbbRequest(BaseModel):
     endpoint: Literal["/api/v1/sliceInventory/SB/reportSliceParameters/embb"]
@@ -22,13 +24,11 @@ class EmbbRequest(BaseModel):
 
 class UrllcBody(BaseModel):
     sliceId: str
-    site: SiteType = "antwerp"
-    latency: float = Field(ge=0.1, le=10)
-    jitter: float = Field(ge=0.01, le=1)
-    expDataRateUL: float = Field(ge=50, le=10000)
-    expDataRateDL: float = Field(ge=100, le=20000)
-    trafficType: List[str]
-    imsi: List[int]
+    sst_value: int = 2
+    userLatency: float = Field(ge=0.1, le=1)
+    controlPlaneLatency: float = Field(ge=0, le=20)
+    Reliability: float = Field(ge=99.999, le=100)
+    Mobility: float = Field(ge=0, le=500)
 
 class UrllcRequest(BaseModel):
     endpoint: Literal["/api/v1/sliceInventory/SB/reportSliceParameters/urllc"]

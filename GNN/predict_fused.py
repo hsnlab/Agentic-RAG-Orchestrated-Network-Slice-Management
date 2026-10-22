@@ -1,132 +1,12 @@
 """
-predict_fused.py
-=================
-Inference for the trained fused LSTM+GNN model - one live window in,
-per-node forecasts of the seven traffic-shape targets in
-preprocessing.TARGET_COLUMNS out (forward/backward byte volume, latency
-proxy, jitter proxy, and packet-length mean/std/variance).
-
-This deliberately mirrors train_fused.py's construction path so the
-inference-time features can never silently drift from what the model
-was trained on:
-
-  1. Same canonical dataframe loader (fusion.load_canonical_df), same
-     filter_outliers value as training - read back from the checkpoint,
-     not re-guessed here.
-  2. Same LSTM checkpoint, same Pn-pipeline calibration (persisted
-     centres/bounds - no refit), via train_fused.build_lstm_series.
-  3. Same graph_builder.window_to_graph() used per-window during
-     training - just called once, on the most recent `window_size`
-     flows, instead of being looped over a split.
-  4. Same scalers (node/edge/target) restored from the checkpoint and
-     APPLIED (never re-fit) at inference time.
-
-Output
-------
-predict() returns a dict, not a bare list - shaped for a downstream RAG
-system to consume without already knowing what "Flow IAT Std" (or any
-other raw column name) means:
-
-    {
-        "horizon_seconds": 600.0,
-        "window_size": 750,
-        "targets": {
-            "total_fwd_bytes": {
-                "source_column": "TotLen Fwd Pkts",
-                "unit": "bytes",
-                "description": "Predicted total bytes carried in the "
-                                "forward direction over the forecast "
-                                "horizon ..."
-            },
-            "total_bwd_bytes": {
-                "source_column": "TotLen Bwd Pkts",
-                "unit": "bytes",
-                "description": "Predicted total bytes carried in the "
-                                "backward (reply) direction ..."
-            },
-            "latency_proxy": {
-                "source_column": "Flow IAT Mean",
-                "unit": "same units as the raw capture column (microseconds, "
-                        "per CICFlowMeter convention)",
-                "description": "Flow-level latency proxy: mean time between "
-                                "packets in the flow. This dataset has no "
-                                "true end-to-end delay measurement ..."
-            },
-            "jitter_proxy": {
-                "source_column": "Flow IAT Std",
-                "unit": "...",
-                "description": "Flow-level jitter: standard deviation of "
-                                "inter-arrival time (RFC 3550's definition "
-                                "of jitter is exactly this) ..."
-            },
-            "packet_length_mean": {
-                "source_column": "Pkt Len Mean",
-                "unit": "bytes",
-                "description": "Predicted mean packet length within the flow ..."
-            },
-            "packet_length_std": {
-                "source_column": "Pkt Len Std",
-                "unit": "bytes",
-                "description": "Predicted standard deviation of packet "
-                                "length within the flow ..."
-            },
-            "packet_length_variance": {
-                "source_column": "Pkt Len Var",
-                "unit": "bytes^2",
-                "description": "Predicted variance of packet length within "
-                                "the flow ..."
-            }
-        },
-        "predictions": [
-            {
-                "ip": "10.0.0.4",
-                "total_fwd_bytes": 18234.5,
-                "total_bwd_bytes": 9021.2,
-                "latency_proxy": 987.6,
-                "jitter_proxy": 321.0,
-                "packet_length_mean": 88.3,
-                "packet_length_std": 41.7,
-                "packet_length_variance": 1739.2
-            },
-            ...
-        ]
-    }
-
-If the loaded checkpoint's slice classification head was actually trained
-(see load_fused_checkpoint's slice_ready return value), the result also
-gets a top-level "slice_classification" block (classes + meanings, same
-self-describing pattern as "targets") and each "predictions" entry gains
-"recommended_slice" (str), "slice_confidence" (float, 0-1), and
-"slice_probabilities" (dict of class -> probability). Omitted entirely -
-not present as null/empty - for checkpoints without a trained slice head,
-so a RAG system can just check for the key's presence.
-
-The "targets" block is written once and describes every field that
-appears in each "predictions" entry - a RAG system (or anyone reading
-this JSON cold) can look up what a field means, its unit, and which raw
-column it came from, instead of the field name being the only clue.
-Field names are declared by TARGET_METADATA below (keyed by
-preprocessing.TARGET_COLUMNS' raw column names) - any target column not
-listed there falls back to a generic slugified key so this doesn't
-silently break if TARGET_COLUMNS changes without this file being updated
-in step.
-
-Flow IAT Mean/Std are flow-level interarrival-time proxies for
-latency/jitter, not measured end-to-end delay - see the "targets" block's
-own descriptions (and preprocessing.TARGET_COLUMNS) for why. "TotLen Fwd
-Pkts" / "TotLen Bwd Pkts" are CICFlowMeter's (slightly misleading) names
-for total BYTES per direction, not a packet count - despite "Pkts" in the
-name, the values (and the TARGET_METADATA unit below) are bytes; see
-preprocessing.TARGET_COLUMNS's own docstring. This script does not
-convert units, only inverse-transforms the model's log1p/scaled output
-back to the same units the target was built from.
+predict_fused.py (Módosítva a szabványos 3GPP/GSMA flow paraméterekhez)
+=====================================================================
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-
 import numpy as np
 import torch
 import pandas as pd
@@ -140,184 +20,76 @@ from train_fused import build_lstm_series
 from slice_labeling import SLICE_CLASSES
 from pathlib import Path
 
-# NOTE ON CROSS-NETWORK USE:
-# ip_to_idx is rebuilt fresh from the live window below (build_ip_index),
-# NOT reused from the checkpoint. None of the model's learned weights are
-# tied to specific node identities -- SAGEConv, the FiLM fusion layer, and
-# the final linear head all operate on feature vectors + edge structure,
-# which are dimension-fixed regardless of which real IPs produced them.
-# Node index is just bookkeeping to map predictions back to IPs afterward.
-# This is what makes running on a genuinely different network (different
-# IPs) structurally valid.
-#
-# What is NOT free across networks: node_scaler / edge_scaler /
-# target_scaler and the LSTM's Pn-pipeline calibration were all FIT on the
-# training network's feature distributions and are only APPLIED here, never
-# refit. If the new network's traffic characteristics differ substantially,
-# predictions may be distorted even though nothing errors. If that happens,
-# the fix is a deliberate one-time recalibration (refit scalers / Pn stats
-# on the new network's data) -- not a full GNN retrain, and not silently
-# ignoring the risk either.
-
-
-# Semantic metadata for known target columns, keyed by the raw column name
-# in preprocessing.TARGET_COLUMNS. This is what makes the JSON handed to a
-# downstream consumer (e.g. a RAG system) self-describing - "jitter_proxy"
-# means something on its own, "predicted_flow_iat_std" doesn't unless the
-# reader already knows this codebase's column-naming conventions.
+# Célmezők metaadata a RAG / Slice generáláshoz
 TARGET_METADATA = {
     "TotLen Fwd Pkts": {
         "key": "total_fwd_bytes",
         "unit": "bytes",
-        "description": (
-            "Predicted total bytes carried in the forward direction "
-            "(originator -> responder) over the forecast horizon. Despite "
-            "the raw column's name (a CICFlowMeter naming quirk - \"TotLen\" "
-            "= total length in bytes, not a packet count), this is a byte "
-            "volume, not a count of packets."
-        ),
+        "description": "Előre jelzett előre irányuló adatmennyiség (byte-okban kifejezve a CICFlowMeter konvenció szerint)."
     },
     "TotLen Bwd Pkts": {
         "key": "total_bwd_bytes",
         "unit": "bytes",
-        "description": (
-            "Predicted total bytes carried in the backward direction "
-            "(responder -> originator, i.e. the reply traffic) over the "
-            "forecast horizon. Same \"TotLen\" naming quirk as "
-            "total_fwd_bytes - this is bytes, not a packet count."
-        ),
+        "description": "Előre jelzett vissza irányuló (válasz) adatmennyiség byte-okban."
     },
     "Flow IAT Mean": {
         "key": "latency_proxy",
-        "unit": "same units as the raw capture column (microseconds, per CICFlowMeter convention)",
-        "description": (
-            "Flow-level latency proxy: mean time between packets in the flow. "
-            "This is flow-level capture data, not active RTT/one-way-delay "
-            "probing, so there is no true end-to-end latency measurement - "
-            "treat this as a relative/comparative signal, not a calibrated "
-            "network delay."
-        ),
+        "unit": "microseconds",
+        "description": "Csomagok közötti átlagos időköz (Flow Inter-Arrival Time Mean) mint késleltetési proxy."
     },
     "Flow IAT Std": {
         "key": "jitter_proxy",
-        "unit": "same units as the raw capture column (microseconds, per CICFlowMeter convention)",
-        "description": (
-            "Flow-level jitter: standard deviation of inter-arrival time. "
-            "RFC 3550 defines jitter as exactly this - the variation in "
-            "packet spacing."
-        ),
+        "unit": "microseconds",
+        "description": "Csomagok közötti időköz szórása (Jitter proxy, RFC 3550)."
     },
     "Pkt Len Mean": {
         "key": "packet_length_mean",
         "unit": "bytes",
-        "description": (
-            "Predicted mean packet length across all packets (both "
-            "directions) in the flow - a traffic-shape signal distinct from "
-            "total volume (total_fwd_bytes/total_bwd_bytes): a flow can move "
-            "the same total bytes as many small packets or few large ones, "
-            "and this is what tells those apart."
-        ),
+        "description": "Átlagos csomaghossz a flow-ban."
     },
     "Pkt Len Std": {
         "key": "packet_length_std",
         "unit": "bytes",
-        "description": (
-            "Predicted standard deviation of packet length within the flow "
-            "- how uniform or variable packet sizes are (e.g. a mix of "
-            "small control packets and large bulk-data packets shows up as "
-            "high std; a stream of near-identical-size packets as low std)."
-        ),
+        "description": "Csomaghossz szórása a flow-ban."
     },
     "Pkt Len Var": {
         "key": "packet_length_variance",
         "unit": "bytes^2",
-        "description": (
-            "Predicted variance of packet length within the flow - the "
-            "square of packet_length_std. Predicted by a separate model "
-            "output rather than derived from packet_length_std, so the two "
-            "are not guaranteed to be numerically exact squares of each "
-            "other; treat small discrepancies between them as prediction "
-            "noise, not an error."
-        ),
-    },
+        "description": "Csomaghossz varianciája a flow-ban."
+    }
 }
 
-
-# Sanity clamp bounds (min, max) applied to inverse-transformed real-unit
-# predictions, keyed by raw target column name - see the clamp block in
-# predict() for why a floor is needed at all (log-space predictions just
-# under log1p(0) expm1 to small negative reals) and why the ceiling exists
-# (guard against a wildly-off log-space prediction blowing up under expm1,
-# not to encode a "real" physical maximum). Every current target is
-# physically non-negative, hence min=0.0 across the board. Missing from
-# this dict -> (0.0, None) fallback in predict() (floor only, no ceiling)
-# so a future TARGET_COLUMNS addition doesn't KeyError here even before
-# someone adds a bespoke bound for it.
 CLAMP_BOUNDS = {
-    "TotLen Fwd Pkts": (0.0, 1e10),           # total bytes/window - generous cap
+    "TotLen Fwd Pkts": (0.0, 1e10),
     "TotLen Bwd Pkts": (0.0, 1e10),
-    "Flow IAT Mean":   (0.0, 2_000_000_000.0),  # microseconds (~33 min)
+    "Flow IAT Mean":   (0.0, 2_000_000_000.0),
     "Flow IAT Std":    (0.0, 2_000_000_000.0),
-    "Pkt Len Mean":    (0.0, 65535.0),         # bytes - max IP packet size
+    "Pkt Len Mean":    (0.0, 65535.0),
     "Pkt Len Std":     (0.0, 65535.0),
-    "Pkt Len Var":     (0.0, 65535.0 ** 2),    # bytes^2
+    "Pkt Len Var":     (0.0, 65535.0 ** 2),
 }
-
 
 def _target_meta(col_name: str) -> dict:
-    """Metadata for one target column. Falls back to a generic slugified
-    key + no description for any column not in TARGET_METADATA, so this
-    doesn't silently break if preprocessing.TARGET_COLUMNS ever changes
-    without this table being updated in step."""
     if col_name in TARGET_METADATA:
         return TARGET_METADATA[col_name]
     return {
         "key": "predicted_" + col_name.lower().replace(" ", "_").replace("/", "_"),
-        "unit": "unknown - same units as the raw capture column",
-        "description": f"Predicted {col_name} (no curated description available - "
-                        f"add an entry to TARGET_METADATA in predict_fused.py).",
+        "unit": "unknown",
+        "description": f"Predicted {col_name}."
     }
 
-
-# Same self-describing-JSON purpose as TARGET_METADATA above, but for the
-# slice classification head's output classes - see slice_labeling.py for
-# how these are derived from training data.
 SLICE_METADATA = {
-    "URLLC": "Ultra-Reliable Low-Latency Communication - safety/control-critical "
-             "traffic needing minimal delay and jitter (e.g. actuators, locks, alarms).",
-    "eMBB": "Enhanced Mobile Broadband - high-throughput traffic such as video/camera streams.",
-    "mMTC": "Massive Machine-Type Communication - large numbers of low-rate, "
-            "delay-tolerant devices such as sensors and telemetry.",
+    "URLLC": "Ultra-Reliable Low-Latency Communication - alacsony késleltetés és jitter (SST 2).",
+    "eMBB": "Enhanced Mobile Broadband - nagy sávszélességű adatforgalom (SST 1).",
+    "mMTC": "Massive Machine-Type Communication - tömeges IoT eszközök (SST 3)."
 }
 
-
 def load_fused_checkpoint(save_path: str, device):
-    """Reload everything train_fused.py persisted: model weights + config,
-    scalers, and the exact settings (window_size, horizon_seconds,
-    lstm_checkpoint, lstm_lookback) the model was trained with - so none of
-    these have to be re-specified (and possibly mismatched) at inference
-    time. Deliberately does NOT reload ip_to_idx - see the module-level note
-    above on why that's rebuilt fresh per inference window instead.
-
-    Returns (model, ckpt, slice_ready):
-      slice_ready - True only if this checkpoint both HAS a slice
-      classification head AND was actually trained with slice-labeled
-      data (ckpt["slice_trained"], set by train_fused.py - see its
-      run_fused_training docstring note on why "the layer exists" and
-      "the layer learned something" aren't the same thing). predict()
-      below only includes slice fields in its output when this is True,
-      so an untrained/meaningless slice_head never silently reaches the
-      RAG looking like a real recommendation.
-    """
     ckpt = torch.load(save_path, map_location=device, weights_only=False)
-
     cfg = ckpt["model_config"]
     has_slice_head = "num_slice_classes" in cfg
     num_slice_classes = cfg.get("num_slice_classes", len(SLICE_CLASSES))
 
-    # out_channels defaults to 1 for checkpoints saved before multi-target
-    # (Bytes/s + latency/jitter proxies) support was added - keeps old
-    # single-target checkpoints loadable without a re-train.
     model = FusedGraphSAGEModel(
         in_channels=cfg["in_channels"],
         hidden_channels=cfg["hidden_channels"],
@@ -332,42 +104,18 @@ def load_fused_checkpoint(save_path: str, device):
 
     state_dict = dict(ckpt["model_state"])
     if not has_slice_head:
-        # Checkpoint predates the slice classification head: state_dict has
-        # no slice_head.* keys at all (fine with strict=False - they're
-        # simply "missing", left at their random init), but its log_vars
-        # was saved at length out_channels (e.g. 3), while the model built
-        # just above always allocates out_channels+1 (4) now. A straight
-        # load_state_dict would crash on that size mismatch even with
-        # strict=False (which only tolerates missing/extra KEYS, not a
-        # shape mismatch on a key both sides have) - so log_vars is handled
-        # by hand: old regression weights go into the new tensor's first 3
-        # slots, the new 4th (classification) slot keeps its zero-init
-        # default.
         old_log_vars = state_dict.pop("log_vars", None)
         model.load_state_dict(state_dict, strict=False)
         if old_log_vars is not None:
             with torch.no_grad():
                 model.log_vars[:old_log_vars.shape[0]] = old_log_vars
-        print(f"[predict_fused] '{save_path}' predates slice classification - "
-              f"loaded regression weights only; no slice recommendations will "
-              f"be produced. Re-train with the current train_fused.py for "
-              f"slice output.")
     else:
         model.load_state_dict(state_dict)
 
     model.to(device)
     model.eval()
-
     slice_ready = has_slice_head and bool(ckpt.get("slice_trained", False))
-    if has_slice_head and not slice_ready:
-        print(f"[predict_fused] '{save_path}' has a slice head but "
-              f"ckpt['slice_trained'] is False (no slice-labeled nodes were "
-              f"seen during training - see train_fused.py's warning at "
-              f"training time) - suppressing slice output rather than "
-              f"returning untrained predictions.")
-
     return model, ckpt, slice_ready
-
 
 @torch.no_grad()
 def predict(
@@ -377,44 +125,22 @@ def predict(
     lstm_dropout: float = 0.2,
 ):
     device = get_device()
-
     model, ckpt, slice_ready = load_fused_checkpoint(save_path, device)
 
     window_size     = ckpt["window_size"]
-    horizon_seconds  = ckpt["horizon_seconds"]
-    lstm_checkpoint  = ckpt["lstm_checkpoint"]
-    lstm_lookback    = ckpt["lstm_lookback"]
-    node_scaler      = ckpt["node_scaler"]
-    edge_scaler      = ckpt["edge_scaler"]
-    target_scaler    = ckpt["target_scaler"]
-    # Falls back to single-target Flow Bytes/s for checkpoints saved before
-    # latency/jitter proxies were added.
-    target_cols      = ckpt.get("target_cols", ["Flow Bytes/s"])
+    horizon_seconds = ckpt["horizon_seconds"]
+    lstm_checkpoint = ckpt["lstm_checkpoint"]
+    lstm_lookback   = ckpt["lstm_lookback"]
+    node_scaler     = ckpt["node_scaler"]
+    edge_scaler     = ckpt["edge_scaler"]
+    target_scaler   = ckpt["target_scaler"]
+    target_cols     = ckpt.get("target_cols", ["TotLen Fwd Pkts", "TotLen Bwd Pkts", "Flow IAT Mean", "Flow IAT Std", "Pkt Len Mean", "Pkt Len Std", "Pkt Len Var"])
 
-    # 1. Same canonical dataframe as training would have produced - NOT a
-    #    fresh preprocess() call with assumed defaults.
-    #    filter_outliers isn't persisted explicitly in the checkpoint, so
-    #    this mirrors train_fused.py's own default (True).
-    #
-    #    min_flows tells gnn_config (when DATA_SOURCE == "influx") to
-    #    fetch at least this many flows, REGARDLESS of what
-    #    gnn_config.INFLUX_FLOW_COUNT is set to for training. Inference
-    #    needs exactly enough for one fresh window as of right now; tying
-    #    that to a training-tuning knob means a perfectly good live
-    #    window could fail here just because someone changed
-    #    INFLUX_FLOW_COUNT for an unrelated training run. The +100 margin
-    #    covers rows preprocessing may drop (sparse-row filtering,
-    #    dedup, negative removal) between the raw fetch and the final
-    #    window_size-sized slice below.
     df = load_canonical_df(data_path, filter_outliers=True, min_flows=window_size + 100)
 
     if len(df) < window_size:
-        raise ValueError(
-            f"Only {len(df)} flows available, need at least {window_size} "
-            f"(window_size) to build one inference window."
-        )
+        raise ValueError(f"Too few flows: {len(df)}, need at least {window_size}.")
 
-    # 2. Frozen LSTM, exact persisted Pn-pipeline calibration - no refit.
     lstm_model = load_lstm(lstm_checkpoint, num_hidden=lstm_hidden, dropout=lstm_dropout)
     lstm_model.eval()
     for p in lstm_model.parameters():
@@ -422,31 +148,14 @@ def predict(
     lstm_model.to(device)
 
     series = build_lstm_series(df, lstm_checkpoint)
-
-    # 3. The live window: the most recent `window_size` flows.
     feature_df = df.iloc[-window_size:]
-    boundary = len(df)  # as-of point: the last flow we actually have
-
-    if boundary < lstm_lookback:
-        raise ValueError(
-            f"Only {boundary} flows total, need at least lstm_lookback "
-            f"({lstm_lookback}) for the LSTM to build its context window."
-        )
+    boundary = len(df)
 
     context = extract_context_at_indices(
         lstm_model, series, [boundary], lookback=lstm_lookback, device=device,
-    )  # shape (1, ctx_dim)
+    )
 
-    # No ground-truth future window exists yet at inference time - pass an
-    # empty target_df. build_node_targets() on an empty df yields all-zero
-    # targets, which is fine: we never read data.y below, only data.x /
-    # data.context / the model's own prediction.
     empty_target_df = feature_df.iloc[0:0]
-
-    # ip_to_idx is built FRESH from this window, not reused from the
-    # checkpoint - see the module-level note at the top of this file for
-    # why that's both correct and necessary when the inference network's
-    # IPs differ from the training network's.
     ip_to_idx = build_ip_index(feature_df)
     data, _, _, _ = window_to_graph(
         feature_df, empty_target_df, ip_to_idx,
@@ -460,35 +169,9 @@ def predict(
     if slice_ready:
         slice_classes = ckpt.get("slice_classes", SLICE_CLASSES)
         slice_probs = torch.softmax(slice_logits, dim=1).cpu()
-        slice_pred_idx = slice_probs.argmax(dim=1)
 
-    # All target_cols were log1p'd in preprocessing.py before the target
-    # scaler was ever fit on them (see preprocessing.apply_log1p_target,
-    # which now runs over the full TARGET_COLUMNS list) - so
-    # apply_expm1=True is required for every column here to get back real
-    # units, not log-space ones. This is a single call across all columns
-    # because they share one target_scaler/log1p transform, not one call
-    # per target.
     pred_real = inverse_target_scaler(pred_scaled.cpu(), target_scaler, apply_expm1=True)
-    
-    
-    # The model's final layer is a plain nn.Linear with no floor -- for
-    # near-idle nodes (common; horizon_seconds mode keeps target=0.0 for
-    # genuinely idle windows rather than dropping them) its log-space
-    # prediction can land just barely below log1p(0)=0, which expm1 maps to
-    # a small negative real value (e.g. expm1(-0.02) ~= -0.0198). Every
-    # current target (byte volumes, IAT-based latency/jitter proxies,
-    # packet-length mean/std/variance) is physically non-negative, so clip
-    # rather than pass a negative value downstream for any of them -- this
-    # respects a constraint the model's output layer was never given, it
-    # doesn't mask a real error (a genuinely mispredicted node shows up as
-    # a large error, not a small overshoot past zero).
-    #
-    # Driven by target_cols (this checkpoint's actual saved column order),
-    # not fixed indices -- with 7 targets now instead of 3, hardcoding
-    # pred_real[:, 0]/[:, 1]/[:, 2] would silently clamp the wrong columns
-    # (or leave the last 4 unclamped entirely) the moment TARGET_COLUMNS
-    # changes again.
+
     for i, col in enumerate(target_cols):
         lo, hi = CLAMP_BOUNDS.get(col, (0.0, None))
         if hi is not None:
@@ -498,101 +181,43 @@ def predict(
 
     idx_to_ip = {v: k for k, v in ip_to_idx.items()}
     mask = data.train_mask.cpu().numpy()
-
-    # Resolve each target column's semantic key/unit/description once
-    # (not per-node) - see TARGET_METADATA above.
     metas = [_target_meta(col) for col in target_cols]
 
     predictions = []
-
     for node_idx in np.nonzero(mask)[0]:
-
-        entry = {
-            "ip": idx_to_ip[int(node_idx)]
-        }
-
+        entry = {"ip": idx_to_ip[int(node_idx)]}
         for i, meta in enumerate(metas):
-            entry[meta["key"]] = float(
-                pred_real[node_idx, i]
-            )
+            entry[meta["key"]] = float(pred_real[node_idx, i])
+        
+        if slice_ready:
+            probs = slice_probs[node_idx].numpy()
+            top_idx = int(probs.argmax())
+            entry["recommended_slice"] = slice_classes[top_idx]
+            entry["slice_confidence"] = float(probs[top_idx])
+            entry["slice_probabilities"] = {c: float(p) for c, p in zip(slice_classes, probs)}
 
         predictions.append(entry)
 
     result = {
         "horizon_seconds": horizon_seconds,
         "window_size": window_size,
-        # One entry per field that appears in every "predictions" row below -
-        # lets a downstream consumer (e.g. a RAG system) look up what a
-        # field means, its unit, and which raw column it came from, without
-        # already knowing this codebase's naming conventions.
-        "targets": {
-            meta["key"]: {
-                "source_column": col_name,
-                "unit": meta["unit"],
-                "description": meta["description"],
-            }
-            for col_name, meta in zip(target_cols, metas)
-        },
+        "targets": {meta["key"]: {"source_column": col_name, "unit": meta["unit"], "description": meta["description"]} for col_name, meta in zip(target_cols, metas)},
         "predictions": predictions,
     }
 
     if slice_ready:
         result["slice_classification"] = {
             "classes": slice_classes,
-            "description": (
-                "Recommended 3GPP-style network slice per node, predicted by "
-                "the same fused model from live traffic features - not "
-                "looked up from any ground-truth label (none exists at "
-                "inference time; training labels came from "
-                "slice_labeling.py's device-type + clustering hybrid). See "
-                "each 'predictions' entry's 'recommended_slice' (top "
-                "predicted class), 'slice_confidence' (that class's softmax "
-                "probability), and 'slice_probabilities' (full distribution) "
-                "- a RAG system deciding how much to trust the "
-                "recommendation for a given node should look at "
-                "slice_confidence, not just the top class."
-            ),
             "classes_meaning": SLICE_METADATA,
         }
 
-    print(f"\nPredicted next {horizon_seconds if horizon_seconds else window_size} "
-          f"{'seconds' if horizon_seconds else 'flows'} of "
-          f"{', '.join(m['key'] for m in metas)}"
-          f"{' + slice recommendation' if slice_ready else ''} for {len(predictions)} nodes.")
     return result
 
-def split_predictions(result, output_dir):
-
-    output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    common = {
-        "horizon_seconds": result["horizon_seconds"],
-        "window_size": result["window_size"],
-        "targets": result["targets"]
-    }
-
-    for prediction in result["predictions"]:
-
-        single_json = {
-            **common,
-            "prediction": prediction
-        }
-
-        filename = prediction["ip"].replace(".", "_") + ".json"
-
-        with open(output_dir / filename, "w") as f:
-            json.dump(single_json, f, indent=4)
-
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Run inference with the trained fused model.")
-    parser.add_argument("--data-path", default=None, help="Override with a specific CSV path. Defaults to gnn_config.DATA_SOURCE ('csv' or 'influx').")
-    parser.add_argument("--save-path", default=str(gnn_config.OUTPUT_DIR / "trained_fused_model.pt"),
-                         help="Path to the trained fused checkpoint (default: gnn/output/trained_fused_model.pt).")
-    parser.add_argument("--out", default=str(gnn_config.OUTPUT_DIR / "predictions.json"),
-                         help="Path to write predictions as JSON. Defaults to "
-                              "gnn/output/predictions.json; pass "
-                              "--out '' to skip writing a file and only print.")
+    parser = argparse.ArgumentParser(description="Run inference for network slicing.")
+    parser.add_argument("--data-path", default=None)
+    parser.add_argument("--save-path", default=str(gnn_config.OUTPUT_DIR / "trained_fused_model.pt"))
+    parser.add_argument("--out", default=str(gnn_config.OUTPUT_DIR / "predictions.json"))
     args = parser.parse_args()
 
     result = predict(data_path=args.data_path, save_path=args.save_path)
@@ -600,13 +225,6 @@ if __name__ == "__main__":
     print(output)
 
     if args.out:
-
         gnn_config.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
         with open(args.out, "w") as f:
             f.write(output)
-
-        split_predictions(
-            result,
-            gnn_config.OUTPUT_DIR / "jsonpredictions"
-        )

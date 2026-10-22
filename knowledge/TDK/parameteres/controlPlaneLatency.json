@@ -1,0 +1,23 @@
+
+{
+  "parameter": "controlPlaneLatency",
+  "description": "Control-plane latency reference for the specified IMT-2020 evaluation procedure.",
+  "data_type": "number",
+  "unit": "ms",
+  "applies_to": ["eMBB", "URLLC"],
+  "reference_value": {
+    "value": 20,
+    "operator": "<=",
+    "type": "evaluation_requirement"
+  },
+  "validation": {
+    "rule": "compare_against_applicable_evaluation_profile",
+    "warning": "The measurement procedure and definition of control-plane latency must match the referenced standard."
+  },
+  "source": {
+    "id": "ITU-R-M2410",
+    "title": "Minimum requirements related to technical performance for IMT-2020 radio interface(s)",
+    "section": "4.7.2",
+    "url": "https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-M.2410-2017-PDF-E.pdf"
+  }
+}

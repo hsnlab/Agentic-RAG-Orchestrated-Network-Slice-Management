@@ -1,0 +1,23 @@
+
+{
+  "parameter": "peakDataRateUL",
+  "description": "Peak uplink data rate under ideal radio conditions.",
+  "data_type": "number",
+  "unit": "Gbps",
+  "applies_to": ["eMBB"],
+  "reference_value": {
+    "value": 10,
+    "operator": ">=",
+    "type": "IMT-2020 minimum_performance_requirement"
+  },
+  "validation": {
+    "rule": "compare_with_reference_when_evaluating_imt2020",
+    "warning": "This is a peak capability requirement under ideal conditions, not a guaranteed rate for every user."
+  },
+  "source": {
+    "id": "ITU-R-M2410",
+    "title": "Minimum requirements related to technical performance for IMT-2020 radio interface(s)",
+    "section": "4.1",
+    "url": "https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-M.2410-2017-PDF-E.pdf"
+  }
+}

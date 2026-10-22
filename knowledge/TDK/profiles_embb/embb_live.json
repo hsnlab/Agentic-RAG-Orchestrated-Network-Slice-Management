@@ -1,0 +1,19 @@
+
+{
+  "profileName": "Live_UHD_Broadcast",
+  "description": "Élő UHD-közvetítés, nagy feltöltési igénnyel",
+  "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+  "method": "POST",
+  "body": {
+    "sliceId": "embb_live_002",
+    "sst_value": 1,
+    "userLatency": 2.5,
+    "controlPlaneLatency": 15.0,
+    "peakDataRateUL": 10,
+    "peakDataRateDL": 20,
+    "userDataRateUL": 20.0,
+    "userDataRateDL": 15.0,
+    "areaTrafficCap": 4.0,
+    "Mobility": 30.0
+  }
+}

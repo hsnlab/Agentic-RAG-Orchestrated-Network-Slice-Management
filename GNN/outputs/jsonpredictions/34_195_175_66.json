@@ -1,0 +1,76 @@
+{
+    "horizon_seconds": 600.0,
+    "window_size": 1500,
+    "targets": {
+        "total_fwd_bytes": {
+            "source_column": "TotLen Fwd Pkts",
+            "unit": "bytes",
+            "description": "Predicted total bytes carried in the forward direction (originator -> responder) over the forecast horizon. Despite the raw column's name (a CICFlowMeter naming quirk - \"TotLen\" = total length in bytes, not a packet count), this is a byte volume, not a count of packets."
+        },
+        "total_bwd_bytes": {
+            "source_column": "TotLen Bwd Pkts",
+            "unit": "bytes",
+            "description": "Predicted total bytes carried in the backward direction (responder -> originator, i.e. the reply traffic) over the forecast horizon. Same \"TotLen\" naming quirk as total_fwd_bytes - this is bytes, not a packet count."
+        },
+        "latency_proxy": {
+            "source_column": "Flow IAT Mean",
+            "unit": "same units as the raw capture column (microseconds, per CICFlowMeter convention)",
+            "description": "Flow-level latency proxy: mean time between packets in the flow. This is flow-level capture data, not active RTT/one-way-delay probing, so there is no true end-to-end latency measurement - treat this as a relative/comparative signal, not a calibrated network delay."
+        },
+        "jitter_proxy": {
+            "source_column": "Flow IAT Std",
+            "unit": "same units as the raw capture column (microseconds, per CICFlowMeter convention)",
+            "description": "Flow-level jitter: standard deviation of inter-arrival time. RFC 3550 defines jitter as exactly this - the variation in packet spacing."
+        },
+        "packet_length_mean": {
+            "source_column": "Pkt Len Mean",
+            "unit": "bytes",
+            "description": "Predicted mean packet length across all packets (both directions) in the flow - a traffic-shape signal distinct from total volume (total_fwd_bytes/total_bwd_bytes): a flow can move the same total bytes as many small packets or few large ones, and this is what tells those apart."
+        },
+        "packet_length_std": {
+            "source_column": "Pkt Len Std",
+            "unit": "bytes",
+            "description": "Predicted standard deviation of packet length within the flow - how uniform or variable packet sizes are (e.g. a mix of small control packets and large bulk-data packets shows up as high std; a stream of near-identical-size packets as low std)."
+        },
+        "packet_length_variance": {
+            "source_column": "Pkt Len Var",
+            "unit": "bytes^2",
+            "description": "Predicted variance of packet length within the flow - the square of packet_length_std. Predicted by a separate model output rather than derived from packet_length_std, so the two are not guaranteed to be numerically exact squares of each other; treat small discrepancies between them as prediction noise, not an error."
+        }
+    },
+    "prediction": {
+        "ip": "34.195.175.66",
+        "total_fwd_bytes": 4.697865009307861,
+        "total_bwd_bytes": 2.603403091430664,
+        "latency_proxy": 134427.0625,
+        "jitter_proxy": 106147.53125,
+        "packet_length_mean": 3.3776183128356934,
+        "packet_length_std": 2.3621180057525635,
+        "packet_length_variance": 9.880056381225586
+    },
+    "slice_classifier": {
+        "recommended_slice": "URLLC",
+        "confidence": 0.6819,
+        "scores": {
+            "URLLC": 0.8311,
+            "eMBB": 0.3317
+        },
+        "score_difference": 0.4994,
+        "profile_distances": {
+            "URLLC": 0.0925,
+            "eMBB": 0.5517
+        },
+        "normalized_features": {
+            "total_fwd_bytes": 0.0626,
+            "total_bwd_bytes": 0.0938,
+            "latency_proxy": 0.2099,
+            "jitter_proxy": 0.215,
+            "packet_length_mean": 0.09,
+            "packet_length_std": 0.1319,
+            "packet_length_variance": 0.134
+        },
+        "classification_type": "heuristic_similarity",
+        "ground_truth": false,
+        "description": "The predicted flow is assigned to the network slice profile it most closely resembles based on seven predicted traffic characteristics. This is a heuristic affinity score, not ground-truth 5G slice classification."
+    }
+}

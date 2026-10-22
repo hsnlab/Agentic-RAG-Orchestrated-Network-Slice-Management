@@ -1,0 +1,12 @@
+{
+  "slice_type": "URLLC",
+  "sst_value": 2,
+  "standards_reference": "3GPP TS 23.501 (Table 5.7.4-1), TS 28.541",
+  "description": "Packet Delay Budget (PDB) defines an upper bound for the time that a packet may be delayed between the UE and the UPF, and for Delay-Critical GBR resource types (such as 5QI 82, 85, 86) it is standardized as 5 ms or 10 ms.",
+  "kpis": {
+    "packet_delay_budget_pdb": "5 ms or 10 ms",
+    "packet_error_rate_per": "10^-5 to 10^-6",
+    "reliability": "99.999%",
+    "supported_mobility": ["Stationary", "Pedestrian", "High-Speed Rail"]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "slice_type": "mMTC",
+  "sst_value": 3,
+  "standards_reference": "GSMA NG.116 (GNST), 3GPP TS 28.541",
+  "description": "Connection Density defines the number of active devices per square kilometer, specified as up to 1,000,000 devices/km² for massive IoT (mMTC) network slices. User Experienced Data Rate defines the minimum achievable data rate that is available to a mobile user across the coverage area, configured in slice profiles with low service bit rates (a few kbps) and long battery life via eDRX/PSM cycles.",
+  "kpis": {
+    "connection_density": "1,000,000 devices/km2",
+    "max_number_of_ues": "1,000,000+",
+    "area_traffic_capacity": "10 Mbps/km2",
+    "battery_life": "10-15 years (via PSM/eDRX up to 43 minutes)",
+    "service_bit_rate": "Low / few kbps",
+    "supported_mobility": ["Stationary", "Pedestrian"]
+  }
+}

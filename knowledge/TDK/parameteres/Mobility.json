@@ -1,0 +1,23 @@
+
+{
+  "parameter": "Mobility",
+  "description": "Mobility speed supported by the network slice for the selected service or evaluation scenario.",
+  "data_type": "number",
+  "unit": "km_per_h",
+  "applies_to": ["eMBB", "URLLC"],
+  "reference_value": {
+    "value": 500,
+    "type": "scenario_reference",
+    "context": "IMT-2020 mobility evaluation includes scenarios up to 500 km/h."
+  },
+  "validation": {
+    "rule": "compare_with_selected_mobility_scenario",
+    "warning": "500 km/h is not a universal maximum or a requirement for every slice. Use the mobility target relevant to the selected scenario."
+  },
+  "source": {
+    "id": "ITU-R-M2410",
+    "title": "Minimum requirements related to technical performance for IMT-2020 radio interface(s)",
+    "section": "4.11",
+    "url": "https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-M.2410-2017-PDF-E.pdf"
+  }
+}

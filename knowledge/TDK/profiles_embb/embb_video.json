@@ -1,0 +1,19 @@
+
+{
+  "profileName": "4K_Video_Streaming",
+  "description": "Folyamatos 4K videolejátszás mobilhálózaton",
+  "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+  "method": "POST",
+  "body": {
+    "sliceId": "embb_video_001",
+    "sst_value": 1,
+    "userLatency": 3.5,
+    "controlPlaneLatency": 18.0,
+    "peakDataRateUL": 10,
+    "peakDataRateDL": 20,
+    "userDataRateUL": 2.0,
+    "userDataRateDL": 25.0,
+    "areaTrafficCap": 2.0,
+    "Mobility": 60.0
+  }
+}

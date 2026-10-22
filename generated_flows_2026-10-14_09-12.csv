@@ -1,0 +1,2 @@
+Timestamp;Src IP;Src Port;Dst IP;Dst Port;Protocol;Flow Duration;Flow Byts/s;Flow Pkts/s;TotLen Fwd Pkts;TotLen Bwd Pkts;Flow IAT Mean;Flow IAT Std;Fwd IAT Mean;Fwd IAT Std;Bwd IAT Mean;Bwd IAT Std;Pkt Len Mean;Pkt Len Std;Pkt Len Var;Active Mean;Active Std;Idle Mean;Idle Std
+2026-10-14 07:12:42;192.168.20.13;31238;255.255.255.255;6257;17.0;1.18374184e+08;51.15117;0.31496856;1695.9508;2.5356028;1.1475216e+07;9.570282e+06;1.3910941e+07;2.580886e+06;1.572775e+06;179223.75;135.2931;2.2001762;8.675608;0.0;5.6104658e-05;1.6362038e+15;3.851407e+12

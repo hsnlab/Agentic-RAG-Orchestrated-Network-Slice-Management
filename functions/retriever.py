@@ -159,6 +159,12 @@ class KnowledgeRetriever:
             category="standards"
         )
 
+    def retrieve_tdk(self, query, top_k=8):
+        return self.retrieve(
+            query=query,
+            top_k=top_k,
+            category="TDK"
+        )
 
 ##########################################################################
 
@@ -173,7 +179,7 @@ if __name__ == "__main__":
     print(query)
     print("=" * 80)
 
-    docs = retriever.retrieve(query)
+    docs = retriever.retrieve_tdk(query)
 
     for d in docs:
 

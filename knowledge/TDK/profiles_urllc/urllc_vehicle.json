@@ -1,0 +1,15 @@
+
+{
+  "profileName": "Autonomous_Vehicle_Safety",
+  "description": "Járműbiztonsági és jármű-infrastruktúra közötti időkritikus kommunikáció",
+  "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+  "method": "POST",
+  "body": {
+    "sliceId": "urllc_vehicle_002",
+    "sst_value": 2,
+    "userLatency": 1.0,
+    "controlPlaneLatency": 15.0,
+    "Reliability": 99.999,
+    "Mobility": 120.0
+  }
+}
