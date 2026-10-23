@@ -15,7 +15,7 @@ from slice_labeling import SLICE_COLUMN
 # EDIT THESE LINES TO SWITCH DATASET / SOURCE
 # ============================================================
 DATA_SOURCE = "csv"          # "csv" or "influx"
-ACTIVE_CSV = "generated_flows_2026-08-27_12-04.csv"  # only used when DATA_SOURCE == "csv"
+ACTIVE_CSV = "iot_flows.csv"  # only used when DATA_SOURCE == "csv"
 
 # only used when DATA_SOURCE == "influx" — fetched by COUNT, not by time
 # window, since the model needs an exact number of flows (window_size,
@@ -40,7 +40,7 @@ ACTIVE_MEASUREMENT = "flow_2026_08_27_12_04"  # None or exact measurement name (
 # Resolved absolute path — do not edit
 #DATA_DIR  = Path(__file__).parent / "data_csv"
 DATA_DIR = Path(__file__).parent.parent / "Engine"   # go up to root, then into engine
-ACTIVE_CSV = "generated_flows_2026-08-27_12-04.csv"
+ACTIVE_CSV = "iot_flows.csv"
 DATA_PATH = DATA_DIR / ACTIVE_CSV
 
 # Where every script in this folder (network_traffic_model.py, train_gnn.py,

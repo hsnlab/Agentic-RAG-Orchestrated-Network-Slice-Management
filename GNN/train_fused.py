@@ -13,8 +13,11 @@ Training
 3. Build GNN windows via graph_builder.build_windowed_graphs_from_df,
    passing the LSTM model + series so each window's Data object gets a
    data.context vector attached (the as-of join from fusion.py).
-4. Train FusedGraphSAGEModel. The LSTM is frozen during this stage (see
-   note below) - only the GNN + fusion layer learn.
+4. Train FusedGraphSAGEModel in two stages (train_gnn.train_two_stage):
+   the GNN + fusion layer on the regression loss only, then the slice head
+   alone on the frozen model - training both jointly cost ~20% regression
+   accuracy (ablation_fusion.py); --joint restores it. The LSTM is frozen
+   throughout (see note below).
 
 Inference
 ---------
@@ -39,10 +42,11 @@ from pathlib import Path
 import gnn_config
 from network_traffic_model import load_model as load_lstm, load_pn_stats, _build_pn_norm
 from fusion import load_canonical_df
-from graph_builder import build_windowed_graphs_from_df, TARGET_COLS
+from graph_builder import build_windowed_graphs_from_df, node_feature_ranges, TARGET_COLS
 from slice_labeling import SLICE_CLASSES, SLICE_TO_IDX
 from train_gnn import (
-    FusedGraphSAGEModel, train_model, evaluate_detailed, print_results, get_device,
+    FusedGraphSAGEModel, train_model, train_two_stage, evaluate_detailed, print_results,
+    get_device,
 )
 
 
@@ -92,12 +96,7 @@ def run_fused_training(
     lstm_wes_alpha: float = 0.5,  # MUST match what run_pipeline()'s save_path checkpoint used
     window_size: int = 750,
     horizon_seconds: float = 600.0,
-    stride: int | None = None,   # None = non-overlapping (original behavior).
-                                  # See graph_builder.build_windowed_graphs_from_df's
-                                  # "Overlapping windows (stride)" docstring section -
-                                  # e.g. stride=250 (with window_size=750) roughly
-                                  # triples usable windows on the same data, at the
-                                  # cost of adjacent windows sharing flows.
+    stride: int =250,
     hidden_channels: int = 128,
     num_layers: int = 3,
     dropout: float = 0.3,
@@ -107,6 +106,9 @@ def run_fused_training(
     batch_size: int = 16,
     grad_clip: float = 0.5,
     patience: int = 150,
+    consistency_weight: float = 0.1,  # 0 = off. See train_gnn.compute_consistency_loss
+                                      # and ablation_consistency.py for why 0.1.
+    two_stage: bool = True,  # False = slice head trained jointly (the old behaviour)
     save_path: str = str(gnn_config.OUTPUT_DIR / "trained_fused_model.pt"),
 ):
     device = get_device()
@@ -177,11 +179,12 @@ def run_fused_training(
               "found a 'Label' column (see slice_labeling.py's printed output "
               "above) if this is unexpected.")
 
-    model = train_model(
+    train = train_two_stage if two_stage else train_model
+    model = train(
         model, train_graphs, val_graphs, target_scaler,
         epochs=10000, lr=lr, weight_decay=weight_decay,
         patience=patience, grad_clip=grad_clip, batch_size=batch_size,
-        device=device, fused=True,
+        device=device, fused=True, consistency_weight=consistency_weight,
     )
 
     print("\nEvaluating on test set...")
@@ -214,6 +217,10 @@ def run_fused_training(
         "slice_classes":   SLICE_CLASSES,
         "slice_to_idx":    SLICE_TO_IDX,
         "slice_trained":   slice_trained,
+        "consistency_weight": consistency_weight,
+        "two_stage":       two_stage,
+        # What predict_fused.py checks live windows against.
+        "input_ranges":    node_feature_ranges(train_graphs, node_scaler),
     }, save_path)
     print(f"\nSaved fused model to: {save_path}")
     return model, results
@@ -239,7 +246,7 @@ if __name__ == "__main__":
     parser.add_argument("--horizon-seconds", type=float, default=600.0,
                          help="MUST match train_gnn.py's HORIZON_SECONDS constant for a fair "
                               "fused-vs-non-fused comparison.")
-    parser.add_argument("--stride", type=int, default=None,
+    parser.add_argument("--stride", type=int, default=250,
                          help="None (default) = non-overlapping windows (original behavior). "
                               "A value < window_size gives overlapping windows - e.g. --stride 250 "
                               "with the default --window-size 750 roughly triples usable windows "
@@ -256,6 +263,16 @@ if __name__ == "__main__":
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--grad-clip", type=float, default=0.5)
     parser.add_argument("--patience", type=int, default=150)
+    parser.add_argument("--consistency-weight", type=float, default=0.1,
+                         help="Weight of the moment-consistency penalty (train_gnn."
+                              "compute_consistency_loss) added to the training loss. "
+                              "Default 0.1: in the 3-seed ablation (ablation_consistency.py) "
+                              "it kept served MAE unchanged and cut predictions clipped to 0 "
+                              "from 12.7%% to 3.8%%. 0 = off, i.e. the original objective.")
+    parser.add_argument("--joint", action="store_true",
+                         help="Train the slice head jointly with the regression, as before "
+                              "two-stage training. Costs ~20%% regression accuracy "
+                              "(ablation_fusion.py); kept for comparison.")
     parser.add_argument("--save-path", default=str(gnn_config.OUTPUT_DIR / "trained_fused_model.pt"),
                          help="Where to write the trained fused checkpoint "
                               "(default: gnn/output/trained_fused_model.pt).")
@@ -281,5 +298,7 @@ if __name__ == "__main__":
         batch_size       = args.batch_size,
         grad_clip        = args.grad_clip,
         patience         = args.patience,
+        consistency_weight = args.consistency_weight,
+        two_stage        = not args.joint,
         save_path        = args.save_path,
     )

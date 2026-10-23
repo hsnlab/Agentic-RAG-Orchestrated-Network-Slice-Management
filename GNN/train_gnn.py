@@ -1,4 +1,5 @@
 import copy
+import functools
 import torch
 import torch.nn.functional as F
 from torch import nn
@@ -136,7 +137,9 @@ class FusedGraphSAGEModel(nn.Module):
         # +1 for the classification task - see class docstring above.
         self.log_vars = nn.Parameter(torch.zeros(out_channels + 1))
 
-    def forward(self, x, edge_index, context, batch=None):
+    def embed(self, x, edge_index, context, batch=None):
+        """The fused node embeddings both heads read - train_slice_head
+        fits the slice head on these with everything else frozen."""
         for i, (conv, bn) in enumerate(zip(self.convs, self.bns)):
             x = conv(x, edge_index)
             if self.use_batchnorm:
@@ -147,7 +150,10 @@ class FusedGraphSAGEModel(nn.Module):
 
         if batch is not None:
             context = context[batch]          # (num_nodes, ctx_dim) per-node gather
-        x = self.fusion(x, context)            # context.dim()==1 case handled inside
+        return self.fusion(x, context)         # context.dim()==1 case handled inside
+
+    def forward(self, x, edge_index, context, batch=None):
+        x = self.embed(x, edge_index, context, batch)
         return self.lin(x), self.slice_head(x)
 
 # =========================
@@ -229,6 +235,187 @@ def compute_fused_loss(reg_pred, reg_y, mask, slice_logits, slice_y, slice_mask,
     return total / len(all_losses)
 
 
+# =========================
+# MOMENT-CONSISTENCY LOSS
+# =========================
+# Physical limits of the flow meter that produced the data - measurement
+# constants, not fitted or tuned. Both equal iot_flows.csv's own maxima
+# (max "Pkt Len Max" = 1460, max "Flow Duration" = 1.2e8 us).
+#   PKT_LEN_MAX_BYTES - largest payload one packet can carry: Ethernet MTU
+#                       1500 minus 20 B IPv4 + 20 B TCP header (= TCP MSS).
+#   FLOW_TIMEOUT_US   - CICFlowMeter's flow timeout (120 s): no flow lasts
+#                       longer, so no interarrival time inside one can either.
+#   CONSISTENCY_KAPPA - Bessel slack: CICFlowMeter reports SAMPLE variance,
+#                       which exceeds the population-variance bounds below by
+#                       n/(n-1) <= 2 (n >= 2 samples). The per-flow ratio
+#                       peaks at exactly 2.0 in iot_flows.csv, so 2 is tight.
+PKT_LEN_MAX_BYTES = 1460.0
+FLOW_TIMEOUT_US   = 120_000_000.0
+CONSISTENCY_KAPPA = 2.0
+
+CONSISTENCY_CONSTRAINTS = [
+    "C1a exact region: v >= E(s)",
+    "C1b exact region: v <= r*s",
+    "C2 Bhatia-Davis pkt: v <= m + ln(kL)",
+    "C3 Bhatia-Davis IAT: 2j <= t + ln(2kT)",
+    "C4 range: m <= ln(1+L)",
+    "C5 range: t <= ln(1+T)",
+    "C6 non-negative: u >= 0",
+]
+
+
+@functools.lru_cache(maxsize=None)
+def variance_hull(pkt_len_max=PKT_LEN_MAX_BYTES, kappa=CONSISTENCY_KAPPA):
+    """
+    Constants of C1's exact region (see consistency_gaps) for packets of at
+    most pkt_len_max bytes: (a, h(a), h'(a), r) - the tangent point, value
+    and slope where the convex envelope E leaves the curve
+    h(s) = ln(1 + (e^s - 1)^2), and the slope r of the upper chord.
+    a = 0.754, h'(a) = 2.111, r = 1.99972 for the defaults.
+    """
+    s_max = np.log1p(np.sqrt(kappa) * pkt_len_max / 2)  # Popoviciu: S <= sqrt(k)*L/2
+
+    def h(s):
+        return np.log1p(np.expm1(s) ** 2)
+
+    def dh(s):
+        x = np.expm1(s)
+        return 2 * x * (1 + x) / (1 + x ** 2)
+
+    # The tangent at a must pass through the curve's end (s_max, h(s_max)).
+    # a lies below the inflection ln(2 + sqrt 2), where h is convex, so the
+    # tangent's intercept at s_max grows with a and bisection finds it.
+    lo, hi = 0.0, np.log(2 + np.sqrt(2))
+    for _ in range(100):
+        mid = (lo + hi) / 2
+        if h(mid) + dh(mid) * (s_max - mid) < h(s_max):
+            lo = mid
+        else:
+            hi = mid
+    a = (lo + hi) / 2
+    return float(a), float(h(a)), float(dh(a)), float(h(s_max) / s_max)
+
+
+def consistency_gaps(pred, scaler,
+                     pkt_len_max=PKT_LEN_MAX_BYTES,
+                     flow_timeout=FLOW_TIMEOUT_US,
+                     kappa=CONSISTENCY_KAPPA):
+    """
+    Gaps g of the constraints every real target vector satisfies, with u
+    the target in log1p space - shape (n_nodes, 6 + 7): columns 0-5 are
+    C1a..C5 of CONSISTENCY_CONSTRAINTS, columns 6.. are C6 for each target
+    column. g <= 0 iff the constraint holds.
+
+    Why convex constraints in log1p space: build_node_targets averages the
+    log1p'd per-flow values, u_node = mean_f u_f - a convex combination. A
+    convex set contains every average of its points, so if every FLOW
+    satisfies a convex constraint, every NODE target does too, exactly,
+    whatever flows it averages. (Bounds on real-unit moments, e.g.
+    "V >= S^2" for real-unit means, do not survive log-space averaging -
+    21% of the real targets broke that one.) C1a is the epigraph of a
+    convex function; all the others are half-spaces.
+
+    Per-flow facts, with s/v/m/t/j = log1p of Pkt Len Std/Var/Mean and
+    Flow IAT Mean/Std (latency/jitter proxies), L/T/k as defined above:
+
+      C1a/b  exact attainable region of (s, v). Per flow V = S^2
+             (CICFlowMeter), so every flow lies on the curve
+             v = h(s) = ln(1 + (e^s - 1)^2), 0 <= s <= s_max = ln(1 + sqrt(k)*L/2)
+             (Popoviciu). A node's (s, v) averages such points, so it lies
+             in the curve's convex hull - and nothing tighter is valid,
+             since any average of flows can occur. h is convex below
+             ln(2 + sqrt 2), concave above, and h(s)/s is increasing, so
+             the hull is
+                 E(s) <= v <= r*s,   r = h(s_max) / s_max
+             with E the convex envelope: h(s) up to the tangent point a,
+             then the tangent line through (s_max, h(s_max)) - see
+             variance_hull. On the real targets this is ~44% narrower than
+             the 2s - ln 2 <= v <= 2s band it replaces, and C1a/C1b
+             together also bound s <= s_max (the two lines cross there).
+      C2     Bhatia-Davis: values in [0, L] with mean mu have (sample)
+             variance <= k*mu*(L - mu) <= k*L*mu, and 1 + k*L*mu <= k*L*(1 + mu)
+             -> v <= m + ln(kL)
+      C3     same on interarrival times in [0, T]: J^2 <= k*T*tau, plus
+             (1+J)^2 <= 2(1+J^2) -> 2j <= t + ln(2kT)
+             (jitter can't be large when packets arrive close together)
+      C4/C5  a mean of values in [0, L] / [0, T]
+      C6     every target is >= 0 (a negative u is clipped to a 0 at inference)
+
+    So the true targets have g <= 0 - zero penalty in
+    compute_consistency_loss - and the term can only pull the model away
+    from physically impossible predictions, never away from the truth.
+    train_model checks this on the actual training targets (preprocessing's
+    clipping and zero imputation act per flow and could in principle break it).
+
+    pred is in the model's output space (standardized log1p); scaler is the
+    target StandardScaler from graph_builder.fit_target_scaler. C1a is
+    convex in pred and the other gaps affine, so the squared-hinge penalty
+    is convex in it.
+    """
+    mean  = torch.as_tensor(scaler.mean_,  dtype=pred.dtype, device=pred.device)
+    scale = torch.as_tensor(scaler.scale_, dtype=pred.dtype, device=pred.device)
+    u = pred * scale + mean  # log1p space, same as the unscaled targets
+
+    def col(name):
+        return u[:, TARGET_COLS.index(name)]
+
+    t, j = col("Flow IAT Mean"), col("Flow IAT Std")
+    m, s, v = col("Pkt Len Mean"), col("Pkt Len Std"), col("Pkt Len Var")
+
+    # Convex envelope E(s). h is only evaluated at min(s, a): torch.where
+    # differentiates both branches, and h of a large s overflows to inf,
+    # which would turn the gradient into NaN.
+    a, h_a, dh_a, r = variance_hull(pkt_len_max, kappa)
+    envelope = torch.where(s <= a,
+                           torch.log1p(torch.expm1(s.clamp(max=a)) ** 2),
+                           h_a + dh_a * (s - a))
+
+    named = torch.stack([
+        envelope - v,
+        v - r * s,
+        v - m - np.log(kappa * pkt_len_max),
+        2 * j - t - np.log(2 * kappa * flow_timeout),
+        m - np.log1p(pkt_len_max),
+        t - np.log1p(flow_timeout),
+    ], dim=1)
+    return torch.cat([named, -u], dim=1)
+
+
+def compute_consistency_loss(pred, mask, scaler, **bounds):
+    """
+    Moment-consistency penalty: squared hinge on the constraint gaps,
+    summed over constraints, averaged over masked nodes -
+
+        L_MC = 1/|N| * sum_{i in N} || max(0, g(u_i)) ||^2
+
+    Needs no target, so `mask` should be train_mask (every node that gets
+    a prediction), not reg_mask - the ~35% of nodes that are silent in the
+    horizon carry no regression target (see graph_builder.window_to_graph)
+    but their predictions still have to be physically possible.
+    """
+    if not bool(mask.any()):
+        return pred.new_zeros(())
+    g = consistency_gaps(pred[mask], scaler, **bounds)
+    return (F.relu(g) ** 2).sum(dim=1).mean()
+
+
+@torch.no_grad()
+def consistency_violation_rates(pred, scaler, tol=1e-3, **bounds):
+    """{constraint: fraction of rows with gap > tol}. C6 counts a row once if
+    ANY of its targets is negative. tol (log1p units, ~0.1% relative)
+    absorbs float error where a constraint holds with equality, e.g. C1a
+    for a single-flow node (it lies on the curve) or C6 for a node whose
+    flows all have identical-size packets."""
+    if pred.shape[0] == 0:
+        return {name: float("nan") for name in CONSISTENCY_CONSTRAINTS}
+    g = consistency_gaps(pred, scaler, **bounds) > tol
+    n_named = len(CONSISTENCY_CONSTRAINTS) - 1
+    rates = {name: g[:, c].float().mean().item()
+             for c, name in enumerate(CONSISTENCY_CONSTRAINTS[:n_named])}
+    rates[CONSISTENCY_CONSTRAINTS[-1]] = g[:, n_named:].any(dim=1).float().mean().item()
+    return rates
+
+
 def regression_mask(data):
     """Nodes whose regression target is a real measurement - see
     graph_builder.window_to_graph's reg_mask. Falls back to train_mask for
@@ -270,7 +457,12 @@ def compute_metrics(pred, y, mask, scaler):
 # =========================
 # TRAIN ONE EPOCH (DataLoader)
 # =========================
-def train_epoch(model, loader, optimizer, grad_clip=0.5, device=None, fused=False):
+def train_epoch(model, loader, optimizer, grad_clip=0.5, device=None, fused=False,
+                consistency_weight=0.0, scaler=None):
+    """consistency_weight > 0 adds consistency_weight * compute_consistency_loss
+    (needs the target `scaler`) to the training objective only - evaluate()
+    keeps reporting the plain regression loss, so early stopping compares
+    the same number with and without the extra term."""
     model.train()
     total_loss = 0.0
     n_batches  = 0
@@ -290,8 +482,11 @@ def train_epoch(model, loader, optimizer, grad_clip=0.5, device=None, fused=Fals
                 log_vars=model.log_vars,
             )
         else:
-            out = model(batch.x, batch.edge_index)
-            loss = compute_loss(out, batch.y, mask, log_vars=model.log_vars)
+            reg_out = model(batch.x, batch.edge_index)
+            loss = compute_loss(reg_out, batch.y, mask, log_vars=model.log_vars)
+        if consistency_weight > 0:
+            loss = loss + consistency_weight * compute_consistency_loss(
+                reg_out, batch.train_mask, scaler)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=grad_clip)
         optimizer.step()
@@ -375,11 +570,26 @@ def evaluate(model, graphs, scaler, device=None, fused=False):
 def train_model(model, train_graphs, val_graphs, scaler,
                 epochs=10000, lr=0.0015, weight_decay=0.0001,
                 patience=150, grad_clip=0.5, batch_size=8, device=None,
-                fused=False):
+                fused=False, consistency_weight=0.0):
 
     if device is None:
         device = get_device()
     model = model.to(device)
+
+    if consistency_weight > 0:
+        # The penalty is only "free" if the real targets satisfy every
+        # constraint (see consistency_gaps) - check that on this data
+        # instead of assuming it, e.g. for an Influx source whose packet
+        # sizes or flow timeout differ from the CICFlowMeter defaults.
+        y_true = torch.cat([g.y[regression_mask(g)] for g in train_graphs])
+        rates = consistency_violation_rates(y_true, scaler)
+        print(f"Moment-consistency loss ON (weight={consistency_weight}) - "
+              f"real training targets violating each constraint: "
+              + " | ".join(f"{name.split(':')[0]}: {100 * r:.2f}%" for name, r in rates.items()))
+        if any(r > 0 for r in rates.values()):
+            print("WARNING: some real targets violate the constraints - the penalty "
+                  "will fight the regression loss on them. Check PKT_LEN_MAX_BYTES / "
+                  "FLOW_TIMEOUT_US against this data source.")
 
     loader    = DataLoader(train_graphs, batch_size=batch_size, shuffle=True)
     warmup_epochs = 100
@@ -399,6 +609,7 @@ def train_model(model, train_graphs, val_graphs, scaler,
     )
 
     best_val_loss    = float("inf")
+    best_epoch       = 0
     patience_counter = 0
     best_state       = None
     current_lr       = lr / warmup_epochs
@@ -411,7 +622,8 @@ def train_model(model, train_graphs, val_graphs, scaler,
             for pg in optimizer.param_groups:
                 pg["lr"] = warmup_lr
 
-        train_loss = train_epoch(model, loader, optimizer, grad_clip, device=device, fused=fused)
+        train_loss = train_epoch(model, loader, optimizer, grad_clip, device=device, fused=fused,
+                                 consistency_weight=consistency_weight, scaler=scaler)
         val_loss, val_mae, val_rmse, val_mae_per_target, _, val_slice_acc = \
             evaluate(model, val_graphs, scaler, device=device, fused=fused)
 
@@ -452,6 +664,7 @@ def train_model(model, train_graphs, val_graphs, scaler,
 
         if val_loss < best_val_loss:
             best_val_loss    = val_loss
+            best_epoch       = epoch
             patience_counter = 0
             best_state       = copy.deepcopy(model.state_dict())
         else:
@@ -462,6 +675,101 @@ def train_model(model, train_graphs, val_graphs, scaler,
             break
 
     model.load_state_dict(best_state)
+    # The epoch whose weights are returned - what early stopping actually
+    # picked, which can be far from the epoch training stopped at.
+    model.best_epoch = best_epoch
+    print(f"Restored best epoch {best_epoch} (val loss {best_val_loss:.4f})")
+    return model
+
+
+def train_two_stage(model, train_graphs, val_graphs, scaler, device=None, **train_kwargs):
+    """
+    Train a FusedGraphSAGEModel in two stages:
+      1. train_model on the regression loss only - slice labels hidden, so
+         neither the training loss nor early stopping sees the slice
+         cross-entropy;
+      2. train_slice_head: the slice head alone, on the frozen model.
+
+    Why: training the slice head jointly cost ~20% regression accuracy
+    (served MAE 0.308 vs 0.254 without the slice loss, ablation_fusion.py).
+    The cross-entropy competed with the 7 regression losses, and early
+    stopping on their average halted training ~100 epochs before the
+    regression had converged. train_kwargs go to train_model (fused is
+    forced on).
+    """
+    def hide_slice_labels(graphs):
+        out = []
+        for g in graphs:
+            g = g.clone()
+            g.slice_mask = torch.zeros_like(g.slice_mask)  # compute_fused_loss then skips the CE
+            out.append(g)
+        return out
+
+    print("Stage 1: GNN + fusion on the regression loss only")
+    model = train_model(model, hide_slice_labels(train_graphs), hide_slice_labels(val_graphs),
+                        scaler, device=device, **{**train_kwargs, "fused": True})
+    print("Stage 2: slice head on the frozen model")
+    return train_slice_head(model, train_graphs, val_graphs, device=device)
+
+
+def train_slice_head(model, train_graphs, val_graphs, device=None, epochs=2000, lr=0.01,
+                     weight_decay=0.0001, patience=100):
+    """
+    Stage 2 of train_two_stage: fit ONLY model.slice_head, on the node
+    embeddings of the already-trained model. The model stays in eval mode
+    (running BatchNorm statistics, no dropout), so the head sees exactly
+    the embeddings inference computes, and nothing here can change the
+    regression output. Full-batch Adam over every slice-labeled node,
+    early stopping on validation cross-entropy - or on training
+    cross-entropy if the validation windows carry no slice labels.
+    """
+    if device is None:
+        device = get_device()
+    model = model.to(device).eval()
+
+    @torch.no_grad()
+    def labeled_embeddings(graphs):
+        feats, labels = [], []
+        for g in graphs:
+            g = g.to(device)
+            if bool(g.slice_mask.any()):
+                h = model.embed(g.x, g.edge_index, g.context, batch=None)
+                feats.append(h[g.slice_mask])
+                labels.append(g.y_slice[g.slice_mask])
+        return (torch.cat(feats), torch.cat(labels)) if feats else (None, None)
+
+    h_train, y_train = labeled_embeddings(train_graphs)
+    if h_train is None:
+        print("Stage 2 skipped: no slice-labeled nodes in the training windows.")
+        return model
+    h_val, y_val = labeled_embeddings(val_graphs)
+    if h_val is None:
+        print("WARNING: no slice-labeled validation nodes - stopping on training cross-entropy.")
+        h_val, y_val = h_train, y_train
+
+    head = model.slice_head
+    optimizer = torch.optim.Adam(head.parameters(), lr=lr, weight_decay=weight_decay)
+    best_loss, best_state, best_epoch, wait = float("inf"), None, 0, 0
+    for epoch in range(1, epochs + 1):
+        optimizer.zero_grad()
+        loss = F.cross_entropy(head(h_train), y_train)  # h_train carries no graph: only the head learns
+        loss.backward()
+        optimizer.step()
+        with torch.no_grad():
+            val_loss = F.cross_entropy(head(h_val), y_val).item()
+        if val_loss < best_loss:
+            best_loss, best_state, best_epoch, wait = val_loss, copy.deepcopy(head.state_dict()), epoch, 0
+        else:
+            wait += 1
+            if wait >= patience:
+                break
+
+    head.load_state_dict(best_state)
+    with torch.no_grad():
+        val_acc = (head(h_val).argmax(dim=1) == y_val).float().mean().item()
+    model.slice_best_epoch = best_epoch
+    print(f"Stage 2: best epoch {best_epoch}, val cross-entropy {best_loss:.4f}, "
+          f"val accuracy {val_acc:.3f} on {len(y_val)} labeled nodes")
     return model
 
 @torch.no_grad()
@@ -472,6 +780,7 @@ def evaluate_detailed(model, graphs, scaler, clip_log1p=50.0, device=None, fused
     all_true = []
     all_slice_pred = []
     all_slice_true = []
+    all_served = []  # every node predict_fused.py would report, target or not
     total_loss = 0.0
     n_scored = 0
 
@@ -503,9 +812,18 @@ def evaluate_detailed(model, graphs, scaler, clip_log1p=50.0, device=None, fused
 
         all_preds.append(out[mask])
         all_true.append(data.y[mask])
+        all_served.append(out[data.train_mask])
 
     preds = torch.cat(all_preds)
     true = torch.cat(all_true)
+
+    # Share of predictions that are physically impossible (see
+    # consistency_gaps) - over every served node, since that is what the
+    # RAG receives, plus the real targets as a sanity check (should be 0).
+    consistency = {
+        "pred_served": consistency_violation_rates(torch.cat(all_served), scaler),
+        "true":        consistency_violation_rates(true, scaler),
+    }
 
     pred_log1p = inverse_target_scaler(preds, scaler, apply_expm1=False)
     true_log1p = inverse_target_scaler(true,  scaler, apply_expm1=False)
@@ -537,6 +855,9 @@ def evaluate_detailed(model, graphs, scaler, clip_log1p=50.0, device=None, fused
 
         per_target[name] = {
             "mae_log1p":       abs_err_log.mean().item(),
+            # After the clamp to >= 0 predict_fused.py applies (CLAMP_BOUNDS
+            # floor; real >= 0 <=> log1p >= 0) - i.e. what the RAG receives.
+            "mae_log1p_served": torch.abs(pl.clamp(min=0) - tl).mean().item(),
             "rmse_log1p":      torch.sqrt(((pl - tl) ** 2).mean()).item(),
             "median_ae_log1p": torch.median(abs_err_log).item(),
             "p95_log1p":       torch.quantile(abs_err_log, 0.95).item(),
@@ -579,6 +900,7 @@ def evaluate_detailed(model, graphs, scaler, clip_log1p=50.0, device=None, fused
         "n_windows": n_scored,
         "targets": per_target,   # {target_name: {mae, rmse, r2, ...}} - see per_target above
         "slice": slice_report,   # None if fused=False or no slice-labeled nodes were seen
+        "consistency": consistency,  # {"pred_served"/"true": {constraint: violation rate}}
     }
 
 def print_results(tag, r):
@@ -590,6 +912,7 @@ def print_results(tag, r):
         print(f"\n  ---- {name} ----")
         print("  -- Log1p space --")
         print(f"    MAE:            {t['mae_log1p']:.4f}")
+        print(f"    MAE (served):   {t['mae_log1p_served']:.4f}")
         print(f"    Median AE:      {t['median_ae_log1p']:.4f}")
         print(f"    RMSE:           {t['rmse_log1p']:.4f}")
         print(f"    R2:             {t['r2_log1p']:.4f}")
@@ -614,6 +937,13 @@ def print_results(tag, r):
         for name, m in s["per_class"].items():
             print(f"    {name:<7} precision={m['precision']:.3f}  "
                   f"recall={m['recall']:.3f}  f1={m['f1']:.3f}  support={m['support']}")
+
+    if r.get("consistency") is not None:
+        c = r["consistency"]
+        print(f"\n  ---- Physical consistency (violation rate) ----")
+        for name in CONSISTENCY_CONSTRAINTS:
+            print(f"    {name:<46} predictions={100 * c['pred_served'][name]:6.2f}%  "
+                  f"targets={100 * c['true'][name]:6.2f}%")
 
 # =========================
 # MAIN RUN

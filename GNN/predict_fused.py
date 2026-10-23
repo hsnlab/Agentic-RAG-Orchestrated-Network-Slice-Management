@@ -101,6 +101,15 @@ self-describing pattern as "targets") and each "predictions" entry gains
 not present as null/empty - for checkpoints without a trained slice head,
 so a RAG system can just check for the key's presence.
 
+The result also carries "input_warnings": one entry per node feature of
+the live window that falls outside the training range for more than a
+quarter of its nodes (check_input_ranges) - typically wrong units or a
+different feature definition in the live source, e.g. an ns-3 export.
+[] means the window looks like training data; null means the checkpoint
+predates stored ranges. Non-empty -> treat every prediction as unreliable.
+It is in the returned dict / predictions.json and printed, but NOT in the
+per-IP jsonpredictions files the RAG reads - see split_predictions.
+
 The "targets" block is written once and describes every field that
 appears in each "predictions" entry - a RAG system (or anyone reading
 this JSON cold) can look up what a field means, its unit, and which raw
@@ -134,7 +143,11 @@ import pandas as pd
 import gnn_config
 from network_traffic_model import load_model as load_lstm
 from fusion import load_canonical_df, extract_context_at_indices
-from graph_builder import window_to_graph, build_ip_index, inverse_target_scaler
+from graph_builder import (
+    window_to_graph, build_ip_index, inverse_target_scaler,
+    NODE_FEATURE_COLS_SRC, NODE_FEATURE_COLS_DST, EDGE_FEATURE_COLS,
+)
+from preprocessing import LOG1P_COLUMNS
 from train_gnn import FusedGraphSAGEModel, get_device
 from train_fused import build_lstm_series
 from slice_labeling import SLICE_CLASSES
@@ -291,6 +304,51 @@ SLICE_METADATA = {
 }
 
 
+# A live window counts as out of distribution for a feature when more than
+# this share of its active nodes falls outside the training range - a
+# systematic shift (wrong units, a different feature definition), not the
+# odd outlier node.
+INPUT_OUT_OF_RANGE_SHARE = 0.25
+
+
+def check_input_ranges(data, node_scaler, ranges) -> list[dict] | None:
+    """
+    Compare this window's node features with the training ranges stored in
+    the checkpoint (graph_builder.node_feature_ranges). Returns one entry per
+    feature where more than INPUT_OUT_OF_RANGE_SHARE of the active nodes
+    fall outside the training range - [] when none do, None when the
+    checkpoint predates stored ranges. Values are reported in the raw
+    column's units (log1p undone), e.g. microseconds for Flow IAT Mean.
+    Inputs this far off make every prediction for the window unreliable.
+    """
+    if ranges is None:
+        print("[predict_fused] checkpoint has no stored input ranges - input check "
+              "skipped (retrain with train_fused.py to enable it).")
+        return None
+    x = node_scaler.inverse_transform(data.x[data.train_mask].cpu().numpy())
+    low, high = np.asarray(ranges["low"]), np.asarray(ranges["high"])
+    share_outside = ((x < low) | (x > high)).mean(axis=0)
+
+    warnings = []
+    for i, name in enumerate(ranges["features"]):
+        if share_outside[i] <= INPUT_OUT_OF_RANGE_SHARE:
+            continue
+        column = name.split(" ", 1)[1]  # "src Flow IAT Mean" -> "Flow IAT Mean"
+        to_raw = np.expm1 if column in LOG1P_COLUMNS else (lambda v: v)
+        entry = {
+            "feature": name,
+            "share_of_nodes_outside": round(float(share_outside[i]), 3),
+            "live_median": float(to_raw(np.median(x[:, i]))),
+            "training_range": [float(to_raw(low[i])), float(to_raw(high[i]))],
+        }
+        warnings.append(entry)
+        print(f"[predict_fused] WARNING: '{name}' is outside the training range for "
+              f"{entry['share_of_nodes_outside']:.0%} of nodes (median {entry['live_median']:.4g}, "
+              f"training {entry['training_range'][0]:.4g} to {entry['training_range'][1]:.4g}) "
+              f"- check the live source's units and feature definitions.")
+    return warnings
+
+
 def load_fused_checkpoint(save_path: str, device):
     """Reload everything train_fused.py persisted: model weights + config,
     scalers, and the exact settings (window_size, horizon_seconds,
@@ -375,14 +433,18 @@ def predict(
     save_path: str = str(gnn_config.OUTPUT_DIR / "trained_fused_model.pt"),
     lstm_hidden: int = 128,
     lstm_dropout: float = 0.2,
+    lstm_checkpoint: str = None,
 ):
+    """lstm_checkpoint overrides the LSTM weights path stored in the fused
+    checkpoint - that one is absolute on the training machine (e.g. a
+    Windows path), which doesn't exist inside a container."""
     device = get_device()
 
     model, ckpt, slice_ready = load_fused_checkpoint(save_path, device)
 
     window_size     = ckpt["window_size"]
     horizon_seconds  = ckpt["horizon_seconds"]
-    lstm_checkpoint  = ckpt["lstm_checkpoint"]
+    lstm_checkpoint  = lstm_checkpoint or ckpt["lstm_checkpoint"]
     lstm_lookback    = ckpt["lstm_lookback"]
     node_scaler      = ckpt["node_scaler"]
     edge_scaler      = ckpt["edge_scaler"]
@@ -390,6 +452,18 @@ def predict(
     # Falls back to single-target Flow Bytes/s for checkpoints saved before
     # latency/jitter proxies were added.
     target_cols      = ckpt.get("target_cols", ["Flow Bytes/s"])
+
+    # Checkpoints from before the Active/Idle features were dropped expect
+    # more node/edge features than graph_builder builds now - fail with the
+    # fix instead of deep inside the scaler.
+    n_node = len(NODE_FEATURE_COLS_SRC) + len(NODE_FEATURE_COLS_DST)
+    if (node_scaler.n_features_in_, edge_scaler.n_features_in_) != (n_node, len(EDGE_FEATURE_COLS)):
+        raise ValueError(
+            f"'{save_path}' was trained on {node_scaler.n_features_in_} node / "
+            f"{edge_scaler.n_features_in_} edge features, but graph_builder now builds "
+            f"{n_node} / {len(EDGE_FEATURE_COLS)} (the broken Active/Idle columns were "
+            f"dropped) - retrain it with train_fused.py."
+        )
 
     # 1. Same canonical dataframe as training would have produced - NOT a
     #    fresh preprocess() call with assumed defaults.
@@ -453,6 +527,7 @@ def predict(
         node_scaler=node_scaler, edge_scaler=edge_scaler, target_scaler=target_scaler,
         context_vec=context[0],
     )
+    input_warnings = check_input_ranges(data, node_scaler, ckpt.get("input_ranges"))
     data = data.to(device)
 
     pred_scaled, slice_logits = model(data.x, data.edge_index, data.context, batch=None)
@@ -534,6 +609,9 @@ def predict(
             for col_name, meta in zip(target_cols, metas)
         },
         "predictions": predictions,
+        # Features of this window that look nothing like the training data
+        # (check_input_ranges): [] = all fine, None = checkpoint too old to check.
+        "input_warnings": input_warnings,
     }
 
     if slice_ready:
@@ -566,6 +644,9 @@ def split_predictions(result, output_dir):
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    # Exactly these keys: the RAG (functions/skill.py -> prompt_builder.py)
+    # dumps each per-IP file whole into the LLM prompt, so anything added
+    # here - e.g. input_warnings - would change the RAG's input.
     common = {
         "horizon_seconds": result["horizon_seconds"],
         "window_size": result["window_size"],
@@ -589,13 +670,18 @@ if __name__ == "__main__":
     parser.add_argument("--data-path", default=None, help="Override with a specific CSV path. Defaults to gnn_config.DATA_SOURCE ('csv' or 'influx').")
     parser.add_argument("--save-path", default=str(gnn_config.OUTPUT_DIR / "trained_fused_model.pt"),
                          help="Path to the trained fused checkpoint (default: gnn/output/trained_fused_model.pt).")
+    parser.add_argument("--lstm-checkpoint", default=None,
+                         help="LSTM weights to use instead of the path stored in the fused "
+                              "checkpoint, which is absolute on the training machine - needed "
+                              "when running elsewhere, e.g. in the Docker image.")
     parser.add_argument("--out", default=str(gnn_config.OUTPUT_DIR / "predictions.json"),
                          help="Path to write predictions as JSON. Defaults to "
                               "gnn/output/predictions.json; pass "
                               "--out '' to skip writing a file and only print.")
     args = parser.parse_args()
 
-    result = predict(data_path=args.data_path, save_path=args.save_path)
+    result = predict(data_path=args.data_path, save_path=args.save_path,
+                     lstm_checkpoint=args.lstm_checkpoint)
     output = json.dumps(result, indent=2)
     print(output)
 

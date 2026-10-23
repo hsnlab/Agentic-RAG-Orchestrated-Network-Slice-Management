@@ -18,21 +18,26 @@ TARGET_COLS = TARGET_COLUMNS
 # =========================
 # NODE FEATURE COLUMNS
 # =========================
+# No Active/Idle columns - broken in the source data, see
+# preprocessing.NUMERICAL_FEATURES.
 NODE_FEATURE_COLS_SRC = [
     "Flow Duration", "Flow Bytes/s", "Flow Packets/s",
     "Flow IAT Mean", "Flow IAT Std", "Bwd IAT Mean", "Bwd IAT Std",
-    "Active Mean", "Active Std", "Idle Mean", "Idle Std",
 ]
 
 NODE_FEATURE_COLS_DST = [
     "Flow Duration", "Flow Bytes/s", "Flow Packets/s",
-    "Flow IAT Std", "Active Mean", "Idle Mean",
+    "Flow IAT Std",
 ]
 
 EDGE_FEATURE_COLS = [
     "Flow Bytes/s", "Flow Packets/s", "Flow Duration",
-    "Flow IAT Std", "Active Mean", "Idle Mean",
+    "Flow IAT Std",
 ]
+
+# One name per node feature column, in build_node_features' order.
+NODE_FEATURE_NAMES = ([f"src {c}" for c in NODE_FEATURE_COLS_SRC]
+                      + [f"dst {c}" for c in NODE_FEATURE_COLS_DST])
 
 
 # =========================
@@ -63,6 +68,21 @@ def build_node_features(df: pd.DataFrame, ip_to_idx: dict) -> torch.Tensor:
             node_features[ip_to_idx[ip], n_src:] = row.values
 
     return torch.tensor(node_features, dtype=torch.float)
+
+
+def node_feature_ranges(graphs, node_scaler, quantiles=(0.005, 0.995)) -> dict:
+    """
+    Training range of every node feature: the given quantiles over all
+    active (train_mask) nodes of `graphs`, in the pipeline's unscaled space
+    (log1p'd where preprocessing applies it). train_fused.py stores this in
+    the checkpoint; predict_fused.check_input_ranges compares live windows
+    against it.
+    """
+    x = np.concatenate([node_scaler.inverse_transform(g.x[g.train_mask].cpu().numpy())
+                        for g in graphs])
+    low, high = np.quantile(x, quantiles, axis=0)
+    return {"features": NODE_FEATURE_NAMES, "quantiles": list(quantiles),
+            "low": low.tolist(), "high": high.tolist()}
 
 
 # =========================
@@ -454,6 +474,71 @@ def build_windowed_graphs_from_df(
         ip_to_idx = build_ip_index(df)
     print(f"Total unique nodes: {len(ip_to_idx)}")
 
+    pairs, boundaries, (train_sel, val_sel, test_sel) = split_window_pairs(
+        df, window_size, horizon_seconds=horizon_seconds, stride=stride)
+
+    contexts = None
+    if lstm_model is not None:
+        if lstm_series is None:
+            raise ValueError("lstm_series is required when lstm_model is given.")
+        from fusion import extract_context_at_indices
+        boundaries_arr = np.array(boundaries, dtype=np.int64)
+        contexts = extract_context_at_indices(
+            lstm_model, lstm_series, boundaries_arr,
+            lookback=lstm_lookback, device=lstm_device,
+        )
+        print(f"LSTM context attached: {contexts.shape[0]} windows x {contexts.shape[1]} dims")
+
+    def ctx_at(idxs):
+        return [contexts[k] for k in idxs] if contexts is not None else [None] * len(idxs)
+
+    train_pairs = [pairs[k] for k in train_sel]
+    val_pairs   = [pairs[k] for k in val_sel]
+    test_pairs  = [pairs[k] for k in test_sel]
+    train_ctx = ctx_at(train_sel)
+    val_ctx   = ctx_at(val_sel)
+    test_ctx  = ctx_at(test_sel)
+
+    # Fit scalers on first train window - UNLESS the caller already has
+    # persisted scalers from a checkpoint (existing_scalers), in which
+    # case every window (including the first) is converted with `fit=False`
+    # and those scalers applied, never refit.
+    if existing_scalers is not None:
+        ns, es, ts = existing_scalers
+    else:
+        first_feat, first_tgt = train_pairs[0]
+        _, ns, es, ts = window_to_graph(first_feat, first_tgt, ip_to_idx,
+                                        fit=True, context_vec=train_ctx[0])
+
+    def convert(pairs, ctxs):
+        graphs = []
+        for (f, t), c in zip(pairs, ctxs):
+            g, _, _, _ = window_to_graph(f, t, ip_to_idx,
+                                         node_scaler=ns, edge_scaler=es, target_scaler=ts,
+                                         context_vec=c)
+            graphs.append(g)
+        return graphs
+
+    train_graphs = convert(train_pairs, train_ctx)
+    val_graphs = convert(val_pairs, val_ctx)
+    test_graphs = convert(test_pairs, test_ctx)
+
+    print(f"Nodes/graph: {train_graphs[0].num_nodes} | Edges/graph: {train_graphs[0].num_edges}")
+    return train_graphs, val_graphs, test_graphs, ip_to_idx, ns, es, ts
+
+
+def split_window_pairs(df: pd.DataFrame, window_size: int,
+                       horizon_seconds: float = None, stride: int | None = None):
+    """
+    The (feature_df, target_df) window pairs build_windowed_graphs_from_df
+    turns into graphs, and their train/val/test split - see that function's
+    docstring for the horizon and stride semantics. Returns
+    (pairs, boundaries, (train_sel, val_sel, test_sel)): boundaries[k] is
+    pair k's as-of flow index (where the LSTM context is taken), and the
+    *_sel lists index into pairs. Kept separate so code that must score
+    exactly the GNN's windows (benchmark.py's baselines) uses this split
+    instead of a copy of it that could drift.
+    """
     n = len(df)
     step = stride if stride is not None else window_size
     overlapping = step < window_size
@@ -511,18 +596,6 @@ def build_windowed_graphs_from_df(
 
     if len(pairs) < 3:
         raise ValueError("Not enough windows for train/val/test split.")
-
-    contexts = None
-    if lstm_model is not None:
-        if lstm_series is None:
-            raise ValueError("lstm_series is required when lstm_model is given.")
-        from fusion import extract_context_at_indices
-        boundaries_arr = np.array(boundaries, dtype=np.int64)
-        contexts = extract_context_at_indices(
-            lstm_model, lstm_series, boundaries_arr,
-            lookback=lstm_lookback, device=lstm_device,
-        )
-        print(f"LSTM context attached: {contexts.shape[0]} windows x {contexts.shape[1]} dims")
 
     n_w = len(pairs)
 
@@ -599,43 +672,7 @@ def build_windowed_graphs_from_df(
             test_sel  = list(range(val_end, n_w))
 
     print(f"Train: {len(train_sel)} | Val: {len(val_sel)} | Test: {len(test_sel)}")
-
-    def ctx_at(idxs):
-        return [contexts[k] for k in idxs] if contexts is not None else [None] * len(idxs)
-
-    train_pairs = [pairs[k] for k in train_sel]
-    val_pairs   = [pairs[k] for k in val_sel]
-    test_pairs  = [pairs[k] for k in test_sel]
-    train_ctx = ctx_at(train_sel)
-    val_ctx   = ctx_at(val_sel)
-    test_ctx  = ctx_at(test_sel)
-
-    # Fit scalers on first train window - UNLESS the caller already has
-    # persisted scalers from a checkpoint (existing_scalers), in which
-    # case every window (including the first) is converted with `fit=False`
-    # and those scalers applied, never refit.
-    if existing_scalers is not None:
-        ns, es, ts = existing_scalers
-    else:
-        first_feat, first_tgt = train_pairs[0]
-        _, ns, es, ts = window_to_graph(first_feat, first_tgt, ip_to_idx,
-                                        fit=True, context_vec=train_ctx[0])
-
-    def convert(pairs, ctxs):
-        graphs = []
-        for (f, t), c in zip(pairs, ctxs):
-            g, _, _, _ = window_to_graph(f, t, ip_to_idx,
-                                         node_scaler=ns, edge_scaler=es, target_scaler=ts,
-                                         context_vec=c)
-            graphs.append(g)
-        return graphs
-
-    train_graphs = convert(train_pairs, train_ctx)
-    val_graphs = convert(val_pairs, val_ctx)
-    test_graphs = convert(test_pairs, test_ctx)
-
-    print(f"Nodes/graph: {train_graphs[0].num_nodes} | Edges/graph: {train_graphs[0].num_edges}")
-    return train_graphs, val_graphs, test_graphs, ip_to_idx, ns, es, ts
+    return pairs, boundaries, (train_sel, val_sel, test_sel)
 
 
 def build_windowed_graphs(data_path: str | None = None, window_size: int = 1000,

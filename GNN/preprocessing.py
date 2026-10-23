@@ -14,6 +14,12 @@ from slice_labeling import SLICE_COLUMN, label_slices
 # as a FUTURE-window aggregated target. Without being listed here they'd be
 # dropped by select_features() and build_node_targets() would KeyError on the
 # target dataframe.
+#
+# "Active Mean/Std" and "Idle Mean/Std" are deliberately NOT features: in
+# iot_flows.csv Active is 0 for every flow, and whenever a flow had an idle
+# period CICFlowMeter wrote the flow's own Unix timestamp (us) into Idle
+# instead of the idle time (68% of flows) - the real idle durations are
+# lost, and no live source (an ns-3 export, say) can reproduce that value.
 NUMERICAL_FEATURES = [
     "Flow Duration",
     "Flow Bytes/s",
@@ -22,10 +28,6 @@ NUMERICAL_FEATURES = [
     "Flow IAT Std",
     "Bwd IAT Mean",
     "Bwd IAT Std",
-    "Active Mean",
-    "Active Std",
-    "Idle Mean",
-    "Idle Std",
     "TotLen Fwd Pkts",
     "TotLen Bwd Pkts",
     "Pkt Len Mean",
@@ -33,7 +35,11 @@ NUMERICAL_FEATURES = [
     "Pkt Len Var",
 ]
 
-# Features with high zero ratio — used for imputation and row filtering
+# Features with high zero ratio — used for imputation and row filtering.
+# Idle Mean/Std stay here although they are no longer features: the row
+# filter only asks whether they are zero (= no idle period), which the
+# timestamp bug above doesn't affect, and keeping them keeps the filtered
+# row set unchanged.
 HIGH_ZERO_FEATURES = [
     "Flow IAT Mean",
     "Flow IAT Std",
@@ -143,6 +149,31 @@ def load_data(path: str) -> pd.DataFrame:
     return pd.read_csv(path, sep=sep)
 
 
+# Timestamp formats seen in flow exports, tried in this order on whatever is
+# still unparsed. iot_flows.csv mixes the first two: ISO for most days and
+# CICFlowMeter's day-first 12-hour format for 2022-11-05/06 - 34,702 rows
+# that were all dropped while only the format inferred from the first row was
+# tried. Every format is explicit on purpose: dayfirst=True, or letting pandas
+# guess per row, misreads the ISO rows as year-day-month.
+TIMESTAMP_FORMATS = ["ISO8601", "%d/%m/%Y %I:%M:%S %p", "%d/%m/%Y %H:%M:%S"]
+
+
+def parse_timestamps(values: pd.Series) -> pd.Series:
+    """Parse a Timestamp column that may mix TIMESTAMP_FORMATS - NaT where
+    none matches. A column that is already datetime (e.g. read back from
+    Influx) is returned unchanged."""
+    if pd.api.types.is_datetime64_any_dtype(values):
+        return values
+    text = values.astype(str)
+    parsed = pd.Series(pd.NaT, index=values.index, dtype="datetime64[ns]")
+    for fmt in TIMESTAMP_FORMATS:
+        todo = parsed.isna()
+        if not todo.any():
+            break
+        parsed[todo] = pd.to_datetime(text[todo], format=fmt, errors="coerce")
+    return parsed
+
+
 # Data cleaning
 def clean_data(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
@@ -151,12 +182,11 @@ def clean_data(df: pd.DataFrame) -> pd.DataFrame:
     df.drop_duplicates(inplace=True)
 
     if "Timestamp" in df.columns:
-        # Common CICFlowMeter format is "%d/%m/%Y %H:%M:%S" but real
-        # exports vary — let pandas infer, coercing unparseable values to
-        # NaT rather than raising. Rows with unparseable timestamps are
-        # dropped since the next-interval target construction requires
-        # every flow to have a valid time.
-        df["Timestamp"] = pd.to_datetime(df["Timestamp"], errors="coerce")
+        # Exports vary (and one CSV can mix formats) - see
+        # TIMESTAMP_FORMATS. Rows matching none of them are dropped, since
+        # the next-interval target construction requires every flow to
+        # have a valid time.
+        df["Timestamp"] = parse_timestamps(df["Timestamp"])
         n_before = len(df)
         df = df.dropna(subset=["Timestamp"])
         if len(df) < n_before:

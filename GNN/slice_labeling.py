@@ -87,7 +87,8 @@ RICH_FEATURE_COLS = [
     "Bwd Pkt Len Mean", "Bwd Pkt Len Std",
     "Pkt Size Avg", "Down/Up Ratio",
     "Init Fwd Win Byts", "Init Bwd Win Byts",
-    "Active Mean", "Idle Mean",
+    # No Active/Idle Mean: Active is always 0 and Idle holds timestamps in
+    # this data - see preprocessing.NUMERICAL_FEATURES.
     "SYN Flag Cnt", "ACK Flag Cnt", "PSH Flag Cnt",
 ]
 
