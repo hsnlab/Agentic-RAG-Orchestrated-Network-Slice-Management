@@ -6,7 +6,9 @@ print(os.path.exists("../chroma_db/current_config.json"))
 KNOWLEDGE_DIR = Path(__file__).resolve().parent.parent / "knowledge"
 
 AVAILABLE_CATEGORIES = [
-    "TDK"
+    "eMBB profiles",
+    "URLLC profiles",
+    "parameters"
 ]
 
 

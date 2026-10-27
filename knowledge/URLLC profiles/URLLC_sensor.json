@@ -1,0 +1,24 @@
+
+{
+  "profileName": "Industrial_Sensor_Actuator",
+  "description": "Ipari szenzorok és aktorok időkritikus üzenetváltása",
+  "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+  "method": "POST",
+  "body": {
+    "sliceId": "urllc_sensor_004",
+    "sst_value": 2,
+    "userLatency": 1.0,
+    "controlPlaneLatency": 18.0,
+    "Reliability": 99.999,
+    "Mobility": 1.0
+  },
+  "expected_traffic_profile": {
+    "total_fwd_bytes": "low",
+    "total_bwd_bytes": "low",
+    "latency_proxy": "low_to_medium",
+    "jitter_proxy": "low_to_medium",
+    "packet_length_mean": "low",
+    "packet_length_std": "low",
+    "packet_length_variance": "low"
+  }
+}

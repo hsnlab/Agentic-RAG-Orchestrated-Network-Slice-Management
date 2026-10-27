@@ -5,6 +5,7 @@ from loader import load_documents
 from tqdm import tqdm
 from embedding_models import choose_model
 import json
+from config import CHROMA_PATH, CONFIG_PATH
 
 
 ##########################################################################
@@ -22,7 +23,7 @@ model = SentenceTransformer(model_info["name"])
 # ChromaDB
 ##########################################################################
 
-client = chromadb.PersistentClient(path="../chroma_db")
+client = chromadb.PersistentClient(path=CHROMA_PATH)
 
 collection = client.get_or_create_collection(
     name=model_info["collection"]
@@ -189,7 +190,7 @@ config = {
     "collection": model_info["collection"]
 }
 
-with open("../chroma_db/current_config.json", "w") as f:
+with open(CONFIG_PATH, "w") as f:
     json.dump(config, f, indent=4)
 
 print("Current configuration saved.")

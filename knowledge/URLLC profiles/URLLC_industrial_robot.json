@@ -1,0 +1,24 @@
+
+{
+  "profileName": "Industrial_Robot_Control",
+  "description": "Ipari robotok és gépek valós idejű vezérlése",
+  "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+  "method": "POST",
+  "body": {
+    "sliceId": "urllc_robot_001",
+    "sst_value": 2,
+    "userLatency": 0.5,
+    "controlPlaneLatency": 10.0,
+    "Reliability": 99.9999,
+    "Mobility": 3.0
+  },
+  "expected_traffic_profile": {
+    "total_fwd_bytes": "medium",
+    "total_bwd_bytes": "medium",
+    "latency_proxy": "very_low",
+    "jitter_proxy": "very_low",
+    "packet_length_mean": "low_to_medium",
+    "packet_length_std": "low",
+    "packet_length_variance": "low"
+  }
+}

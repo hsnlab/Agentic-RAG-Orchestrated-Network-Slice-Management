@@ -1,0 +1,30 @@
+
+{
+  "parameter": "userLatency",
+  "description": "User-plane latency reference for an IMT-2020 evaluation scenario.",
+  "data_type": "number",
+  "unit": "ms",
+  "applies_to": ["eMBB", "URLLC"],
+  "reference_values": {
+    "eMBB": {
+      "value": 4,
+      "operator": "<=",
+      "type": "evaluation_requirement"
+    },
+    "URLLC": {
+      "value": 1,
+      "operator": "<=",
+      "type": "evaluation_requirement"
+    }
+  },
+  "validation": {
+    "rule": "compare_against_selected_scenario",
+    "warning": "These are IMT-2020 user-plane latency requirements under specified evaluation conditions, not universal limits for every network slice."
+  },
+  "source": {
+    "id": "ITU-R-M2410",
+    "title": "Minimum requirements related to technical performance for IMT-2020 radio interface(s)",
+    "section": "4.7.1",
+    "url": "https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-M.2410-2017-PDF-E.pdf"
+  }
+}

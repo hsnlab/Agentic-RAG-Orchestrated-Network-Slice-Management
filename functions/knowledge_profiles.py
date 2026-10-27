@@ -1,12 +1,9 @@
 from itertools import combinations
 
 KNOWLEDGE_FOLDERS = [
-    "api",
+    "eMBB profiles",
+    "URLLC profiles",
     "parameters",
-    "standards",
-    "defaults",
-    "profiles",
-    "informations",
 ]
 
 PROFILE_CONFIGS = {}

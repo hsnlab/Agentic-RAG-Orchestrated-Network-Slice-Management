@@ -12,7 +12,6 @@ class EmbbBody(BaseModel):
     userDataRateUL: float = Field(ge=0, le=50)
     userDataRateDL: float = Field(ge=0, le=100)
     areaTrafficCap: float = Field(ge=0, le=10)
-    Mobility: float = Field(ge=0, le=500)
 
 
 
@@ -28,7 +27,6 @@ class UrllcBody(BaseModel):
     userLatency: float = Field(ge=0.1, le=1)
     controlPlaneLatency: float = Field(ge=0, le=20)
     Reliability: float = Field(ge=99.999, le=100)
-    Mobility: float = Field(ge=0, le=500)
 
 class UrllcRequest(BaseModel):
     endpoint: Literal["/api/v1/sliceInventory/SB/reportSliceParameters/urllc"]

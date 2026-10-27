@@ -1,0 +1,28 @@
+
+{
+  "profileName": "AR_XR_Interactive",
+  "description": "Interaktív kiterjesztett és virtuális valóság kétirányú adatforgalommal",
+  "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+  "method": "POST",
+  "body": {
+    "sliceId": "embb_xr_003",
+    "sst_value": 1,
+    "userLatency": 1.5,
+    "controlPlaneLatency": 12.0,
+    "peakDataRateUL": 10,
+    "peakDataRateDL": 20,
+    "userDataRateUL": 30.0,
+    "userDataRateDL": 60.0,
+    "areaTrafficCap": 6.0,
+    "Mobility": 10.0
+  },
+  "expected_traffic_profile": {
+    "total_fwd_bytes": "high",
+    "total_bwd_bytes": "high",
+    "latency_proxy": "very_low",
+    "jitter_proxy": "very_low",
+    "packet_length_mean": "medium_to_high",
+    "packet_length_std": "medium",
+    "packet_length_variance": "medium"
+  }
+}

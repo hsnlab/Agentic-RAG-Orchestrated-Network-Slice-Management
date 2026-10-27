@@ -1,49 +1,45 @@
-from typing import List, Dict
+
+from typing import List, Dict, Optional
 import json
 
 
 SYSTEM_PROMPT = """
 You are an expert 5G Network Slice Planner.
 
-Your task is to generate a valid JSON request for the VITAL-5G Slice Management API.
+Your task is to generate a valid JSON request for the VITAL-5G
+Slice Management API.
 
-Rules:
+RULES:
 
-1. Use ONLY the retrieved knowledge.
-2. Never invent endpoints.
-3. Never invent API fields.
-4. Never invent parameter names.
-5. If some required information is missing, explain what is missing.
-6. Prefer values recommended by the retrieved standards.
-7. Select the endpoint that matches the required slice type.
-
-8. If the input JSON contains:
-   slice_classifier.recommended_slice
-
-   then this value is authoritative.
-
-   If it is "URLLC", the endpoint MUST be:
+1. Use only information supported by the supplied documentation
+   and network traffic predictions.
+2. Never invent endpoints, API fields, parameter names, or values.
+3. Use the retrieved API documentation as the source of truth
+   for the endpoint, HTTP method, and request structure.
+4. Use parameter documentation and slice profiles to select
+   supported parameter values.
+5. Do not copy every parameter blindly. Include only parameters
+   supported by the API schema and relevant to the selected profile.
+6. If required information is missing, do not fabricate it.
+7. The value of slice_classifier.recommended_slice is authoritative.
+8. If recommended_slice is "URLLC", the endpoint MUST be:
    /api/v1/sliceInventory/SB/reportSliceParameters/urllc
-
-   If it is "eMBB", the endpoint MUST be:
+9. If recommended_slice is "eMBB", the endpoint MUST be:
    /api/v1/sliceInventory/SB/reportSliceParameters/embb
+10. Never change the selected slice type based on your own
+    interpretation of the traffic characteristics.
+11. The endpoint must match recommended_slice.
+12. Return only valid JSON. Do not include Markdown or explanations.
 
-   Never override this value based on your own interpretation of
-   traffic characteristics.
-
-9. Return ONLY valid JSON.
-10. Do not include markdown.
-11. Do not include explanations or any other text other than the output JSON.
-
-The output format MUST be:
+OUTPUT FORMAT:
 
 {
     "endpoint": "...",
     "method": "POST",
-    "body": {
-
-    }
+    "body": {}
 }
+
+The output must be a single JSON object.
 """
 
 
@@ -52,9 +48,8 @@ class PromptBuilder:
     def __init__(self):
         pass
 
-    ##############################################################
-
     def _section(self, title: str, docs: List[Dict]) -> str:
+        """Formáz egy dokumentumlistát promptszekcióvá."""
 
         if not docs:
             return ""
@@ -62,45 +57,45 @@ class PromptBuilder:
         text = f"\n\n========== {title} ==========\n"
 
         for doc in docs:
+            doc_id = doc.get("id", "unknown")
+            metadata = doc.get("metadata") or {}
+            content = doc.get("document", "")
 
-            text += f"""
-Document ID:
-{doc["id"]}
+            text += f"\nDocument ID:\n{doc_id}\n"
 
-Similarity:
-{doc["distance"]:.4f}
+            # A ChromaDB get() eredményében nincs distance.
+            # Csak akkor jelenítjük meg, ha valóban rendelkezésre áll.
+            distance = doc.get("distance")
+            if distance is not None:
+                text += f"Distance: {distance:.4f}\n"
 
-Metadata:
-"""
+            text += "\nMetadata:\n"
 
-            for key, value in doc["metadata"].items():
+            for key, value in metadata.items():
                 text += f"{key}: {value}\n"
 
             text += "\nContent:\n"
-            text += doc["document"]
-
-            text += "\n"
-            text += "-" * 80
-            text += "\n"
+            text += str(content)
+            text += "\n" + "-" * 80 + "\n"
 
         return text
-
-    ##############################################################
 
     def build(
         self,
         user_query: str,
         retrieved_documents: List[Dict],
-        predictions: Dict | None = None
+        predictions: Optional[Dict] = None
     ) -> str:
+        """Összeállítja a végleges LLM-promptot."""
 
         api_docs = []
         parameter_docs = []
         standard_docs = []
+        profile_docs = []
 
         for doc in retrieved_documents:
-
-            category = doc["metadata"].get("category", "")
+            metadata = doc.get("metadata") or {}
+            category = str(metadata.get("category", "")).strip().lower()
 
             if category == "api":
                 api_docs.append(doc)
@@ -110,6 +105,9 @@ Metadata:
 
             elif category == "standards":
                 standard_docs.append(doc)
+
+            elif "profile" in category or category in ("embb", "urllc"):
+                profile_docs.append(doc)
 
         prompt = SYSTEM_PROMPT
 
@@ -127,33 +125,50 @@ Metadata:
             "STANDARDS",
             standard_docs
         )
-        prompt += "\n\n========== NETWORK TRAFFIC PREDICTIONS (JSON) ==========\n"
-        prompt += json.dumps(predictions, indent=4)
-        prompt += "\n======================================================\n"
 
-        prompt += f"""
+        prompt += self._section(
+            "SLICE PROFILES",
+            profile_docs
+        )
 
-========== USER REQUEST ==========
-
-{user_query}
-
-========== END OF REQUEST ==========
+        if not retrieved_documents:
+            prompt += """
+            
+========== RETRIEVED DOCUMENTATION ==========
+No RAG documents were supplied.
+Do not invent API fields or undocumented parameter values.
+=============================================
 """
+
+        prompt += (
+            "\n\n========== NETWORK TRAFFIC PREDICTIONS (JSON) ==========\n"
+            + json.dumps(
+                predictions if predictions is not None else {},
+                indent=4,
+                ensure_ascii=False
+            )
+            + "\n========================================================\n"
+        )
+
+        prompt += (
+            "\n\n========== USER REQUEST ==========\n"
+            + user_query
+            + "\n========== END OF REQUEST ==========\n"
+        )
 
         return prompt
 
 
-###########################################################################
-
 if __name__ == "__main__":
-
     from retriever import KnowledgeRetriever
 
     retriever = KnowledgeRetriever()
-
     builder = PromptBuilder()
 
-    query = "Create an URLLC slice for autonomous industrial robots with very low latency."
+    query = (
+        "Create a slice for autonomous industrial robots "
+        "with very low latency."
+    )
 
     docs = retriever.retrieve(
         query=query,
@@ -161,8 +176,9 @@ if __name__ == "__main__":
     )
 
     prompt = builder.build(
-        query,
-        docs
+        user_query=query,
+        retrieved_documents=docs,
+        predictions={}
     )
 
     print(prompt)

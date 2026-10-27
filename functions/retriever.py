@@ -6,19 +6,20 @@ from sentence_transformers import SentenceTransformer
 from embedding_models import choose_model
 from knowledge_profiles import choose_profile
 import json
+from config import CHROMA_PATH, CONFIG_PATH
 
 
 class KnowledgeRetriever:
 
     def __init__(self):
 
-        with open("..\\chroma_db\\current_config.json") as f:
+        with open(CONFIG_PATH) as f:
             config = json.load(f)
 
         self.model = SentenceTransformer(config["model"])
 
         self.client = chromadb.PersistentClient(
-            path="..\\chroma_db"
+            path=CHROMA_PATH
         )
 
         self.collection = self.client.get_collection(
@@ -165,6 +166,94 @@ class KnowledgeRetriever:
             top_k=top_k,
             category="TDK"
         )
+    def _format_documents(self, results):
+        documents = []
+
+        for idx, doc, meta in zip(
+            results["ids"],
+            results["documents"],
+            results["metadatas"]
+        ):
+            documents.append({
+                "id": idx,
+                "document": doc,
+                "metadata": meta
+            })
+
+        return documents
+
+
+    def retrieve_all_parameters(self):
+        results = self.collection.get(
+            where={"category": "parameters"},
+            include=["documents", "metadatas"]
+        )
+
+        documents = self._format_documents(results)
+        print(f"Parameter documents: {len(documents)}")
+        return documents
+    def retrieve_api_schemas(self):
+        results = self.collection.get(
+            where={"category": "api"},
+            include=["documents", "metadatas"]
+        )
+
+        documents = self._format_documents(results)
+        print(f"API schema documents: {len(documents)}")
+        return documents
+
+
+
+    def retrieve_profiles(self, slice_type: str):
+        slice_type = slice_type.strip().lower()
+
+        prefix_map = {
+            "embb": "embb_",
+            "urllc": "urllc_",
+        }
+
+        if slice_type not in prefix_map:
+            raise ValueError(
+                f"Invalid slice_type: {slice_type}. "
+                "Expected 'eMBB' or 'URLLC'."
+            )
+
+        required_prefix = prefix_map[slice_type]
+
+        results = self.collection.get(
+            include=["documents", "metadatas"]
+        )
+
+        documents = []
+
+        ids = results.get("ids") or []
+        contents = results.get("documents") or []
+        metadatas = results.get("metadatas") or []
+
+        for idx, doc, meta in zip(ids, contents, metadatas):
+            doc_id_lower = idx.lower()
+
+            # Kizárólag a kért szelettípus profiljai kerülnek be.
+            if not doc_id_lower.startswith(required_prefix):
+                continue
+
+            documents.append({
+                "id": idx,
+                "document": doc or "",
+                "metadata": meta or {}
+            })
+
+        print(
+            f"{slice_type.upper()} profile documents: "
+            f"{len(documents)}"
+        )
+
+        for item in documents:
+            print(f"- {item['id']}")
+
+        return documents
+
+
 
 ##########################################################################
 

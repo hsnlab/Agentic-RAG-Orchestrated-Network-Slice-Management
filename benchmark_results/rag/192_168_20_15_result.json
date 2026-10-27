@@ -1,0 +1,20 @@
+{
+    "prediction_file": "192_168_20_15.json",
+    "use_rag": true,
+    "generation_time_seconds": 28.1146287000156,
+    "request": {
+        "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+        "method": "POST",
+        "body": {
+            "sliceId": "embb_specific_slice_id",
+            "sst_value": 1,
+            "userLatency": 3.5,
+            "controlPlaneLatency": 18.0,
+            "peakDataRateUL": 10,
+            "peakDataRateDL": 20,
+            "userDataRateUL": 2.0,
+            "userDataRateDL": 25.0,
+            "areaTrafficCap": 2.0
+        }
+    }
+}

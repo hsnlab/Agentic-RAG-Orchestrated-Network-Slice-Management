@@ -1,0 +1,23 @@
+
+{
+  "parameter": "userDataRateDL",
+  "description": "User-experienced downlink data rate in the IMT-2020 evaluation scenario.",
+  "data_type": "number",
+  "unit": "Mbps",
+  "applies_to": ["eMBB"],
+  "reference_value": {
+    "value": 100,
+    "operator": ">=",
+    "type": "IMT-2020 minimum_performance_requirement"
+  },
+  "validation": {
+    "rule": "compare_with_reference_when_evaluating_imt2020",
+    "warning": "This is a scenario-based user-experienced rate requirement, not a guarantee for every user or deployment."
+  },
+  "source": {
+    "id": "ITU-R-M2410",
+    "title": "Minimum requirements related to technical performance for IMT-2020 radio interface(s)",
+    "section": "4.3",
+    "url": "https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-M.2410-2017-PDF-E.pdf"
+  }
+}

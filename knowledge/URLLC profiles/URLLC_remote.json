@@ -1,0 +1,24 @@
+
+{
+  "profileName": "Remote_Machine_Control",
+  "description": "Távoli ipari gépvezérlés szigorú késleltetési és megbízhatósági célokkal",
+  "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+  "method": "POST",
+  "body": {
+    "sliceId": "urllc_remote_003",
+    "sst_value": 2,
+    "userLatency": 0.8,
+    "controlPlaneLatency": 12.0,
+    "Reliability": 99.9999,
+    "Mobility": 0.0
+  },
+  "expected_traffic_profile": {
+    "total_fwd_bytes": "low_to_medium",
+    "total_bwd_bytes": "low_to_medium",
+    "latency_proxy": "low",
+    "jitter_proxy": "low",
+    "packet_length_mean": "low_to_medium",
+    "packet_length_std": "low",
+    "packet_length_variance": "low"
+  }
+}
