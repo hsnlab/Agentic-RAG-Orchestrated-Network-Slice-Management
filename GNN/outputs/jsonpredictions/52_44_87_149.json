@@ -47,30 +47,5 @@
         "packet_length_mean": 4.034718036651611,
         "packet_length_std": 1.982239007949829,
         "packet_length_variance": 7.667011260986328
-    },
-    "slice_classifier": {
-        "recommended_slice": "URLLC",
-        "confidence": 0.5493,
-        "scores": {
-            "URLLC": 0.7233,
-            "eMBB": 0.3866
-        },
-        "score_difference": 0.3367,
-        "profile_distances": {
-            "URLLC": 0.162,
-            "eMBB": 0.4752
-        },
-        "normalized_features": {
-            "total_fwd_bytes": 0.1641,
-            "total_bwd_bytes": 0.1576,
-            "latency_proxy": 0.4049,
-            "jitter_proxy": 0.2812,
-            "packet_length_mean": 0.1587,
-            "packet_length_std": 0.2,
-            "packet_length_variance": 0.1941
-        },
-        "classification_type": "heuristic_similarity",
-        "ground_truth": false,
-        "description": "The predicted flow is assigned to the network slice profile it most closely resembles based on seven predicted traffic characteristics. This is a heuristic affinity score, not ground-truth 5G slice classification."
     }
 }
