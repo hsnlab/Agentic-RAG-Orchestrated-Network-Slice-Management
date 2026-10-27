@@ -1,4 +1,7 @@
 from skill import create_network_slice
+from logger import start_logging
+
+log_file = start_logging()
 
 user_query = (
     "Create a network slice based on the input JSON. "

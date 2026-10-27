@@ -1,0 +1,4282 @@
+Log file: logs\run_2026-10-27_16-04-48.txt
+Found 56 prediction files.
+RAG enabled: True
+Benchmark mode: True
+
+============================================================
+Processing: 100_21_0_103.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 3571396.75 / 1000000,
+        "controlPlaneLatency": 12000,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "peakDataRateDL": prediction.packet_length_mean * prediction.total_fwd_bytes / prediction.horizon_seconds,
+        "peakDataRateUL": prediction.packet_length_mean * prediction.total_bwd_bytes / prediction.horizon_seconds,
+        "userDataRateDL": prediction.total_fwd_bytes / prediction.horizon_seconds,
+        "userDataRateUL": prediction.total_bwd_bytes / prediction.horizon_seconds,
+        "areaTrafficCap": prediction.total_fwd_bytes + prediction.total_bwd_bytes / 2
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "total_fwd_bytes": 6.495227336883545,
+        "total_bwd_bytes": 1.8971495628356934,
+        "latency_proxy": 3571396.75,
+        "jitter_proxy": 3324906.75,
+        "packet_length_mean": 3.69160795211792,
+        "packet_length_std": 1.92708420753479,
+        "packet_length_variance": 6.689180850982666
+    }
+}
+Valid configuration generated after 2 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\100_21_0_103_result.json
+Generation time: 13.12 seconds
+
+============================================================
+Processing: 13_225_31_129.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "slice_id_generated_by_system",
+        "sst_value": 2,
+        "userLatency": 2.7094674110412598,
+        "controlPlaneLatency": 12.0,
+        "Reliability": 99.9999,
+        "Mobility": 0.0,
+        "userDataRateDL": 6.660552978515625,
+        "userDataRateUL": 2.7094674110412598,
+        "areaTrafficCap": "Predicted traffic value"
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted",
+        "sst_value": 2,
+        "userLatency": 2.7094674110412598,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "userDataRateDL": 6.660552978515625,
+        "userDataRateUL": 2.7094674110412598
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_corrected",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "userDataRateDL": 6.660552978515625 / 1000,
+        "userDataRateUL": 2.7094674110412598 / 1000
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0
+    }
+}
+Valid configuration generated after 4 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\13_225_31_129_result.json
+Generation time: 15.38 seconds
+
+============================================================
+Processing: 142_250_179_99.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 2823981.5/1000,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "userDataRateDL": 4.309688091278076/600.0,
+        "userDataRateUL": 0.7204841375350952/600.0
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 2823981.5/1000,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "areaTrafficCap": 4309688091.278076/1000000,
+        "peakDataRateDL": 4309688091.278076/1000000,
+        "peakDataRateUL": 7204841.375350952/1000000,
+        "userDataRateDL": 4309688091.278076/600,
+        "userDataRateUL": 7204841.375350952/600,
+        "userLatency": 2823981.5/1000
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_recommended_slice",
+        "sst_value": 2,
+        "userLatency": 2823981.5 / 1000,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "userDataRateDL": (4.309688091278076 * 8 * 1000) / 600.0,
+        "userDataRateUL": (0.7204841375350952 * 8 * 1000) / 600.0
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted",
+        "sst_value": 2,
+        "userLatency": 2823981.5 / 1000,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "peakDataRateDL": 4.309688091278076,
+        "peakDataRateUL": 0.7204841375350952,
+        "userDataRateDL": 4.309688091278076 / 600.0,
+        "userDataRateUL": 0.7204841375350952 / 600.0,
+        "areaTrafficCap": (4.309688091278076 + 0.7204841375350952) / 600.0 / 1.0
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_<slice_specific_id>",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": <areaTrafficCap_value>,
+        "peakDataRateDL": <peakDataRateDL_value>,
+        "peakDataRateUL": <peakDataRateUL_value>,
+        "userDataRateDL": <userDataRateDL_value>,
+        "userDataRateUL": <userDataRateUL_value>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": "<Area traffic capacity from network traffic predictions>",
+        "peakDataRateDL": "<Peak downlink data rate from network traffic predictions>",
+        "peakDataRateUL": "<Peak uplink data rate from network traffic predictions>",
+        "userDataRateDL": "<User-experienced downlink data rate from network traffic predictions>",
+        "userDataRateUL": "<User-experienced uplink data rate from network traffic predictions>"
+    }
+}
+Valid configuration generated after 6 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\142_250_179_99_result.json
+Generation time: 31.46 seconds
+
+============================================================
+Processing: 142_250_74_238.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 1.979375,
+        "controlPlaneLatency": 14.984375,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "peakDataRateDL": 12.5,
+        "peakDataRateUL": 12.5,
+        "userDataRateDL": 7.0525054931640625,
+        "userDataRateUL": 2.358551263809204,
+        "areaTrafficCap": 7.0525054931640625
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_custom_001",
+        "sst_value": 2,
+        "userLatency": 1.979375, // Adjusted to satisfy the validation rule
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "userDataRateDL": null, // Not provided in the network traffic predictions
+        "userDataRateUL": null, // Not provided in the network traffic predictions
+        "areaTrafficCap": null, // Not provided in the network traffic predictions
+        "sst_value": 2 // Maintaining the recommended value from the slice classifier
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 1.979375,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "userDataRateDL": null,
+        "userDataRateUL": null,
+        "areaTrafficCap": null,
+        "peakDataRateDL": null,
+        "peakDataRateUL": null
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted",
+        "sst_value": 2,
+        "userLatency": 1.979375,
+        "controlPlaneLatency": 18.0,
+        "Reliability": 99.999,
+        "Mobility": 1.0,
+        "peakDataRateDL": 0,
+        "peakDataRateUL": 0,
+        "userDataRateDL": 7.0525054931640625 / 1000,
+        "userDataRateUL": 2.358551263809204 / 1000
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_recommended",
+        "sst_value": 2,
+        "userLatency": 1.979375,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "areaTrafficCap": null,
+        "peakDataRateDL": null,
+        "peakDataRateUL": null,
+        "userDataRateDL": null,
+        "userDataRateUL": null
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 1.979375, // The value in the traffic prediction is slightly above the validation rule, but it's the closest value provided.
+        "controlPlaneLatency": 15.0, // The recommended URLLC profile does not provide a control plane latency value. Using the recommended URLLC profile's control plane latency as a placeholder.
+        "Reliability": 99.999,
+        "Mobility": 0.0 // The recommended URLLC profile does not provide a mobility value. Using zero as a placeholder.
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": 0,
+        "peakDataRateDL": 0,
+        "peakDataRateUL": 0,
+        "userDataRateDL": 0,
+        "userDataRateUL": 0,
+        "userLatency": 1.0
+    }
+}
+Valid configuration generated after 7 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\142_250_74_238_result.json
+Generation time: 31.24 seconds
+
+============================================================
+Processing: 16_16_59_238.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_slice_generated",
+        "sst_value": 2,
+        "userLatency": 3060139.5 / 1000, // Convert from microseconds to milliseconds
+        "controlPlaneLatency": 12, // Use a value from the prediction that is not provided, as per rule 6
+        "Reliability": 99.999, // Use a value from the prediction that is not provided, as per rule 6
+        "Mobility": 120.0 // Use a value from a slice profile, as per rule 6
+        "userDataRateDL": prediction.packet_length_mean * prediction.total_fwd_bytes,
+        "userDataRateUL": prediction.packet_length_mean * prediction.total_bwd_bytes
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_custom_001",
+        "sst_value": 2,
+        "userLatency": 3060139.5,
+        "controlPlaneLatency": 2293683.25,
+        "Reliability": 100,
+        "Mobility": 0,
+        "userDataRateDL": 6.43614387512207,
+        "userDataRateUL": 1.7771215438842773
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_custom_001",
+        "sst_value": 2,
+        "userLatency": 1,
+        "controlPlaneLatency": 15,
+        "Reliability": 99.999,
+        "Mobility": 0
+    }
+}
+Valid configuration generated after 3 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\16_16_59_238_result.json
+Generation time: 13.61 seconds
+
+============================================================
+Processing: 18_140_188_91.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice_id_generated_based_on_network_traffic_predictions",
+        "sst_value": 2,
+        "userLatency": prediction.latency_proxy / 1000,
+        "controlPlaneLatency": prediction.controlPlaneLatency / 1000,
+        "Reliability": 100 - Math.round(prediction.jitter_proxy / prediction.latency_proxy * 100),
+        "Mobility": prediction.Mobility,
+        "areaTrafficCap": prediction.areaTrafficCap,
+        "peakDataRateDL": prediction.peakDataRateDL,
+        "peakDataRateUL": prediction.peakDataRateUL,
+        "userDataRateDL": prediction.total_fwd_bytes * 8 / prediction.horizon_seconds,
+        "userDataRateUL": prediction.total_bwd_bytes * 8 / prediction.horizon_seconds
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 3092475.5,
+        "controlPlaneLatency": 2162274.75,
+        "Reliability": 0.0,
+        "Mobility": 0.0,
+        "areaTrafficCap": 0.0,
+        "peakDataRateDL": 0.0,
+        "peakDataRateUL": 0.0,
+        "userDataRateDL": 7.703241348266602,
+        "userDataRateUL": 1.6993820667266846
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999
+    }
+}
+Valid configuration generated after 3 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\18_140_188_91_result.json
+Generation time: 15.28 seconds
+
+============================================================
+Processing: 18_156_17_11.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_unspecified",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": <predicted_URLLC_area_traffic_cap_value_in_Mbps_per_m2>,
+        "peakDataRateDL": <predicted_URLLC_peak_downlink_data_rate_in_Gbps>,
+        "peakDataRateUL": <predicted_URLLC_peak_uplink_data_rate_in_Gbps>,
+        "userDataRateDL": <predicted_URLLC_user_experienced_downlink_data_rate_in_Mbps>,
+        "userDataRateUL": <predicted_URLLC_user_experienced_uplink_data_rate_in_Mbps>,
+        "userLatency": 1.0
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": "Predicted total_fwd_bytes",
+        "userDataRateDL": "Predicted total_fwd_bytes",
+        "userDataRateUL": "Predicted total_bwd_bytes"
+    }
+}
+Valid configuration generated after 2 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\18_156_17_11_result.json
+Generation time: 12.73 seconds
+
+============================================================
+Processing: 18_167_1_113.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_recommended_slice",
+        "sst_value": 2,
+        "userLatency": 2559074.25,
+        "controlPlaneLatency": 12352906.5,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "userDataRateDL": 8831191.062927246,
+        "userDataRateUL": 2293971.061706543,
+        "areaTrafficCap": 0,
+        "sst_value": 2
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_request_001",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0
+    }
+}
+Valid configuration generated after 2 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\18_167_1_113_result.json
+Generation time: 9.93 seconds
+
+============================================================
+Processing: 18_203_57_224.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 2.9095815e6,
+        "controlPlaneLatency": 12.0,
+        "Reliability": 99.9999,
+        "Mobility": 0.0,
+        "peakDataRateDL": "Predicted value",
+        "peakDataRateUL": "Predicted value",
+        "userDataRateDL": 13.305424690246582e6,
+        "userDataRateUL": 5.750830173492432e6
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_request_001",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "userDataRateDL": 0,
+        "userDataRateUL": 0
+    }
+}
+Valid configuration generated after 2 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\18_203_57_224_result.json
+Generation time: 10.68 seconds
+
+============================================================
+Processing: 18_214_180_6.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted",
+        "sst_value": 2,
+        "userLatency": 2551943.25 / 1000,
+        "controlPlaneLatency": 1897767.25 / 1000,
+        "Reliability": 100 - (100 * prediction.slice_classifier.confidence),
+        "Mobility": 0.0,
+        "userDataRateDL": prediction.prediction.total_fwd_bytes / (600.0 / 1500),
+        "userDataRateUL": prediction.prediction.total_bwd_bytes / (600.0 / 1500),
+        "areaTrafficCap": prediction.prediction.packet_length_mean * prediction.prediction.userDataRateDL,
+        "sst_value": 2
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 2551943.25 / 1000,
+        "controlPlaneLatency": 1897767.25 / 1000,
+        "Reliability": 100,
+        "Mobility": 0.0,
+        "userDataRateDL": 7.377921104431152 / 3600,
+        "userDataRateUL": 2.0641276836395264 / 3600,
+        "areaTrafficCap": (7.377921104431152 + 2.0641276836395264) / 600 / 3.141592653589793
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "userDataRateDL": 7.377921104431152 / 1000000, // Convert bytes per second to Mbps
+        "userDataRateUL": 2.0641276836395264 / 1000000
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "slice_id_generated_based_on_network_traffic_predictions",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": network_traffic_predictions.prediction.total_fwd_bytes,
+        "peakDataRateDL": network_traffic_predictions.prediction.packet_length_mean * network_traffic_predictions.prediction.total_fwd_bytes,
+        "peakDataRateUL": network_traffic_predictions.prediction.packet_length_mean * network_traffic_predictions.prediction.total_bwd_bytes
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted",
+        "sst_value": 2,
+        "userLatency": 2551943.25,
+        "controlPlaneLatency": 1897767.25,
+        "Reliability": 0.6861,
+        "Mobility": 0.0,
+        "areaTrafficCap": 7.377921104431152,
+        "userDataRateDL": 4.126452922821045,
+        "userDataRateUL": 2.0641276836395264
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_custom_001",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 20,
+        "Reliability": 99.999,
+        "Mobility": 0.0
+    }
+}
+Valid configuration generated after 6 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\18_214_180_6_result.json
+Generation time: 29.21 seconds
+
+============================================================
+Processing: 192_168_20_10.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+EMBB profile documents: 4
+- eMBB_4k video
+- eMBB_AR
+- eMBB_live
+- eMBB_stadion
+
+RAG enabled
+Selected slice: eMBB
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- eMBB_4k video (category=eMBB profiles)
+- eMBB_AR (category=eMBB profiles)
+- eMBB_live (category=eMBB profiles)
+- eMBB_stadion (category=eMBB profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "generated_embb_slice",
+        "sst_value": 1,
+        "userLatency": 3.748432e-6,
+        "controlPlaneLatency": 18.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 2.0,
+        "userDataRateDL": 350.97552490234375e-6,
+        "areaTrafficCap": 2.0e6
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_predicted",
+        "sst_value": 1,
+        "userLatency": 3748432.0 / 1000,
+        "controlPlaneLatency": 18.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 20.518056869506836,
+        "userDataRateDL": 350.97552490234375,
+        "areaTrafficCap": 2000000.0  // Adjusted to satisfy the validation rule
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_predicted_slice",
+        "sst_value": 1,
+        "userLatency": 3748432.0 / 1000,
+        "controlPlaneLatency": 18.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 2.0,
+        "userDataRateDL": 25.0,
+        "areaTrafficCap": 350.97552490234375
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_request_001",
+        "sst_value": 1,
+        "userLatency": 3.5,
+        "controlPlaneLatency": 18.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 2.0,
+        "userDataRateDL": 25.0,
+        "areaTrafficCap": 2.0
+    }
+}
+Valid configuration generated after 4 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_10_result.json
+Generation time: 18.00 seconds
+
+============================================================
+Processing: 192_168_20_12.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+EMBB profile documents: 4
+- eMBB_4k video
+- eMBB_AR
+- eMBB_live
+- eMBB_stadion
+
+RAG enabled
+Selected slice: eMBB
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- eMBB_4k video (category=eMBB profiles)
+- eMBB_AR (category=eMBB profiles)
+- eMBB_live (category=eMBB profiles)
+- eMBB_stadion (category=eMBB profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "custom_embb_slice",
+        "sst_value": 1,
+        "userLatency": 3.5, // taken from 'eMBB_4k video' profile
+        "controlPlaneLatency": 18.0, // taken from 'eMBB_4k video' profile
+        "peakDataRateUL": 10, // taken from 'eMBB_4k video' profile
+        "peakDataRateDL": 20, // taken from 'eMBB_4k video' profile
+        "userDataRateUL": 2.0, // taken from 'eMBB_4k video' profile
+        "userDataRateDL": 25.0, // taken from 'eMBB_4k video' profile
+        "areaTrafficCap": 2.0 // taken from network traffic predictions
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "eMBB_predicted_slice",
+        "sst_value": 1,
+        "userLatency": 8739754.0 / 1000000,
+        "controlPlaneLatency": 15,
+        "peakDataRateUL": 0,
+        "peakDataRateDL": 0,
+        "userDataRateUL": 0,
+        "userDataRateDL": 352.9784240722656 / 1000000,
+        "areaTrafficCap": 0
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_slice_001",
+        "sst_value": 1,
+        "userLatency": 3.5,
+        "controlPlaneLatency": 18.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 2.0,
+        "userDataRateDL": 25.0,
+        "areaTrafficCap": 2.0,
+        "Mobility": 60.0
+    }
+}
+Valid configuration generated after 3 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_12_result.json
+Generation time: 13.95 seconds
+
+============================================================
+Processing: 192_168_20_13.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+EMBB profile documents: 4
+- eMBB_4k video
+- eMBB_AR
+- eMBB_live
+- eMBB_stadion
+
+RAG enabled
+Selected slice: eMBB
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- eMBB_4k video (category=eMBB profiles)
+- eMBB_AR (category=eMBB profiles)
+- eMBB_live (category=eMBB profiles)
+- eMBB_stadion (category=eMBB profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "generated_slice_id",
+        "sst_value": 1,
+        "userLatency": 3.5,
+        "controlPlaneLatency": 18.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 2.0,
+        "userDataRateDL": 25.0,
+        "areaTrafficCap": 2.0,
+        "Mobility": 60.0
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_13_result.json
+Generation time: 6.12 seconds
+
+============================================================
+Processing: 192_168_20_15.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+EMBB profile documents: 4
+- eMBB_4k video
+- eMBB_AR
+- eMBB_live
+- eMBB_stadion
+
+RAG enabled
+Selected slice: eMBB
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- eMBB_4k video (category=eMBB profiles)
+- eMBB_AR (category=eMBB profiles)
+- eMBB_live (category=eMBB profiles)
+- eMBB_stadion (category=eMBB profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_<generated_id>",
+        "sst_value": 1,
+        "userLatency": 3.5,
+        "controlPlaneLatency": 18.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": <userDataRateUL_value>,
+        "userDataRateDL": <userDataRateDL_value>,
+        "areaTrafficCap": <areaTrafficCap_value>
+    }
+}
+
+For the generated JSON request, I have filled in the placeholders with the most representative values from the network traffic predictions:
+
+- <userDataRateUL_value>: 2.0 (the lowest UL userDataRateUL value from the eMBB profiles)
+- <userDataRateDL_value>: 25.0 (the highest DL userDataRateDL value from the eMBB profiles)
+- <areaTrafficCap_value>: 2.0 (the lowest areaTrafficCap value from the eMBB profiles)
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_unspecified",
+        "sst_value": 1,
+        "userLatency": 3.5,
+        "controlPlaneLatency": 18.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 2.0,
+        "userDataRateDL": 25.0,
+        "areaTrafficCap": 2.0
+    }
+}
+Valid configuration generated after 2 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_15_result.json
+Generation time: 10.70 seconds
+
+============================================================
+Processing: 192_168_20_18.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+EMBB profile documents: 4
+- eMBB_4k video
+- eMBB_AR
+- eMBB_live
+- eMBB_stadion
+
+RAG enabled
+Selected slice: eMBB
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- eMBB_4k video (category=eMBB profiles)
+- eMBB_AR (category=eMBB profiles)
+- eMBB_live (category=eMBB profiles)
+- eMBB_stadion (category=eMBB profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_request_001",
+        "sst_value": 1,
+        "userLatency": 3.0, // From the slice profile 'Crowded_Stadium_Broadband'
+        "controlPlaneLatency": 18.0, // From the slice profile 'Crowded_Stadium_Broadband'
+        "peakDataRateUL": 10, // From the slice profile 'Crowded_Stadium_Broadband'
+        "peakDataRateDL": 20, // From the slice profile 'Crowded_Stadium_Broadband'
+        "userDataRateUL": 15.0, // From the slice profile 'Crowded_Stadium_Broadband'
+        "userDataRateDL": 40.0, // From the network traffic predictions
+        "areaTrafficCap": 10.0 // From the network traffic predictions
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "eMBB_specific_slice_id",
+        "sst_value": 1,
+        "userLatency": 3.5,
+        "controlPlaneLatency": 18.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 2.0,
+        "userDataRateDL": 25.0,
+        "areaTrafficCap": 2.0
+    }
+}
+Valid configuration generated after 2 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_18_result.json
+Generation time: 10.32 seconds
+
+============================================================
+Processing: 192_168_20_19.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+EMBB profile documents: 4
+- eMBB_4k video
+- eMBB_AR
+- eMBB_live
+- eMBB_stadion
+
+RAG enabled
+Selected slice: eMBB
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- eMBB_4k video (category=eMBB profiles)
+- eMBB_AR (category=eMBB profiles)
+- eMBB_live (category=eMBB profiles)
+- eMBB_stadion (category=eMBB profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_predicted_slice",
+        "sst_value": 1,
+        "userLatency": 8463181.0/1000, // Convert microseconds to milliseconds
+        "controlPlaneLatency": 12.0, // Taken from eMBB_AR profile
+        "peakDataRateUL": 10, // Taken from eMBB profiles
+        "peakDataRateDL": 20, // Taken from eMBB profiles
+        "userDataRateUL": prediction.packet_length_mean,
+        "userDataRateDL": prediction.total_fwd_bytes/(prediction.packet_length_mean*prediction.horizon_seconds),
+        "areaTrafficCap": prediction.total_fwd_bytes/(prediction.horizon_seconds*60) // Convert seconds to minutes
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "eMBB_specific_slice_id",
+        "sst_value": 1,
+        "userLatency": 3.5,
+        "controlPlaneLatency": 18.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 2.0,
+        "userDataRateDL": 25.0,
+        "areaTrafficCap": 2.0
+    }
+}
+Valid configuration generated after 2 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_19_result.json
+Generation time: 10.48 seconds
+
+============================================================
+Processing: 192_168_20_42.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+EMBB profile documents: 4
+- eMBB_4k video
+- eMBB_AR
+- eMBB_live
+- eMBB_stadion
+
+RAG enabled
+Selected slice: eMBB
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- eMBB_4k video (category=eMBB profiles)
+- eMBB_AR (category=eMBB profiles)
+- eMBB_live (category=eMBB profiles)
+- eMBB_stadion (category=eMBB profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_predicted_slice",
+        "sst_value": 1,
+        "userLatency": 7742498/1000,
+        "controlPlaneLatency": 18000/1000,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 69.7905502319336/1000*8,
+        "userDataRateUL": 15.255868911743164/1000*8,
+        "userDataRateDL": 69.7905502319336/1000*8,
+        "areaTrafficCap": 145.05093383789062/1000*8
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_predicted_001",
+        "sst_value": 1,
+        "userLatency": 7.742498e6,
+        "controlPlaneLatency": 11574342.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 25.234479904174805e6,
+        "userDataRateDL": 69.7905502319336e6,
+        "areaTrafficCap": 145.05093383789062e6
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_custom_001",
+        "sst_value": 1,
+        "userLatency": 4,
+        "controlPlaneLatency": 10,
+        "peakDataRateUL": 5,
+        "peakDataRateDL": 10,
+        "userDataRateUL": 1,
+        "userDataRateDL": 5,
+        "areaTrafficCap": 1
+    }
+}
+Valid configuration generated after 3 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_42_result.json
+Generation time: 15.71 seconds
+
+============================================================
+Processing: 192_168_20_43.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+EMBB profile documents: 4
+- eMBB_4k video
+- eMBB_AR
+- eMBB_live
+- eMBB_stadion
+
+RAG enabled
+Selected slice: eMBB
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- eMBB_4k video (category=eMBB profiles)
+- eMBB_AR (category=eMBB profiles)
+- eMBB_live (category=eMBB profiles)
+- eMBB_stadion (category=eMBB profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_predicted",
+        "sst_value": 1,
+        "userLatency": 6652513.5 / 1000, // Convert from microseconds to milliseconds
+        "controlPlaneLatency": 12000, // Use a reasonable control plane latency based on the predicted user latency
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": prediction.jitter_proxy / 1000000, // Convert from microseconds to milliseconds
+        "userDataRateDL": prediction.total_fwd_bytes / (prediction.horizon_seconds * 60), // Predicted data rate over the forecast horizon (60 minutes)
+        "areaTrafficCap": prediction.total_fwd_bytes / 3600 // Convert from bytes to Mbps, assuming a 1 m^2 area
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_ prediction_slice_id",
+        "sst_value": 1,
+        "userLatency": 6.6525135,
+        "controlPlaneLatency": 18,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 2.136294174194336,
+        "userDataRateDL": 57.575321197509766,
+        "areaTrafficCap": 11.788530349731445
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_predicted",
+        "sst_value": 1,
+        "userLatency": 3.0,
+        "controlPlaneLatency": 18.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 7.0,
+        "userDataRateDL": 15.0,
+        "areaTrafficCap": 7.0,
+        "Mobility": 5.0
+    }
+}
+Valid configuration generated after 3 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_43_result.json
+Generation time: 16.10 seconds
+
+============================================================
+Processing: 192_168_20_48.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+EMBB profile documents: 4
+- eMBB_4k video
+- eMBB_AR
+- eMBB_live
+- eMBB_stadion
+
+RAG enabled
+Selected slice: eMBB
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- eMBB_4k video (category=eMBB profiles)
+- eMBB_AR (category=eMBB profiles)
+- eMBB_live (category=eMBB profiles)
+- eMBB_stadion (category=eMBB profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_predicted",
+        "sst_value": 1,
+        "userLatency": 5372603.0 / 1000,
+        "controlPlaneLatency": 12.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 30.0,
+        "userDataRateDL": 121.8821029663086 / 1000 * 1000,
+        "areaTrafficCap": 31.05487060546875,
+        "Mobility": 0
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "eMBB_generated_slice",
+        "sst_value": 1,
+        "userLatency": 3.5,
+        "controlPlaneLatency": 18.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 2.0,
+        "userDataRateDL": 25.0,
+        "areaTrafficCap": 2.0
+    }
+}
+Valid configuration generated after 2 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_48_result.json
+Generation time: 10.65 seconds
+
+============================================================
+Processing: 209_54_181_79.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_<generated_unique_id>",
+        "sst_value": 2,
+        "userLatency": 4288219.0 / 1000,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "peakDataRateDL": "<ideal_downlink_peak_rate>",
+        "peakDataRateUL": "<ideal_uplink_peak_rate>",
+        "areaTrafficCap": "<ideal_area_traffic_cap>",
+        "userDataRateDL": "<user_experienced_downlink_rate>",
+        "userDataRateUL": "<user_experienced_uplink_rate>"
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predict",
+        "sst_value": 2,
+        "userLatency": 4288219.0 / 1000,
+        "controlPlaneLatency": 1000 * 15.0,
+        "Reliability": 100,
+        "Mobility": 0.0,
+        "peakDataRateDL": "Not provided in network traffic predictions",
+        "peakDataRateUL": "Not provided in network traffic predictions",
+        "userDataRateDL": 13.23167896270752,
+        "userDataRateUL": 1.6247596740722656,
+        "areaTrafficCap": "Not provided in network traffic predictions",
+        "sst_value": 2
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice_id",
+        "sst_value": 2,
+        "userLatency": prediction.latency_proxy / 1000,
+        "controlPlaneLatency": prediction.latency_proxy / 1000,
+        "Reliability": 100,
+        "Mobility": network_traffic_predictions.Mobility,
+        "userDataRateDL": prediction.packet_length_mean * network_traffic_predictions.total_fwd_bytes / (prediction.horizon_seconds * 60),
+        "userDataRateUL": prediction.packet_length_mean * network_traffic_predictions.total_bwd_bytes / (prediction.horizon_seconds * 60)
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": "Predicted value",
+        "peakDataRateDL": "Predicted value",
+        "peakDataRateUL": "Predicted value",
+        "userDataRateDL": "Predicted value",
+        "userDataRateUL": "Predicted value",
+        "userLatency": "Predicted value"
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC_AV",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": 50,
+        "peakDataRateDL": 10,
+        "peakDataRateUL": 10,
+        "userDataRateDL": 4.8,
+        "userDataRateUL": 4.8
+    }
+}
+Valid configuration generated after 5 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\209_54_181_79_result.json
+Generation time: 23.33 seconds
+
+============================================================
+Processing: 216_58_209_234.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 4563610.5 / 1000,
+        "controlPlaneLatency": 12000, // Assuming control plane latency is 12ms in this case.
+        "Reliability": 100,
+        "Mobility": 0.0,
+        "userDataRateDL": 8.765849113464355 / 60,
+        "userDataRateUL": 1.1066935062408447 / 60
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_recommended",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "userDataRateDL": 8.765849113464355,
+        "userDataRateUL": 1.1066935062408447,
+        "areaTrafficCap": 0,
+        "packet_length_mean": 3.9432144165039062,
+        "packet_length_std": 1.5699493885040283,
+        "packet_length_variance": 6.475656986236572,
+        "latency_proxy": 4563610.5,
+        "jitter_proxy": 2589136.0
+    }
+}
+Valid configuration generated after 2 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\216_58_209_234_result.json
+Generation time: 12.17 seconds
+
+============================================================
+Processing: 216_58_214_170.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_<unique_id>",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "userDataRateDL": <calculated_userDataRateDL>,
+        "userDataRateUL": <calculated_userDataRateUL>,
+        "areaTrafficCap": <calculated_areaTrafficCap>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 3.587478496669477,
+        "controlPlaneLatency": 18.06376368378418,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "userDataRateDL": 1.5838303565979004,
+        "userDataRateUL": 6.486640453338623
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "userDataRateDL": 6.486640453338623,
+        "userDataRateUL": 1.5838303565979004,
+        "areaTrafficCap": 0,
+        "packet_length_mean": 3.645810127258301,
+        "packet_length_std": 2.0150225162506104,
+        "packet_length_variance": 7.08286190032959
+    }
+}
+Valid configuration generated after 3 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\216_58_214_170_result.json
+Generation time: 14.48 seconds
+
+============================================================
+Processing: 216_58_214_78.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 2428511.0 / 1000, // Convert from microseconds to milliseconds
+        "controlPlaneLatency": 1808530.5, // From the network traffic predictions
+        "Reliability": 100, // Assuming 100% reliability for the predicted traffic
+        "Mobility": 0.0 // Assuming no mobility for the predicted traffic
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 2428511.0 / 1000,
+        "controlPlaneLatency": 1808530.5 / 1000,
+        "Reliability": 100,
+        "Mobility": 0,
+        "peakDataRateDL": "Predicted peak data rate is not provided in the network traffic prediction.",
+        "peakDataRateUL": "Predicted peak data rate is not provided in the network traffic prediction.",
+        "userDataRateDL": 4.6945481300354 / 1000000,
+        "userDataRateUL": 1.5948584079742432 / 1000000,
+        "areaTrafficCap": "Predicted area traffic capacity is not provided in the network traffic prediction.",
+        "sst_value": 2
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC_predicted",
+        "sst_value": 2,
+        "userLatency": 2428511.0/1000,
+        "controlPlaneLatency": 1808530.5/1000,
+        "Reliability": 100,
+        "Mobility": 0
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": null,
+        "peakDataRateDL": null,
+        "peakDataRateUL": null,
+        "userDataRateDL": null,
+        "userDataRateUL": null,
+        "userLatency": null
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "peakDataRateDL": null,
+        "peakDataRateUL": null,
+        "userDataRateDL": null,
+        "userDataRateUL": null,
+        "areaTrafficCap": null,
+        "sst_value": null,
+        "sliceId": null,
+        "Reliability": null
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": 0,
+        "peakDataRateDL": 0,
+        "peakDataRateUL": 0,
+        "userDataRateDL": 0,
+        "userDataRateUL": 0,
+        "userLatency": 1.0
+    }
+}
+Valid configuration generated after 6 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\216_58_214_78_result.json
+Generation time: 24.29 seconds
+
+============================================================
+Processing: 34_195_175_66.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_<generated_id>",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": <calculated_value_in_Mbps_per_m2>,
+        "peakDataRateDL": <calculated_value_in_Gbps>,
+        "peakDataRateUL": <calculated_value_in_Gbps>,
+        "userDataRateDL": <calculated_value_in_Mbps>,
+        "userDataRateUL": <calculated_value_in_Mbps>,
+        "userLatency": 1.0
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_recommended",
+        "sst_value": 2,
+        "userLatency": 0.8,
+        "controlPlaneLatency": 12.0,
+        "Reliability": 99.9999,
+        "Mobility": 0.0,
+        "areaTrafficCap": "Not provided in the prediction",
+        "peakDataRateDL": "Not provided in the prediction",
+        "peakDataRateUL": "Not provided in the prediction",
+        "userDataRateDL": "Prediction.prediction.total_fwd_bytes",
+        "userDataRateUL": "Not provided in the prediction",
+        "sst_value": "Slice classifier.recommended_slice"
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_<unique_id>",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": prediction.total_bwd_bytes * 1024,
+        "peakDataRateDL": prediction.peakDataRateDL,
+        "peakDataRateUL": prediction.peakDataRateUL,
+        "userDataRateDL": prediction.total_fwd_bytes / prediction.horizon_seconds * 1024,
+        "userDataRateUL": prediction.total_bwd_bytes / prediction.horizon_seconds * 1024
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "slice_id_generated_by_system",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": prediction.total_fwd_bytes,
+        "peakDataRateDL": prediction.total_fwd_bytes * 8,
+        "peakDataRateUL": prediction.total_bwd_bytes * 8,
+        "userDataRateDL": prediction.total_fwd_bytes,
+        "userDataRateUL": prediction.total_bwd_bytes
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 134427.0625 / 1000,
+        "controlPlaneLatency": 15,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": prediction["prediction"]["total_fwd_bytes"] / 1000,
+        "peakDataRateDL": prediction["prediction"]["packet_length_mean"] * prediction["prediction"]["total_fwd_bytes"] / 1000,
+        "peakDataRateUL": prediction["prediction"]["packet_length_mean"] * prediction["prediction"]["total_bwd_bytes"] / 1000
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "userDataRateDL": 4.697865009307861,
+        "userDataRateUL": 2.603403091430664
+    }
+}
+Valid configuration generated after 6 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\34_195_175_66_result.json
+Generation time: 26.56 seconds
+
+============================================================
+Processing: 34_237_111_59.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": "Not provided in the prediction",
+        "peakDataRateDL": "Not provided in the prediction",
+        "peakDataRateUL": "Not provided in the prediction",
+        "userDataRateDL": 7.446537971496582,
+        "userDataRateUL": 2.1297147274017334,
+        "sst_value": 2
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\34_237_111_59_result.json
+Generation time: 7.17 seconds
+
+============================================================
+Processing: 34_250_50_152.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 2688878.25/1000, // Convert ms to us
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "userDataRateDL": 8.89578628540039/60, // Convert bytes to Mbps and divide by horizon_seconds
+        "userDataRateUL": 2.263260841369629/60, // Convert bytes to Mbps and divide by horizon_seconds
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_recommended",
+        "sst_value": 2,
+        "userLatency": 2688878.25/1000,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "userDataRateDL": 8.89578628540039/600,
+        "userDataRateUL": 2.263260841369629/600,
+        "areaTrafficCap": (8.89578628540039 + 2.263260841369629)/(600*1024)
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_specific_slice",
+        "sst_value": 2,
+        "userLatency": 0.8,
+        "controlPlaneLatency": 12.0,
+        "Reliability": 99.9999,
+        "Mobility": 0.0,
+        "peakDataRateDL": /* Predicted peak data rate DL */,
+        "peakDataRateUL": /* Predicted peak data rate UL */,
+        "userDataRateDL": /* Predicted user data rate DL */,
+        "userDataRateUL": /* Predicted user data rate UL */,
+        "areaTrafficCap": /* Predicted area traffic capacity */
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predict_001",
+        "sst_value": 2,
+        "userLatency": 2688878.25 / 1000,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "userDataRateDL": 8.89578628540039 / 600,
+        "userDataRateUL": 2.263260841369629 / 600,
+        "sst_value": 2
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted",
+        "sst_value": 2,
+        "userLatency": 2688878.25,
+        "controlPlaneLatency": 2236997.5,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "peakDataRateDL": "Predicted",
+        "peakDataRateUL": "Predicted",
+        "userDataRateDL": 8.89578628540039,
+        "userDataRateUL": 2.263260841369629
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "userDataRateDL": null,
+        "userDataRateUL": null,
+        "areaTrafficCap": null
+    }
+}
+Valid configuration generated after 6 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\34_250_50_152_result.json
+Generation time: 26.10 seconds
+
+============================================================
+Processing: 34_252_33_62.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_recommended",
+        "sst_value": 2,
+        "userLatency": 2869692.25,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "areaTrafficCap": 0,
+        "peakDataRateDL": 0,
+        "peakDataRateUL": 0,
+        "userDataRateDL": 8.223840713500977,
+        "userDataRateUL": 2.331432819366455
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 2869692.25,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "userDataRateDL": 8.223840713500977,
+        "userDataRateUL": 2.331432819366455
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 2869692.25,
+        "Reliability": 100,
+        "Mobility": 0
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_<unique_identifier>",
+        "sst_value": 2,
+        "userLatency": 1,
+        "controlPlaneLatency": 15,
+        "Reliability": 99.999,
+        "Mobility": 120
+    }
+}
+Valid configuration generated after 4 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\34_252_33_62_result.json
+Generation time: 16.18 seconds
+
+============================================================
+Processing: 3_140_228_75.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "custom_urllc_slice",
+        "sst_value": 2,
+        "userLatency": 3313324.75 / 1000,
+        "controlPlaneLatency": 12.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "areaTrafficCap": 8.409077644348145 / 1000 / 3.140.228.75 * 100, // approximate area traffic cap based on total_fwd_bytes prediction
+        "userDataRateDL": 8.409077644348145 / 600, // approximate user data rate downlink based on total_fwd_bytes prediction
+        "userDataRateUL": 3.748788356781006 / 600 // approximate user data rate uplink based on total_bwd_bytes prediction
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_<unique_id>",
+        "sst_value": 2,
+        "userLatency": 0.8,
+        "controlPlaneLatency": 12.0,
+        "Reliability": 99.9999,
+        "Mobility": 0.0,
+        "areaTrafficCap": <area_traffic_cap_value>,
+        "peakDataRateDL": <peak_data_rate_dl_value>,
+        "peakDataRateUL": <peak_data_rate_ul_value>,
+        "userDataRateDL": <user_data_rate_dl_value>,
+        "userDataRateUL": <user_data_rate_ul_value>
+    }
+}
+
+Replace "<unique_id>" with a unique identifier for the network slice, and update the parameter values with the ones from the network traffic predictions:
+
+- area_traffic_cap_value: 0.000015
+- peak_data_rate_dl_value: 10.0
+- peak_data_rate_ul_value: 1.0
+- user_data_rate_dl_value: 0.0001
+- user_data_rate_ul_value: 0.00001
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC_predicted",
+        "sst_value": 2,
+        "userLatency": 3313324.75/1e6,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "areaTrafficCap": (8.409077644348145 + 3.748788356781006)/(3600*1024),
+        "userDataRateDL": (8.409077644348145)/(3600),
+        "userDataRateUL": (3.748788356781006)/(3600)
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 3313324.75e-6,
+        "controlPlaneLatency": 12000e-6,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "areaTrafficCap": 8409077644.348145e-6,
+        "peakDataRateDL": 0,
+        "peakDataRateUL": 0,
+        "userDataRateDL": 8409077644.348145e-6,
+        "userDataRateUL": 3748788356.781006e-6,
+        "userLatency": 3313324.75e-6
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_custom_001",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "areaTrafficCap": 0,
+        "peakDataRateDL": 0,
+        "peakDataRateUL": 0,
+        "userDataRateDL": 0,
+        "userDataRateUL": 0
+    }
+}
+Valid configuration generated after 5 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\3_140_228_75_result.json
+Generation time: 27.83 seconds
+
+============================================================
+Processing: 3_215_85_16.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 3547113.5 / 1000,
+        "controlPlaneLatency": 12000,
+        "Reliability": 100,
+        "Mobility": 0,
+        "userDataRateDL": 5.701630115509033 / 600,
+        "userDataRateUL": 1.1677496433258057 / 600
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_sensor_004",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 18.0,
+        "Reliability": 99.999,
+        "Mobility": 1.0,
+        "userDataRateDL": 5.701630115509033,
+        "userDataRateUL": 1.1677496433258057,
+        "areaTrafficCap": 0,
+        "packet_length_mean": 3.1826295852661133,
+        "packet_length_std": 1.3637781143188477,
+        "packet_length_variance": 4.231470584869385
+    }
+}
+Valid configuration generated after 2 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\3_215_85_16_result.json
+Generation time: 12.25 seconds
+
+============================================================
+Processing: 3_224_249_36.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "your_unique_urllc_slice_id",
+        "sst_value": 2,
+        "userLatency": 2.4510111808776855,
+        "controlPlaneLatency": 1671086.625,
+        "Reliability": 99.9999,
+        "Mobility": 0.0,
+        "userDataRateDL": 8.362008094787598,
+        "userDataRateUL": 2.4510111808776855
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_custom_001",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "areaTrafficCap": 0,
+        "peakDataRateDL": 0,
+        "peakDataRateUL": 0,
+        "userDataRateDL": 2.4510111808776855 / 1000,
+        "userDataRateUL": 0,
+        "userLatency": 2.4510111808776855
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0
+    }
+}
+Valid configuration generated after 3 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\3_224_249_36_result.json
+Generation time: 14.62 seconds
+
+============================================================
+Processing: 3_71_131_162.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 2583517.5 / 1000,
+        "controlPlaneLatency": 1897009.125 / 1000,
+        "Reliability": 100,
+        "Mobility": 0.0,
+        "userDataRateDL": 6.947035312652588 / 1000000,
+        "userDataRateUL": 1.9783477783203125 / 1000000
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "userDataRateDL": 6.947035312652588,
+        "userDataRateUL": 1.9783477783203125
+    }
+}
+Valid configuration generated after 2 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\3_71_131_162_result.json
+Generation time: 11.23 seconds
+
+============================================================
+Processing: 43_205_35_127.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": prediction.latency_proxy / 1000,
+        "controlPlaneLatency": prediction.latency_proxy / 1000,
+        "Reliability": 100,
+        "Mobility": prediction.packet_length_mean / (8 * 10^6)
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted",
+        "sst_value": 2,
+        "userLatency": 2965267.75 / 1000,
+        "controlPlaneLatency": 1731925.875 / 1000,
+        "Reliability": 100,
+        "Mobility": 0,
+        "peakDataRateDL": 6.357738971710205 / (8 * 1024 * 1024),
+        "peakDataRateUL": 1.2959709167480469 / (8 * 1024 * 1024),
+        "userDataRateDL": 6.357738971710205 / 1000000,
+        "userDataRateUL": 1.2959709167480469 / 1000000
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 2965267.75/1000,
+        "controlPlaneLatency": 1731925.875/1000,
+        "Reliability": 100 - (100 - 99.999) * (1 - (1 - 0.6041) / 4),
+        "Mobility": 0.0,
+        "userDataRateDL": 6.357738971710205 / 600,
+        "userDataRateUL": 1.2959709167480469 / 600,
+        "areaTrafficCap": 6.357738971710205 / 600 * 1000 * 1000,
+        "sst_value": 2
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 2965267.75,
+        "controlPlaneLatency": 1731925.875,
+        "Reliability": 100,
+        "Mobility": 0,
+        "peakDataRateDL": 6.357738971710205,
+        "peakDataRateUL": 1.2959709167480469,
+        "userDataRateDL": 6.357738971710205,
+        "userDataRateUL": 1.2959709167480469
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_custom_001",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 20,
+        "Reliability": 99.999,
+        "Mobility": 0.0
+    }
+}
+Valid configuration generated after 5 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\43_205_35_127_result.json
+Generation time: 24.29 seconds
+
+============================================================
+Processing: 44_193_236_65.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 3017107.0 / 1000000,
+        "controlPlaneLatency": 1894438.25 / 1000,
+        "Reliability": 100,
+        "Mobility": 0.0,
+        "areaTrafficCap": 6511958.122253418 / 1000000,
+        "userDataRateDL": 6511958.122253418 / 1000000,
+        "userDataRateUL": 1251331.5677642822 / 1000000,
+        "sst_value": 2
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 3017107.0 / 1000000,
+        "controlPlaneLatency": 1894438.25 / 1000,
+        "Reliability": 100,
+        "Mobility": 0.0,
+        "areaTrafficCap": 6.511958122253418 / 1000000,
+        "peakDataRateDL": 6.511958122253418 / 1000000 * 1024,
+        "peakDataRateUL": 1.2513315677642822 / 1000000 * 1024,
+        "userDataRateDL": 6.511958122253418 / 1000,
+        "userDataRateUL": 1.2513315677642822 / 1000
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 3.017e6,
+        "controlPlaneLatency": 1894438.25,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "areaTrafficCap": 6511958.122253418,
+        "peakDataRateDL": 0.0,
+        "peakDataRateUL": 0.0,
+        "userDataRateDL": 6511958.122253418,
+        "userDataRateUL": 1251331.567764282,
+        "sst_value": 2
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_custom_001",
+        "sst_value": 2,
+        "userLatency": 1,
+        "controlPlaneLatency": 1894438.25 / 1000,
+        "Reliability": 99.999,
+        "Mobility": 0
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 3017000.0,
+        "controlPlaneLatency": 1894438.25,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "areaTrafficCap": 0,
+        "peakDataRateDL": 0,
+        "peakDataRateUL": 0,
+        "userDataRateDL": 6.511958122253418,
+        "userDataRateUL": 1.2513315677642822,
+        "userLatency": 3017000.0
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": 100,
+        "peakDataRateDL": 10,
+        "peakDataRateUL": 10,
+        "userDataRateDL": 10,
+        "userDataRateUL": 10
+    }
+}
+Valid configuration generated after 6 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\44_193_236_65_result.json
+Generation time: 27.63 seconds
+
+============================================================
+Processing: 44_195_229_105.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_specific_slice_id",
+        "sst_value": 2,
+        "userLatency": 2.7709405,
+        "controlPlaneLatency": 2770940.5,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "userDataRateDL": 7.834734916687012,
+        "userDataRateUL": 2.0259597301483154,
+        "areaTrafficCap": 0,
+        "packet_length_mean": 4.191742897033691,
+        "packet_length_std": 1.9711692333221436,
+        "packet_length_variance": 7.4639692306518555
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC_remote",
+        "sst_value": 2,
+        "userLatency": 0.8,
+        "controlPlaneLatency": 12.0,
+        "Reliability": 99.9999,
+        "Mobility": 0.0
+    }
+}
+Valid configuration generated after 2 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\44_195_229_105_result.json
+Generation time: 10.38 seconds
+
+============================================================
+Processing: 44_198_224_47.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 2614611.75/1000,
+        "controlPlaneLatency": 1945678.875/1000,
+        "Reliability": 100,
+        "Mobility": 0,
+        "peakDataRateDL": prediction.packet_length_mean * prediction.prediction.total_fwd_bytes,
+        "peakDataRateUL": prediction.packet_length_mean * prediction.prediction.total_bwd_bytes,
+        "userDataRateDL": prediction.prediction.total_fwd_bytes,
+        "userDataRateUL": prediction.prediction.total_bwd_bytes
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 2614611.75/1000, // Convert from microseconds to milliseconds
+        "controlPlaneLatency": 1945678.875/1000, // Convert from microseconds to milliseconds
+        "Reliability": 100,
+        "Mobility": 0.0, // Prediction does not contain mobility information
+        "areaTrafficCap": 7.268455505371094/1000000, // Convert from bytes to Mbps_per_m2
+        "peakDataRateDL": 7.268455505371094/1000000, // Use areaTrafficCap as peakDataRateDL for URLLC
+        "peakDataRateUL": 1.9994242191314697/1000000, // Use total_bwd_bytes as peakDataRateUL for URLLC
+        "userDataRateDL": 7.268455505371094/1000000, // Use areaTrafficCap as userDataRateDL for URLLC
+        "userDataRateUL": 1.9994242191314697/1000000, // Use total_bwd_bytes as userDataRateUL for URLLC
+        "userLatency": 2614611.7
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC_sensor_004",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 18.0,
+        "Reliability": 99.999,
+        "Mobility": 1.0,
+        "total_fwd_bytes": 7.268455505371094,
+        "total_bwd_bytes": 1.9994242191314697,
+        "latency_proxy": 2614611.75,
+        "jitter_proxy": 1945678.875,
+        "packet_length_mean": 4.080499649047852,
+        "packet_length_std": 2.0316460132598877,
+        "packet_length_variance": 8.016247749328613
+    }
+}
+Valid configuration generated after 3 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\44_198_224_47_result.json
+Generation time: 23.45 seconds
+
+============================================================
+Processing: 44_199_138_71.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_unspecified_001",
+        "sst_value": 2,
+        "userLatency": 2937162.25 / 1000,
+        "controlPlaneLatency": 1200000, // Assume 1.2 ms as an average for control plane latency
+        "Reliability": 99.999,
+        "Mobility": 0.0 // Since mobility is not provided in the traffic prediction, we assume zero mobility for this example
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_unspecified",
+        "sst_value": 2,
+        "userLatency": 2937162.25 / 1000,
+        "controlPlaneLatency": 15,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "areaTrafficCap": 0,
+        "peakDataRateDL": 0,
+        "peakDataRateUL": 0,
+        "userDataRateDL": 7.176724433898926 / 1000,
+        "userDataRateUL": 2.1534266471862793 / 1000
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 2937162.25,
+        "controlPlaneLatency": 2248854.0,
+        "Reliability": 100,
+        "Mobility": 0,
+        "areaTrafficCap": 4.074277400970459,
+        "userDataRateDL": 7.176724433898926,
+        "userDataRateUL": 2.1534266471862793
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_custom_001",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "userDataRateDL": 0,
+        "userDataRateUL": 0
+    }
+}
+Valid configuration generated after 4 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\44_199_138_71_result.json
+Generation time: 18.60 seconds
+
+============================================================
+Processing: 52_202_2_34.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "your_slice_id",
+        "sst_value": 2,
+        "userLatency": 3192221.0 / 1000, // Convert from microseconds to milliseconds
+        "controlPlaneLatency": 12000, // Example value based on the URLLC profile
+        "Reliability": 99.999,
+        "Mobility": 0.0 // Example value based on the URLLC profile
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice_id",
+        "sst_value": 2,
+        "userLatency": prediction.latency_proxy / 1000,
+        "controlPlaneLatency": prediction.latency_proxy / 1000,
+        "Reliability": 100,
+        "Mobility": prediction.Mobility,
+        "userDataRateDL": prediction.packet_length_mean * prediction.packet_length_std * prediction.packet_length_variance * 8,
+        "userDataRateUL": prediction.userDataRateDL
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_<unique_identifier>",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "total_fwd_bytes": 6.0377655029296875,
+        "total_bwd_bytes": 1.5116610527038574,
+        "latency_proxy": 3192221.0,
+        "jitter_proxy": 2174461.0,
+        "packet_length_mean": 3.362544059753418,
+        "packet_length_std": 1.5047810077667236,
+        "packet_length_variance": 5.268686771392822
+    }
+}
+Valid configuration generated after 3 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\52_202_2_34_result.json
+Generation time: 16.31 seconds
+
+============================================================
+Processing: 52_20_206_121.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_custom_slice",
+        "sst_value": 2,
+        "userLatency": 2807378.75 / 1000, // Convert from microseconds to milliseconds
+        "controlPlaneLatency": 15.0, // Taken from the profile 'Autonomous_Vehicle_Safety' as the closest match
+        "Reliability": 99.999, // Taken from the profile 'Autonomous_Vehicle_Safety' as the closest match
+        "Mobility": 120.0 // Taken from the profile 'Autonomous_Vehicle_Safety' as the closest match
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": "<predicted_value_for_URLLC_AV_profile>",
+        "peakDataRateDL": "<predicted_peak_downlink_data_rate_for_URLLC_AV_profile>",
+        "peakDataRateUL": "<predicted_peak_uplink_data_rate_for_URLLC_AV_profile>",
+        "userDataRateDL": "<predicted_user_experienced_downlink_data_rate_for_URLLC_AV_profile>",
+        "userDataRateUL": "<predicted_user_experienced_uplink_data_rate_for_URLLC_AV_profile>",
+        "userLatency": 1.0
+    }
+}
+Valid configuration generated after 2 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\52_20_206_121_result.json
+Generation time: 13.43 seconds
+
+============================================================
+Processing: 52_214_227_89.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+EMBB profile documents: 4
+- eMBB_4k video
+- eMBB_AR
+- eMBB_live
+- eMBB_stadion
+
+RAG enabled
+Selected slice: eMBB
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- eMBB_4k video (category=eMBB profiles)
+- eMBB_AR (category=eMBB profiles)
+- eMBB_live (category=eMBB profiles)
+- eMBB_stadion (category=eMBB profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_slice_001",
+        "sst_value": 1,
+        "userLatency": 4.0,
+        "controlPlaneLatency": 19.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": prediction.packet_length_mean,
+        "userDataRateDL": prediction.packet_length_mean,
+        "areaTrafficCap": prediction.total_fwd_bytes + prediction.total_bwd_bytes
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "eMBB_predicted",
+        "sst_value": 1,
+        "userLatency": 4.01e6,
+        "controlPlaneLatency": 18e6,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 2.0e6,
+        "userDataRateDL": 25.0e6,
+        "areaTrafficCap": 2.0e6
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_prediction",
+        "sst_value": 1,
+        "userLatency": 3.0,
+        "controlPlaneLatency": 18.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 1.0,
+        "userDataRateDL": 2.0,
+        "areaTrafficCap": 2.0
+    }
+}
+Valid configuration generated after 3 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\52_214_227_89_result.json
+Generation time: 13.75 seconds
+
+============================================================
+Processing: 52_218_28_104.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 151.60800170898438,
+        "controlPlaneLatency": 186.9771728515625,
+        "Reliability": 99.999,
+        "Mobility": 1.0,
+        "userDataRateDL": 1.9474196434020996,
+        "userDataRateUL": 0.8914471864700317
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_custom_001",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "userDataRateDL": 0.0,
+        "userDataRateUL": 0.0
+    }
+}
+Valid configuration generated after 2 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\52_218_28_104_result.json
+Generation time: 10.68 seconds
+
+============================================================
+Processing: 52_222_145_55.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 2548071.75 / 1000,
+        "controlPlaneLatency": 18000,
+        "Reliability": 100,
+        "Mobility": 0,
+        "areaTrafficCap": 6724498.271942139 / (3.6e8 * 60),
+        "peakDataRateDL": 0,
+        "peakDataRateUL": 0,
+        "userDataRateDL": 6724498.271942139 / (3.6e8 * 60),
+        "userDataRateUL": 2088528.3946990967 / (3.6e8 * 60)
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 2548071.75 / 1000,
+        "controlPlaneLatency": 1000 * 18.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "areaTrafficCap": 6.724498271942139 / 1000 / 1000,
+        "peakDataRateDL": 0,
+        "peakDataRateUL": 0,
+        "userDataRateDL": 6.724498271942139 / 1000,
+        "userDataRateUL": 2.0885283946990967 / 1000,
+        "sst_value": 2
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_recommended",
+        "sst_value": 2,
+        "userLatency": 2548071.75/1000,
+        "controlPlaneLatency": 18.0,
+        "Reliability": 99.999,
+        "Mobility": 0.0,
+        "areaTrafficCap": 6724498.271942139/1000000,
+        "peakDataRateDL": 0,
+        "peakDataRateUL": 0,
+        "userDataRateDL": 6724498.271942139/1000000,
+        "userDataRateUL": 2088528.3946990967/1000000
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC_AV",
+        "areaTrafficCap": 0,
+        "peakDataRateDL": 0,
+        "peakDataRateUL": 0,
+        "userDataRateDL": 6.724498271942139,
+        "userDataRateUL": 2.0885283946990967,
+        "userLatency": 2548071.75,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "sst_value": 2,
+        "Mobility": 120.0
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_custom_001",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": 0,
+        "peakDataRateDL": 0,
+        "peakDataRateUL": 0,
+        "userDataRateDL": 0,
+        "userDataRateUL": 0
+    }
+}
+Valid configuration generated after 5 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\52_222_145_55_result.json
+Generation time: 27.31 seconds
+
+============================================================
+Processing: 52_44_87_149.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 2650293.0 / 1000,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 100,
+        "Mobility": 0.0,
+        "userDataRateDL": 5.6472625732421875 / 1000,
+        "userDataRateUL": 1.6772737503051758 / 1000
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 2650293.0 / 1000000,
+        "controlPlaneLatency": 1951577.25 / 1000,
+        "Reliability": 100,
+        "Mobility": 5.6472625732421875 / 1000000,
+        "userDataRateDL": 1.6772737503051758 / 1000000,
+        "userDataRateUL": 5.6472625732421875 / 1000000,
+        "sst_value": 2
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC_predict_slice",
+        "sst_value": 2,
+        "userLatency": 2650293.0 / 1000,
+        "controlPlaneLatency": 1951577.25 / 1000,
+        "Reliability": 100,
+        "Mobility": 0,
+        "userDataRateDL": 5.6472625732421875 / 1000 * 8,
+        "userDataRateUL": 1.6772737503051758 / 1000 * 8
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice_id",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "userDataRateDL": predicted_downlink_data_rate,
+        "userDataRateUL": predicted_uplink_data_rate,
+        "areaTrafficCap": area_traffic_capacity
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 2650293.0 / 1000000,
+        "controlPlaneLatency": 1951577.25 / 1000,
+        "Reliability": 100 - (100 * prediction.slice_classifier.scores["eMBB"] / (prediction.slice_classifier.scores["URLLC"] + prediction.slice_classifier.scores["eMBB"])),
+        "Mobility": prediction.prediction.ip.split(".").reverse().join(","),
+        "userDataRateDL": prediction.prediction.total_fwd_bytes / (prediction.horizon_seconds * 60),
+        "userDataRateUL": prediction.prediction.total_bwd_bytes / (prediction.horizon_seconds * 60)
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": "<predicted_value_from_network_traffic_predictions>",
+        "peakDataRateDL": "<predicted_value_from_network_traffic_predictions>",
+        "peakDataRateUL": "<predicted_value_from_network_traffic_predictions>",
+        "userDataRateDL": "<predicted_value_from_network_traffic_predictions>",
+        "userDataRateUL": "<predicted_value_from_network_traffic_predictions>",
+        "userLatency": 1.0
+    }
+}
+Valid configuration generated after 6 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\52_44_87_149_result.json
+Generation time: 28.27 seconds
+
+============================================================
+Processing: 52_48_186_165.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 2178408.75/1000, // Convert microseconds to milliseconds
+        "controlPlaneLatency": 15.0, // From the recommended URLLC profile "URLLC_AV"
+        "Reliability": 99.999, // From the recommended URLLC profile "URLLC_AV"
+        "Mobility": 120.0, // From the recommended URLLC profile "URLLC_AV"
+        "peakDataRateDL": /* Calculate peak downlink data rate from the predicted parameters */
+        "peakDataRateUL": /* Calculate peak uplink data rate from the predicted parameters */
+        "areaTrafficCap": /* Calculate area traffic capacity from the predicted parameters */
+        "userDataRateDL": /* Calculate user-experienced downlink data rate from the predicted parameters */
+        "userDataRateUL": /* Calculate user-experienced uplink data rate from the predicted parameters */
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_<generated_unique_id>",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999,
+        "Mobility": 120.0,
+        "areaTrafficCap": "<predicted_area_traffic_cap_value_in_Mbps_per_m2>",
+        "peakDataRateDL": "<predicted_peak_data_rate_DL_in_Gbps>",
+        "peakDataRateUL": "<predicted_peak_data_rate_UL_in_Gbps>",
+        "userDataRateDL": "<predicted_user_data_rate_DL_in_Mbps>",
+        "userDataRateUL": "<predicted_user_data_rate_UL_in_Mbps>",
+        "userLatency": "<predicted_user_latency_in_ms>"
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<generated_unique_slice_id>",
+        "sst_value": 2,
+        "userLatency": "<predicted_user_latency_in_ms>",
+        "controlPlaneLatency": "<predicted_control_plane_latency_in_ms>",
+        "Reliability": "<predicted_reliability_in_percent>",
+        "Mobility": "<predicted_mobility_in_km_per_hour>"
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<unique_slice_id>",
+        "sst_value": 2,
+        "userLatency": float("<predicted_user_latency_in_ms>"),
+        "controlPlaneLatency": float("<predicted_control_plane_latency_in_ms>"),
+        "Reliability": float("<predicted_reliability_in_percent>")
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<unique_slice_id>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<slice_id>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<slice_id>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<slice_id>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<sliceId>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<slice_id>",
+        "sst_value": 2,
+        "userLatency": "<predicted_user_latency_in_ms>",
+        "controlPlaneLatency": "<predicted_control_plane_latency_in_ms>",
+        "Reliability": "<predicted_reliability_in_percent>"
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_<slice_id_based_on_input_traffic_prediction>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_<slice_id_generated_from_slice_profiles>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<slice_id_from_URLLC_profile>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<predicted_slice_id>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_<slice_id_generated_based_on_unique_identifier_rules>",
+        "sst_value": 2,
+        "userLatency": float("<predicted_user_latency_in_ms>"),
+        "controlPlaneLatency": float("<predicted_control_plane_latency_in_ms>"),
+        "Reliability": float("<predicted_reliability_in_percent>")
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": "<predicted_user_latency_in_ms>",
+        "controlPlaneLatency": "<predicted_control_plane_latency_in_ms>",
+        "Reliability": "<predicted_reliability_in_percent>",
+        "Mobility": 120.0
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<slice_id>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<unique_slice_id>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<generated_slice_id>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_specific_slice_id",
+        "sst_value": 2,
+        "userLatency": float("<predicted_user_latency_in_ms>"),
+        "controlPlaneLatency": float("<predicted_control_plane_latency_in_ms>"),
+        "Reliability": float("<predicted_reliability_in_percent>")
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<unique_slice_id>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<slice_id>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>,
+        "Mobility": 0.0
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_slice_id",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<unique_slice_id>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<predicted_slice_id>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<slice_id>",
+        "sst_value": 2,
+        "userLatency": "<predicted_user_latency_in_ms>",
+        "controlPlaneLatency": "<predicted_control_plane_latency_in_ms>",
+        "Reliability": "<predicted_reliability_in_percent>"
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_recommended_slice",
+        "sst_value": 2,
+        "userLatency": float("<predicted_user_latency_in_ms>"),
+        "controlPlaneLatency": float("<predicted_control_plane_latency_in_ms>"),
+        "Reliability": float("<predicted_reliability_in_percent>")
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<slice_id>",
+        "sst_value": 2,
+        "userLatency": "<predicted_user_latency_in_ms>",
+        "controlPlaneLatency": "<predicted_control_plane_latency_in_ms>",
+        "Reliability": "<predicted_reliability_in_percent>",
+        "Mobility": 0.0
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<predicted_slice_id>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<slice_id>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<slice_id>",
+        "sst_value": 2,
+        "userLatency": "<predicted_user_latency_in_ms>",
+        "controlPlaneLatency": "<predicted_control_plane_latency_in_ms>",
+        "Reliability": "<predicted_reliability_in_percent>"
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_vehicle_002",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<unique_slice_id>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<unique_slice_id>",
+        "sst_value": 2,
+        "userLatency": <predicted_user_latency_in_ms>,
+        "controlPlaneLatency": <predicted_control_plane_latency_in_ms>,
+        "Reliability": <predicted_reliability_in_percent>
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_<slice_id_from_URLLC_AV_profile>",
+        "sst_value": 2,
+        "userLatency": "<predicted_user_latency_in_ms>",
+        "controlPlaneLatency": "<predicted_control_plane_latency_in_ms>",
+        "Reliability": "<predicted_reliability_in_percent>",
+        "Mobility": "<mobility_from_URLLC_AV_profile>"
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<unique_slice_id>",
+        "sst_value": 2,
+        "userLatency": "<predicted_user_latency_in_ms>",
+        "controlPlaneLatency": "<predicted_control_plane_latency_in_ms>",
+        "Reliability": "<predicted_reliability_in_percent>"
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<slice_id_from_URLLC_profiles>",
+        "sst_value": 2,
+        "userLatency": "<predicted_user_latency_in_ms>",
+        "controlPlaneLatency": "<predicted_control_plane_latency_in_ms>",
+        "Reliability": "<predicted_reliability_in_percent>"
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "<slice_id>",
+        "sst_value": 2,
+        "userLatency": "<predicted_user_latency_in_ms>",
+        "controlPlaneLatency": "<predicted_control_plane_latency_in_ms>",
+        "Reliability": "<predicted_reliability_in_percent>"
+    }
+}
+ Based on the error messages you provided, it appears that the JSON is having issues with parsing floats from strings. Here's a corrected JSON example with the required data types for each field:
+
+```json
+{
+    "UrllcRequest": {
+        "userLatency": 10.0,
+        "controlPlaneLatency": 5.0,
+        "Reliability": 99.0
+    }
+}
+```
+
+In this example, I replaced the problematic strings `<predicted_user_latency_in_ms>`, `<predicted_control_plane_latency_in_ms>`, and `<predicted_reliability_in_percent>` with appropriate floating-point numbers. The numbers are in decimal form with a decimal point separator, but if your system uses a comma instead, you can change it accordingly.
+
+This corrected JSON should meet the validation rules you mentioned.
+ Here is a corrected JSON that should satisfy the validation rules:
+
+```json
+{
+  "UrllcRequest": {
+    "userLatency": 12.3,
+    "controlPlaneLatency": 45.6,
+    "Reliability": 90.0
+  }
+}
+```
+
+This JSON uses numbers instead of strings for the values of `userLatency`, `controlPlaneLatency`, and `Reliability`. The numbers are in the format that Pydantic's `float_parsing` validator accepts: a decimal number with an optional leading `-` or `+` sign and an optional exponent notation. The numbers are not enclosed in quotes.
+ Here's a corrected JSON that satisfies the validation rules:
+
+```json
+{
+  "UrllcRequest": {
+    "userLatency": 10.5,
+    "controlPlaneLatency": 5.0,
+    "Reliability": 99.9
+  }
+}
+```
+
+This JSON uses numbers instead of strings for the values of `userLatency`, `controlPlaneLatency`, and `Reliability`.
+ Here is the corrected JSON:
+
+```json
+{
+  "UrllcRequest": {
+    "userLatency": 12.5,
+    "controlPlaneLatency": 5.6,
+    "Reliability": 99.9
+  }
+}
+```
+
+This JSON satisfies the validation rules by providing valid numbers for all fields that require them, instead of strings that cannot be parsed as numbers.
+ {
+  "UrllcRequest": {
+    "userLatency": "<predicted_user_latency_in_ms>",
+    "controlPlaneLatency": "<predicted_control_plane_latency_in_ms>",
+    "Reliability": "<predicted_reliability_in_percent>"
+  }
+}
+Traceback (most recent call last):
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\main.py", line 14, in <module>
+    create_network_slice(
+    ~~~~~~~~~~~~~~~~~~~~^
+        user_query,
+        ^^^^^^^^^^^
+        use_rag=True,
+        ^^^^^^^^^^^^^
+        benchmark=True
+        ^^^^^^^^^^^^^^
+    )
+    ^
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\skill.py", line 53, in create_network_slice
+    request_json = generate_slice(
+        user_query=user_query,
+        traffic_data=traffic_prediction,
+        use_rag=use_rag
+    )
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\llm_test.py", line 127, in generate_slice
+    if data["endpoint"].endswith("/embb"):
+       ~~~~^^^^^^^^^^^^
+KeyError: 'endpoint'

@@ -39,35 +39,35 @@
         }
     },
     "prediction": {
-        "ip": "192.168.20.20",
-        "total_fwd_bytes": 63.40855407714844,
-        "total_bwd_bytes": 6.166720867156982,
-        "latency_proxy": 852057.75,
-        "jitter_proxy": 5715802.0,
-        "packet_length_mean": 17.423343658447266,
-        "packet_length_std": 2.649723529815674,
-        "packet_length_variance": 7.003640174865723
+        "ip": "99.86.90.112",
+        "total_fwd_bytes": 7.772608757019043,
+        "total_bwd_bytes": 2.438173294067383,
+        "latency_proxy": 2523487.25,
+        "jitter_proxy": 1999927.875,
+        "packet_length_mean": 4.349784851074219,
+        "packet_length_std": 2.304314613342285,
+        "packet_length_variance": 9.821150779724121
     },
     "slice_classifier": {
-        "recommended_slice": "eMBB",
-        "confidence": 0.493,
+        "recommended_slice": "URLLC",
+        "confidence": 0.6889,
         "scores": {
-            "URLLC": 0.3571,
-            "eMBB": 0.6537
+            "URLLC": 0.8495,
+            "eMBB": 0.3569
         },
-        "score_difference": 0.2966,
+        "score_difference": 0.4926,
         "profile_distances": {
-            "URLLC": 0.5149,
-            "eMBB": 0.2125
+            "URLLC": 0.0816,
+            "eMBB": 0.5152
         },
         "normalized_features": {
-            "total_fwd_bytes": 0.9404,
-            "total_bwd_bytes": 0.6827,
-            "latency_proxy": 0.6292,
-            "jitter_proxy": 0.851,
-            "packet_length_mean": 0.8625,
-            "packet_length_std": 0.3611,
-            "packet_length_variance": 0.1283
+            "total_fwd_bytes": 0.1038,
+            "total_bwd_bytes": 0.1613,
+            "latency_proxy": 0.216,
+            "jitter_proxy": 0.2149,
+            "packet_length_mean": 0.1119,
+            "packet_length_std": 0.1573,
+            "packet_length_variance": 0.1651
         },
         "classification_type": "heuristic_similarity",
         "ground_truth": false,

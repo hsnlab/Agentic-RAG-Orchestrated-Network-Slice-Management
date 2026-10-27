@@ -229,6 +229,14 @@ def compute_fused_loss(reg_pred, reg_y, mask, slice_logits, slice_y, slice_mask,
     return total / len(all_losses)
 
 
+def regression_mask(data):
+    """Nodes whose regression target is a real measurement - see
+    graph_builder.window_to_graph's reg_mask. Falls back to train_mask for
+    graphs built without one (e.g. df_to_graph, where features and targets
+    come from the same df so every source node has a real target)."""
+    return data.reg_mask if "reg_mask" in data else data.train_mask
+
+
 def compute_slice_accuracy(slice_logits, slice_y, slice_mask):
     """Returns (accuracy, n_valid) over nodes where slice_mask is True, or
     (None, 0) if there are none in this batch/window."""
@@ -270,17 +278,20 @@ def train_epoch(model, loader, optimizer, grad_clip=0.5, device=None, fused=Fals
     for batch in loader:
         if device is not None:
             batch = batch.to(device)
+        mask = regression_mask(batch)
+        if not bool(mask.any()):
+            continue  # every window in this batch had an idle horizon
         optimizer.zero_grad()
         if fused:
             reg_out, slice_logits = model(batch.x, batch.edge_index, batch.context, batch.batch)
             loss = compute_fused_loss(
-                reg_out, batch.y, batch.train_mask,
+                reg_out, batch.y, mask,
                 slice_logits, batch.y_slice, batch.slice_mask,
                 log_vars=model.log_vars,
             )
         else:
             out = model(batch.x, batch.edge_index)
-            loss = compute_loss(out, batch.y, batch.train_mask, log_vars=model.log_vars)
+            loss = compute_loss(out, batch.y, mask, log_vars=model.log_vars)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=grad_clip)
         optimizer.step()
@@ -298,14 +309,20 @@ def evaluate(model, graphs, scaler, device=None, fused=False):
     all_preds, all_true = [], []
     all_slice_correct, all_slice_n = 0, 0
     total_loss = 0.0
+    n_scored = 0
 
     for data in graphs:
+        mask = regression_mask(data)
+        if not bool(mask.any()):
+            continue  # idle horizon - no real regression target to score
+        n_scored += 1
         if device is not None:
             data = data.to(device)
+            mask = mask.to(device)
         if fused:
             out, slice_logits = model(data.x, data.edge_index, data.context, batch=None)
             loss = compute_fused_loss(
-                out, data.y, data.train_mask,
+                out, data.y, mask,
                 slice_logits, data.y_slice, data.slice_mask,
             )
             acc, n_valid = compute_slice_accuracy(slice_logits, data.y_slice, data.slice_mask)
@@ -314,11 +331,11 @@ def evaluate(model, graphs, scaler, device=None, fused=False):
                 all_slice_n += n_valid
         else:
             out = model(data.x, data.edge_index)
-            loss = compute_loss(out, data.y, data.train_mask)
+            loss = compute_loss(out, data.y, mask)
         total_loss += loss.item()
 
-        all_preds.append(out[data.train_mask])
-        all_true.append(data.y[data.train_mask])
+        all_preds.append(out[mask])
+        all_true.append(data.y[mask])
 
     preds = torch.cat(all_preds)
     true  = torch.cat(all_true)
@@ -347,7 +364,7 @@ def evaluate(model, graphs, scaler, device=None, fused=False):
     # which need one scalar - not shown to the user as a "real" MAE/RMSE.
     mae  = sum(mae_per_target.values()) / len(TARGET_COLS)
     rmse = sum(rmse_per_target.values()) / len(TARGET_COLS)
-    loss = total_loss / max(len(graphs), 1)
+    loss = total_loss / max(n_scored, 1)
 
     return loss, mae, rmse, mae_per_target, rmse_per_target, slice_acc
 
@@ -456,15 +473,21 @@ def evaluate_detailed(model, graphs, scaler, clip_log1p=50.0, device=None, fused
     all_slice_pred = []
     all_slice_true = []
     total_loss = 0.0
+    n_scored = 0
 
     for data in graphs:
+        mask = regression_mask(data)
+        if not bool(mask.any()):
+            continue  # idle horizon - no real regression target to score
+        n_scored += 1
         if device is not None:
             data = data.to(device)
+            mask = mask.to(device)
 
         if fused:
             out, slice_logits = model(data.x, data.edge_index, data.context, batch=None)
             total_loss += compute_fused_loss(
-                out, data.y, data.train_mask,
+                out, data.y, mask,
                 slice_logits, data.y_slice, data.slice_mask,
             ).item()
             if bool(data.slice_mask.any()):
@@ -475,11 +498,11 @@ def evaluate_detailed(model, graphs, scaler, clip_log1p=50.0, device=None, fused
             total_loss += compute_loss(
                 out,
                 data.y,
-                data.train_mask
+                mask
             ).item()
 
-        all_preds.append(out[data.train_mask])
-        all_true.append(data.y[data.train_mask])
+        all_preds.append(out[mask])
+        all_true.append(data.y[mask])
 
     preds = torch.cat(all_preds)
     true = torch.cat(all_true)
@@ -552,8 +575,8 @@ def evaluate_detailed(model, graphs, scaler, clip_log1p=50.0, device=None, fused
         slice_report = {"accuracy": overall_acc, "n_labeled_nodes": n, "per_class": per_class}
 
     return {
-        "loss": total_loss / max(len(graphs), 1),
-        "n_windows": len(graphs),
+        "loss": total_loss / max(n_scored, 1),
+        "n_windows": n_scored,
         "targets": per_target,   # {target_name: {mae, rmse, r2, ...}} - see per_target above
         "slice": slice_report,   # None if fused=False or no slice-labeled nodes were seen
     }

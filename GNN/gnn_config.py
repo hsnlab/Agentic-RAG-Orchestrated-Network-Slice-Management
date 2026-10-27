@@ -34,13 +34,13 @@ INFLUX_LOOKBACK_HOURS = 288     # outer time bound so the count query
 # training to a single run instead - run
 # `python -c "from influx_reader import list_measurements as l; print(l())"`
 # to see what's available.
-ACTIVE_MEASUREMENT = "generated_flows_2026-08-14_10-20"  # None or exact measurement name (python -c "from influx_reader import list_measurements as l; print(l())")
+ACTIVE_MEASUREMENT = "flow_2026_08_27_12_04"  # None or exact measurement name (python -c "from influx_reader import list_measurements as l; print(l())")
 # ============================================================
 
 # Resolved absolute path — do not edit
 #DATA_DIR  = Path(__file__).parent / "data_csv"
 DATA_DIR = Path(__file__).parent.parent / "Engine"   # go up to root, then into engine
-ACTIVE_CSV = "generated_flows_2026-08-27_12-04.csv"  # only used when DATA_SOURCE == "csv"
+ACTIVE_CSV = "generated_flows_2026-08-27_12-04.csv"
 DATA_PATH = DATA_DIR / ACTIVE_CSV
 
 # Where every script in this folder (network_traffic_model.py, train_gnn.py,

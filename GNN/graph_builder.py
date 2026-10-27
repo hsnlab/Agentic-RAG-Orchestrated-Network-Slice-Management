@@ -308,10 +308,24 @@ def window_to_graph(feature_df, target_df, ip_to_idx,
     y = build_node_targets(target_df, ip_to_idx)
     y_slice, slice_mask = build_node_slice_targets(target_df, ip_to_idx)
 
+    # Regression mask: nodes active in BOTH the feature window and the
+    # target horizon. A node that was a source in feature_df but sent
+    # nothing in target_df gets y=0 for every target from
+    # build_node_targets - that 0 means "no traffic", not "IAT/packet
+    # length/volume of 0", and training on it (~35% of masked targets on
+    # iot_flows.csv) taught the model to predict 0. train_mask itself is
+    # left as-is: predict_fused.py uses it (with an empty target_df) to
+    # decide which nodes get a prediction, so inference is unchanged.
+    reg_mask = mask & build_train_mask(target_df, ip_to_idx)
+
     if fit:
         x, node_scaler = fit_scaler(x)
         edge_attr, edge_scaler = fit_edge_scaler(edge_attr)
-        y, target_scaler = fit_target_scaler(y)
+        # Fit on real measurements only - fitting on every node's row
+        # (mostly placeholder zeros for nodes not active in this window)
+        # would drag the scaler's mean/std towards 0.
+        _, target_scaler = fit_target_scaler(y[reg_mask] if bool(reg_mask.any()) else y)
+        y = apply_target_scaler(y, target_scaler)
     else:
         if node_scaler is not None:
             x = apply_scaler(x, node_scaler)
@@ -325,7 +339,7 @@ def window_to_graph(feature_df, target_df, ip_to_idx,
         kwargs["context"] = torch.tensor(context_vec, dtype=torch.float).unsqueeze(0)
 
     data = Data(x=x, edge_index=edge_index, edge_attr=edge_attr,
-                edge_weight=edge_weight, y=y, train_mask=mask,
+                edge_weight=edge_weight, y=y, train_mask=mask, reg_mask=reg_mask,
                 y_slice=y_slice, slice_mask=slice_mask,
                 num_nodes=len(ip_to_idx), **kwargs)
     return data, node_scaler, edge_scaler, target_scaler
