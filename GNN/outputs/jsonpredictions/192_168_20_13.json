@@ -39,38 +39,13 @@
         }
     },
     "prediction": {
-        "ip": "54.243.58.104",
-        "total_fwd_bytes": 3.8322911262512207,
-        "total_bwd_bytes": 2.4508883953094482,
-        "latency_proxy": 32256.134765625,
-        "jitter_proxy": 24798.0546875,
-        "packet_length_mean": 2.8652753829956055,
-        "packet_length_std": 2.1593732833862305,
-        "packet_length_variance": 8.984596252441406
-    },
-    "slice_classifier": {
-        "recommended_slice": "URLLC",
-        "confidence": 0.5984,
-        "scores": {
-            "URLLC": 0.7301,
-            "eMBB": 0.2925
-        },
-        "score_difference": 0.4375,
-        "profile_distances": {
-            "URLLC": 0.1573,
-            "eMBB": 0.6146
-        },
-        "normalized_features": {
-            "total_fwd_bytes": 0.0035,
-            "total_bwd_bytes": 0.067,
-            "latency_proxy": 0.0,
-            "jitter_proxy": 0.0,
-            "packet_length_mean": 0.0244,
-            "packet_length_std": 0.0767,
-            "packet_length_variance": 0.0961
-        },
-        "classification_type": "heuristic_similarity",
-        "ground_truth": false,
-        "description": "The predicted flow is assigned to the network slice profile it most closely resembles based on seven predicted traffic characteristics. This is a heuristic affinity score, not ground-truth 5G slice classification."
+        "ip": "192.168.20.13",
+        "total_fwd_bytes": 228.39344787597656,
+        "total_bwd_bytes": 9.967706680297852,
+        "latency_proxy": 9710870.0,
+        "jitter_proxy": 10292449.0,
+        "packet_length_mean": 46.06569290161133,
+        "packet_length_std": 8.030991554260254,
+        "packet_length_variance": 76.75118255615234
     }
 }

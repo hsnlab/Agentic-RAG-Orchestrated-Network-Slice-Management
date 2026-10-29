@@ -15,11 +15,11 @@ class SliceUEAttachRequest(BaseModel):
     ]
 
     usedDataRateUL: int = Field(
-        ge=0,
+        ge=1,
         le=10000
     )
 
     usedDataRateDL: int = Field(
-        ge=0,
+        ge=1,
         le=20000
     )

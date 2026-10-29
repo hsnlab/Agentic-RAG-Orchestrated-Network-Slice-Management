@@ -489,13 +489,19 @@ def predict(
         )
 
     # 2. Frozen LSTM, exact persisted Pn-pipeline calibration - no refit.
-    lstm_model = load_lstm(lstm_checkpoint, num_hidden=lstm_hidden, dropout=lstm_dropout)
+    lstm_filename = Path(ckpt["lstm_checkpoint"]).name
+    local_lstm_path = gnn_config.OUTPUT_DIR / lstm_filename
+
+    # Ha a fájl nem létezik az OUTPUT_DIR-ben, fallbackként megpróbálhatja az eredeti változót is
+    target_lstm_path = str(local_lstm_path if local_lstm_path.exists() else lstm_checkpoint)
+
+    lstm_model = load_lstm(target_lstm_path, num_hidden=lstm_hidden, dropout=lstm_dropout)
     lstm_model.eval()
     for p in lstm_model.parameters():
         p.requires_grad = False
     lstm_model.to(device)
 
-    series = build_lstm_series(df, lstm_checkpoint)
+    series = build_lstm_series(df, target_lstm_path)
 
     # 3. The live window: the most recent `window_size` flows.
     feature_df = df.iloc[-window_size:]
