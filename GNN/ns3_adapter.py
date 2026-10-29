@@ -1,6 +1,23 @@
+"""
+Convert an ns-3 traffic-generator flow list (one row per generated flow:
+configured data rate, packet size, on/off means, ...) into the pipeline's
+CICFlowMeter-style columns.
+
+These are the flows as CONFIGURED, not as measured: on/off gaps, queueing
+and loss are not reflected, and the spread statistics (packet length
+std/var, IAT std, backward traffic) are written as 0. Features measured from
+the simulated packets - e.g. a PCAP of the simulation run through the same
+flow extractor as the training data - match the training data far better.
+predict_fused.py warns when live inputs fall outside the training ranges.
+"""
+
 import argparse
 import numpy as np
 import pandas as pd
+
+# The training data (CICFlowMeter) reports every duration and interarrival
+# time in MICROSECONDS; the ns-3 generator config is in seconds.
+US_PER_S = 1_000_000
 
 
 def convert_ns3_to_pipeline(input_path: str, output_path: str):
@@ -71,7 +88,7 @@ def convert_ns3_to_pipeline(input_path: str, output_path: str):
     # Basic flow statistics
     # ------------------------------------------------------------
 
-    out["Flow Duration"] = df["duration_s"]
+    out["Flow Duration"] = df["duration_s"] * US_PER_S
 
     out["Flow Bytes/s"] = (
         df["data_rate_bps"] / 8.0
@@ -114,7 +131,7 @@ def convert_ns3_to_pipeline(input_path: str, output_path: str):
         1.0 / packet_rate
     ).replace([np.inf, -np.inf], np.nan).fillna(0)
 
-    out["Flow IAT Mean"] = iat
+    out["Flow IAT Mean"] = iat * US_PER_S
     out["Flow IAT Std"] = 0.0
 
     out["Bwd IAT Mean"] = 0.0
@@ -124,10 +141,12 @@ def convert_ns3_to_pipeline(input_path: str, output_path: str):
     # Active / idle
     # ------------------------------------------------------------
 
-    out["Active Mean"] = df["on_mean_s"]
+    # Not model features (see preprocessing.NUMERICAL_FEATURES); kept in
+    # the same units for anything else that reads the file.
+    out["Active Mean"] = df["on_mean_s"] * US_PER_S
     out["Active Std"] = 0.0
 
-    out["Idle Mean"] = df["off_mean_s"]
+    out["Idle Mean"] = df["off_mean_s"] * US_PER_S
     out["Idle Std"] = 0.0
 
     # ------------------------------------------------------------

@@ -147,7 +147,7 @@ from graph_builder import (
     window_to_graph, build_ip_index, inverse_target_scaler,
     NODE_FEATURE_COLS_SRC, NODE_FEATURE_COLS_DST, EDGE_FEATURE_COLS,
 )
-from preprocessing import LOG1P_COLUMNS
+from preprocessing import LOG1P_COLUMNS, preprocess_df
 from train_gnn import FusedGraphSAGEModel, get_device
 from train_fused import build_lstm_series
 from slice_labeling import SLICE_CLASSES
@@ -325,9 +325,18 @@ def check_input_ranges(data, node_scaler, ranges) -> list[dict] | None:
         print("[predict_fused] checkpoint has no stored input ranges - input check "
               "skipped (retrain with train_fused.py to enable it).")
         return None
-    x = node_scaler.inverse_transform(data.x[data.train_mask].cpu().numpy())
+    x = data.x[data.train_mask].cpu().numpy().astype(np.float64) * node_scaler.scale_ + node_scaler.mean_
     low, high = np.asarray(ranges["low"]), np.asarray(ranges["high"])
-    share_outside = ((x < low) | (x > high)).mean(axis=0)
+    # Values sitting exactly on a bound - e.g. the zeros of nodes that are
+    # never a destination, where the training range starts at 0 - come back
+    # from the float32 scaling a few float32 steps below or above it, by an
+    # amount that depends on library versions (all of them were flagged
+    # under the Python 3.11 container's pins). The tolerance is a few float32
+    # steps of the numbers involved - far below any real shift, e.g. seconds
+    # instead of microseconds.
+    ulps = 16 * np.finfo(np.float32).eps * np.abs(node_scaler.mean_)
+    share_outside = ((x < low - ulps - 16 * np.finfo(np.float32).eps * np.abs(low))
+                     | (x > high + ulps + 16 * np.finfo(np.float32).eps * np.abs(high))).mean(axis=0)
 
     warnings = []
     for i, name in enumerate(ranges["features"]):
@@ -434,10 +443,15 @@ def predict(
     lstm_hidden: int = 128,
     lstm_dropout: float = 0.2,
     lstm_checkpoint: str = None,
+    flows: pd.DataFrame = None,
 ):
     """lstm_checkpoint overrides the LSTM weights path stored in the fused
     checkpoint - that one is absolute on the training machine (e.g. a
-    Windows path), which doesn't exist inside a container."""
+    Windows path), which doesn't exist inside a container.
+
+    flows: raw flow records already in memory (e.g. the orchestrator's
+    buffer), in the same columns a CSV export has. Used instead of
+    data_path / gnn_config's source, and preprocessed exactly like them."""
     device = get_device()
 
     model, ckpt, slice_ready = load_fused_checkpoint(save_path, device)
@@ -480,7 +494,10 @@ def predict(
     #    covers rows preprocessing may drop (sparse-row filtering,
     #    dedup, negative removal) between the raw fetch and the final
     #    window_size-sized slice below.
-    df = load_canonical_df(data_path, filter_outliers=True, min_flows=window_size + 100)
+    if flows is not None:
+        df = preprocess_df(flows, filter_outliers=True)
+    else:
+        df = load_canonical_df(data_path, filter_outliers=True, min_flows=window_size + 100)
 
     if len(df) < window_size:
         raise ValueError(

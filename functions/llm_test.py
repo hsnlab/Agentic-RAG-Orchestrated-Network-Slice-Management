@@ -91,7 +91,11 @@ Return ONLY JSON:
                     "prompt": prompt,
                     "stream": False,
                     "options": {
-                        "num_ctx": 4096
+                        # The prompt (rules + retrieved knowledge +
+                        # prediction) is ~5,100 tokens. ollama cuts a
+                        # prompt longer than num_ctx to its last
+                        # num_ctx/2 tokens, which drops the rules.
+                        "num_ctx": 8192
                     }
                 },
                 timeout=120
