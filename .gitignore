@@ -1,1 +1,3 @@
 ./testbed/results
+# orchestrator run history, logs and recorded slice requests
+orchestrator/runs/
