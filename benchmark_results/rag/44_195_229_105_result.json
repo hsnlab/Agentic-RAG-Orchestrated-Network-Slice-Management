@@ -1,17 +1,16 @@
 {
     "prediction_file": "44_195_229_105.json",
     "use_rag": true,
-    "generation_time_seconds": 10.378474299970549,
+    "generation_time_seconds": 11.535113199963234,
     "request": {
         "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
         "method": "POST",
         "body": {
-            "sliceId": "URLLC_remote",
+            "sliceId": "urllc_remote_003",
             "sst_value": 2,
             "userLatency": 0.8,
-            "controlPlaneLatency": 12.0,
-            "Reliability": 99.9999,
-            "Mobility": 0.0
+            "controlPlaneLatency": 12,
+            "Reliability": 99.9999
         }
     }
 }

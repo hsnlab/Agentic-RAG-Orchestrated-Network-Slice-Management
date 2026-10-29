@@ -1,0 +1,546 @@
+Log file: logs\run_2026-10-29_13-57-19.txt
+Found 56 prediction files.
+RAG enabled: True
+Benchmark mode: True
+
+============================================================
+Processing: 100_21_0_103.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+- controlPlaneLatency (category=parameters, similarity=0.6766)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999
+    }
+}
+Generation/validation error: 5 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+sst_value
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+userLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=1.0, input_type=float]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=15.0, input_type=float]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+Reliability
+  Extra inputs are not permitted [type=extra_forbidden, input_value=99.999, input_type=float]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 2/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": null,
+        "userLatency": null,
+        "controlPlaneLatency": 15.0,
+        "Reliability": null
+    }
+}
+Generation/validation error: 5 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+sst_value
+  Extra inputs are not permitted [type=extra_forbidden, input_value=None, input_type=NoneType]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+userLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=None, input_type=NoneType]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=15.0, input_type=float]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+Reliability
+  Extra inputs are not permitted [type=extra_forbidden, input_value=None, input_type=NoneType]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 3/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001"
+    }
+}
+Generation/validation error: 1 validation error for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 4/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001"
+    }
+}
+Generation/validation error: 1 validation error for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 5/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {}
+}
+Valid configuration generated after 5 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\100_21_0_103_result.json
+Generation time: 11.58 seconds
+
+============================================================
+Processing: 13_225_31_129.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+- controlPlaneLatency (category=parameters, similarity=0.6766)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 1.158748244018548,
+        "controlPlaneLatency": 2581126.0,
+        "Reliability": 99.999
+    }
+}
+Generation/validation error: 5 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+sst_value
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+userLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=1.158748244018548, input_type=float]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2581126.0, input_type=float]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+Reliability
+  Extra inputs are not permitted [type=extra_forbidden, input_value=99.999, input_type=float]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 2/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": null,
+        "userLatency": null,
+        "controlPlaneLatency": null,
+        "Reliability": null
+    }
+}
+Generation/validation error: 5 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+sst_value
+  Extra inputs are not permitted [type=extra_forbidden, input_value=None, input_type=NoneType]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+userLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=None, input_type=NoneType]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=None, input_type=NoneType]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+Reliability
+  Extra inputs are not permitted [type=extra_forbidden, input_value=None, input_type=NoneType]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 3/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "controlPlaneLatency": 2581126
+    }
+}
+Generation/validation error: 2 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2581126, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 4/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "controlPlaneLatency": 2581126
+    }
+}
+Generation/validation error: 2 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2581126, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 5/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "controlPlaneLatency": 2581126
+    }
+}
+Generation/validation error: 2 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2581126, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 6/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "controlPlaneLatency": 2581126
+    }
+}
+Generation/validation error: 2 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2581126, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 7/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "controlPlaneLatency": 2581126
+    }
+}
+Generation/validation error: 2 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2581126, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 8/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "controlPlaneLatency": 2581126
+    }
+}
+Generation/validation error: 2 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2581126, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 9/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "controlPlaneLatency": 2581126
+    }
+}
+Generation/validation error: 2 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2581126, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 10/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "controlPlaneLatency": 2581126
+    }
+}
+Generation/validation error: 2 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2581126, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 11/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "controlPlaneLatency": 2581126
+    }
+}
+Generation/validation error: 2 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2581126, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 12/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "controlPlaneLatency": 2581126
+    }
+}
+Generation/validation error: 2 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2581126, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 13/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "controlPlaneLatency": 2581126
+    }
+}
+Generation/validation error: 2 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2581126, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 14/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "controlPlaneLatency": 2581126
+    }
+}
+Generation/validation error: 2 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2581126, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 15/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "controlPlaneLatency": 2581126
+    }
+}
+Generation/validation error: 2 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2581126, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 16/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "controlPlaneLatency": 2581126
+    }
+}
+Generation/validation error: 2 validation errors for UrllcRequest
+sliceId
+  Extra inputs are not permitted [type=extra_forbidden, input_value='urllc_predicted_001', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+controlPlaneLatency
+  Extra inputs are not permitted [type=extra_forbidden, input_value=2581126, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 17/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "slice_id": "URLLC_predicted_slice_id"
+    }
+}
+Generation/validation error: 1 validation error for UrllcRequest
+slice_id
+  Extra inputs are not permitted [type=extra_forbidden, input_value='URLLC_predicted_slice_id', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.13/v/extra_forbidden
+
+Generation attempt: 18/20
+
+LLM response:
+{
+  "URLLCRequest": {
+    "slice_id": "URLLC_slice_id"
+  }
+}
+Generation/validation error: Wrong endpoint. Expected: /api/v1/sliceInventory/SB/reportSliceParameters/urllc, got: None
+
+Generation attempt: 19/20
+
+LLM response:
+{
+  "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+  "http_method": "POST",
+  "body": {
+    "slice_id": "URLLC_predicted_slice_id"
+  }
+}
+Generation/validation error: Expected HTTP method POST, got: None
+
+Generation attempt: 20/20
+
+LLM response:
+{
+  "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+  "http_method": "POST",
+  "body": {
+    "slice_id": "URLLC_predicted_slice_id"
+  }
+}
+Generation/validation error: Expected HTTP method POST, got: None
+Traceback (most recent call last):
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\main.py", line 16, in <module>
+    create_network_slice(
+    ~~~~~~~~~~~~~~~~~~~~^
+        user_query,
+        ^^^^^^^^^^^
+        use_rag=True,
+        ^^^^^^^^^^^^^
+        benchmark=True
+        ^^^^^^^^^^^^^^
+    )
+    ^
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\skill.py", line 53, in create_network_slice
+    request_json = generate_slice(
+        user_query=user_query,
+        traffic_data=traffic_prediction,
+        use_rag=use_rag
+    )
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\llm_test.py", line 211, in generate_slice
+    raise RuntimeError(
+    ...<2 lines>...
+    )
+RuntimeError: Could not generate a valid configuration after 20 attempts.

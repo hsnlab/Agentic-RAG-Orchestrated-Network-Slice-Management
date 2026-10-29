@@ -1,0 +1,19 @@
+{
+    "prediction_file": "52_20_206_121.json",
+    "use_rag": false,
+    "generation_time_seconds": 13.472301000030711,
+    "request": {
+        "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+        "method": "POST",
+        "body": {
+            "sliceId": "URLLC",
+            "total_fwd_bytes": 7123815.536499023,
+            "total_bwd_bytes": 2141327.381134033,
+            "userLatency": 1,
+            "controlPlaneLatency": 1,
+            "Reliability": 99.999,
+            "qosProfileName": "URLLC",
+            "qci": 1
+        }
+    }
+}

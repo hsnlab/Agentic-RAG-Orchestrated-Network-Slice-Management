@@ -31,33 +31,34 @@ def generate_slice(
             f"Invalid recommended_slice: {recommended_slice}"
         )
 
+    
+    
     if use_rag:
-        api_docs = retriever.retrieve_api_schemas()
-        # Mindig minden paraméterleírást betöltünk.
-        parameter_docs = retriever.retrieve_all_parameters()
-
-        # Csak a kiválasztott szelettípus profiljait töltjük be.
-        profile_docs = retriever.retrieve_profiles(
-            recommended_slice
+        retrieval_query = (
+            f"{user_query}\n"
+            f"Selected slice type: {recommended_slice}\n"
+            f"Traffic predictions:\n"
+            f"{json.dumps(traffic_data, ensure_ascii=False)}"
         )
 
-        docs = api_docs + parameter_docs + profile_docs
+        top_k = 13 if recommended_slice == "eMBB" else 9
+
+        docs = retriever.retrieve_for_slice(
+            query=retrieval_query,
+            slice_type=recommended_slice,
+            top_k=top_k
+        )
 
         print("\nRAG enabled")
         print(f"Selected slice: {recommended_slice}")
-        print(f"API schema documents: {len(api_docs)}")
-        print(f"Parameter documents: {len(parameter_docs)}")
-        print(f"Profile documents: {len(profile_docs)}")
-
-        for doc in docs:
-            print(
-                f"- {doc['id']} "
-                f"(category={doc['metadata'].get('category')})"
-            )
+        print(f"Semantic top_k: {top_k}")
+        print(f"Total retrieved documents: {len(docs)}")
 
     else:
         docs = []
         print("\nRAG disabled - No documents retrieved.")
+
+
 
     print()
 

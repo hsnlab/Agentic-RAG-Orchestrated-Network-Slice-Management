@@ -1,0 +1,20 @@
+{
+    "prediction_file": "52_202_2_34.json",
+    "use_rag": false,
+    "generation_time_seconds": 31.123580800020136,
+    "request": {
+        "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+        "method": "POST",
+        "body": {
+            "sliceId": "generated_slice_id",
+            "userLatency": 1,
+            "controlPlaneLatency": 5,
+            "Reliability": 99.999,
+            "sliceProfile": "urllc",
+            "sliceParameters": {
+                "maxBufferDelay": 100000,
+                "maxBufferSize": 100000
+            }
+        }
+    }
+}

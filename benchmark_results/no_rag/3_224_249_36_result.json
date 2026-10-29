@@ -1,0 +1,24 @@
+{
+    "prediction_file": "3_224_249_36.json",
+    "use_rag": false,
+    "generation_time_seconds": 15.495224899961613,
+    "request": {
+        "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+        "method": "POST",
+        "body": {
+            "sliceId": "URLLC_Slice",
+            "userLatency": 1,
+            "controlPlaneLatency": 1,
+            "Reliability": 99.999,
+            "QoSProfile": {
+                "ulBandwidth": 8362008.094787598,
+                "dlBandwidth": 2451011.1808776855,
+                "ulBandwidthVariance": 8701647758483887,
+                "dlBandwidthVariance": 8701647758483887,
+                "packetLengthMean": 5.206191539764404,
+                "packetLengthStd": 2.120861768722534,
+                "packetLengthVariance": 8.701647758483887
+            }
+        }
+    }
+}

@@ -1,0 +1,20 @@
+{
+    "prediction_file": "52_84_177_20.json",
+    "use_rag": false,
+    "generation_time_seconds": 12.256242000032216,
+    "request": {
+        "endpoint": "/api/v1/sliceInventory/SB/createSlice/urllc",
+        "method": "POST",
+        "body": {
+            "sliceId": "URLLC_SLICE_ID",
+            "userLatency": 1,
+            "controlPlaneLatency": 1,
+            "Reliability": 99.999,
+            "sliceParameters": {
+                "packetLengthMean": 4.216160774230957,
+                "packetLengthStd": 2.4989848136901855,
+                "packetLengthVariance": 10.398189544677734
+            }
+        }
+    }
+}

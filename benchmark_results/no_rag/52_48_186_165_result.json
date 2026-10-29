@@ -1,0 +1,15 @@
+{
+    "prediction_file": "52_48_186_165.json",
+    "use_rag": false,
+    "generation_time_seconds": 10.433800900005735,
+    "request": {
+        "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+        "method": "POST",
+        "body": {
+            "sliceId": "slice_URLLC",
+            "userLatency": 1,
+            "controlPlaneLatency": 1,
+            "Reliability": 99.999
+        }
+    }
+}

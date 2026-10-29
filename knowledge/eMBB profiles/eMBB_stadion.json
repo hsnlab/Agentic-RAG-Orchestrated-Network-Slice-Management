@@ -1,7 +1,6 @@
 
 {
   "profileName": "Crowded_Stadium_Broadband",
-  "description": "Nagy felhasználósűrűségű mobilhálózati forgalom stadionban vagy rendezvényen",
   "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
   "method": "POST",
   "body": {
@@ -13,8 +12,7 @@
     "peakDataRateDL": 20,
     "userDataRateUL": 15.0,
     "userDataRateDL": 40.0,
-    "areaTrafficCap": 10.0,
-    "Mobility": 5.0
+    "areaTrafficCap": 10.0
   },
   "expected_traffic_profile": {
     "total_fwd_bytes": "high",
@@ -23,6 +21,7 @@
     "jitter_proxy": "medium",
     "packet_length_mean": "medium_to_high",
     "packet_length_std": "medium_to_high",
-    "packet_length_variance": "medium_to_high"
+    "packet_length_variance": "medium_to_high",
+    "important info":"You dont have to generate theese expected traffic profiles, only the body. Theese infos only help you to understand which traffic parameters matches wich profiles."
   }
 }

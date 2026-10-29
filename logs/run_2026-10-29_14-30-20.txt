@@ -1,0 +1,1191 @@
+Log file: logs\run_2026-10-29_14-30-20.txt
+Found 56 prediction files.
+RAG enabled: True
+Benchmark mode: True
+
+============================================================
+Processing: 100_21_0_103.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 3571396.75,
+        "controlPlaneLatency": null,
+        "Reliability": 0.481
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\100_21_0_103_result.json
+Generation time: 6.24 seconds
+
+============================================================
+Processing: 13_225_31_129.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_recommended_slice",
+        "sst_value": 2,
+        "userLatency": 0.8,
+        "controlPlaneLatency": 12.0,
+        "Reliability": 99.9999
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\13_225_31_129_result.json
+Generation time: 5.79 seconds
+
+============================================================
+Processing: 142_250_179_99.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_recommended_001",
+        "sst_value": 2,
+        "userLatency": 0.8,
+        "controlPlaneLatency": 12.0,
+        "Reliability": 99.9999
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\142_250_179_99_result.json
+Generation time: 5.49 seconds
+
+============================================================
+Processing: 142_250_74_238.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 1.49645625,
+        "controlPlaneLatency": 2084132.625
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\142_250_74_238_result.json
+Generation time: 2.97 seconds
+
+============================================================
+Processing: 16_16_59_238.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 0.30601395,
+        "controlPlaneLatency": 3060139.5,
+        "Reliability": 0.5923
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\16_16_59_238_result.json
+Generation time: 5.17 seconds
+
+============================================================
+Processing: 18_140_188_91.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 3.092475e6,
+        "controlPlaneLatency": 2162274750,
+        "Reliability": 99.999
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\18_140_188_91_result.json
+Generation time: 3.91 seconds
+
+============================================================
+Processing: 18_156_17_11.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_<slice_identifier>",
+        "sst_value": "<sst_value_from_prediction>",
+        "userLatency": "<user_latency_from_prediction>",
+        "controlPlaneLatency": "<control_plane_latency_from_prediction>",
+        "Reliability": "<reliability_from_prediction>"
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\18_156_17_11_result.json
+Generation time: 6.06 seconds
+
+============================================================
+Processing: 18_167_1_113.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 2559074.25,
+        "controlPlaneLatency": null,
+        "Reliability": 0.7116
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\18_167_1_113_result.json
+Generation time: 3.75 seconds
+
+============================================================
+Processing: 18_203_57_224.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predict_001",
+        "sst_value": 2,
+        "userLatency": 0.8,
+        "controlPlaneLatency": 12.0,
+        "Reliability": 99.9999
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\18_203_57_224_result.json
+Generation time: 3.72 seconds
+
+============================================================
+Processing: 18_214_180_6.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 2551943.25,
+        "controlPlaneLatency": 1897767.25,
+        "Reliability": 0.6861
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\18_214_180_6_result.json
+Generation time: 5.21 seconds
+
+============================================================
+Processing: 192_168_20_10.json
+============================================================
+EMBB: 13 semantic documents retrieved (requested top_k=13).
+- eMBB_4k video (category=eMBB profiles, similarity=0.7519)
+- eMBB_AR (category=eMBB profiles, similarity=0.7461)
+- eMBB_live (category=eMBB profiles, similarity=0.7353)
+- eMBB_stadion (category=eMBB profiles, similarity=0.7180)
+- URLLC_remote (category=URLLC profiles, similarity=0.7076)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7003)
+- URLLC_sensor (category=URLLC profiles, similarity=0.6930)
+- embb_api (category=api, similarity=0.6928)
+- controlPlaneLatency (category=parameters, similarity=0.6769)
+- areaTrafficCap (category=eMBB_parameters, similarity=0.6749)
+- URLLC_AV (category=URLLC profiles, similarity=0.6675)
+- sst_value (category=parameters, similarity=0.6585)
+- sliceId (category=parameters, similarity=0.6574)
+
+RAG enabled
+Selected slice: eMBB
+Semantic top_k: 13
+Total retrieved documents: 13
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_predicted_slice",
+        "sst_value": 1,
+        "userLatency": 3748432.0,
+        "controlPlaneLatency": 3748432.0,
+        "peakDataRateUL": null,
+        "peakDataRateDL": null,
+        "userDataRateUL": null,
+        "userDataRateDL": null,
+        "areaTrafficCap": null
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_10_result.json
+Generation time: 6.69 seconds
+
+============================================================
+Processing: 192_168_20_12.json
+============================================================
+EMBB: 13 semantic documents retrieved (requested top_k=13).
+- eMBB_4k video (category=eMBB profiles, similarity=0.7519)
+- eMBB_AR (category=eMBB profiles, similarity=0.7461)
+- eMBB_live (category=eMBB profiles, similarity=0.7353)
+- eMBB_stadion (category=eMBB profiles, similarity=0.7180)
+- URLLC_remote (category=URLLC profiles, similarity=0.7076)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7003)
+- URLLC_sensor (category=URLLC profiles, similarity=0.6930)
+- embb_api (category=api, similarity=0.6928)
+- controlPlaneLatency (category=parameters, similarity=0.6769)
+- areaTrafficCap (category=eMBB_parameters, similarity=0.6749)
+- URLLC_AV (category=URLLC profiles, similarity=0.6675)
+- sst_value (category=parameters, similarity=0.6585)
+- sliceId (category=parameters, similarity=0.6574)
+
+RAG enabled
+Selected slice: eMBB
+Semantic top_k: 13
+Total retrieved documents: 13
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "generated_embb_slice_id",
+        "sst_value": 1,
+        "userLatency": 3.0,
+        "controlPlaneLatency": 18.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 2.0,
+        "userDataRateDL": 25.0,
+        "areaTrafficCap": 2.0
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_12_result.json
+Generation time: 6.83 seconds
+
+============================================================
+Processing: 192_168_20_13.json
+============================================================
+EMBB: 13 semantic documents retrieved (requested top_k=13).
+- eMBB_4k video (category=eMBB profiles, similarity=0.7519)
+- eMBB_AR (category=eMBB profiles, similarity=0.7461)
+- eMBB_live (category=eMBB profiles, similarity=0.7353)
+- eMBB_stadion (category=eMBB profiles, similarity=0.7180)
+- URLLC_remote (category=URLLC profiles, similarity=0.7076)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7003)
+- URLLC_sensor (category=URLLC profiles, similarity=0.6930)
+- embb_api (category=api, similarity=0.6928)
+- controlPlaneLatency (category=parameters, similarity=0.6769)
+- areaTrafficCap (category=eMBB_parameters, similarity=0.6749)
+- URLLC_AV (category=URLLC profiles, similarity=0.6675)
+- sst_value (category=parameters, similarity=0.6585)
+- sliceId (category=parameters, similarity=0.6574)
+
+RAG enabled
+Selected slice: eMBB
+Semantic top_k: 13
+Total retrieved documents: 13
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_slice_001",
+        "sst_value": 1,
+        "userLatency": 2.5,
+        "controlPlaneLatency": 15.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 2.0,
+        "userDataRateDL": 25.0
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_13_result.json
+Generation time: 5.49 seconds
+
+============================================================
+Processing: 192_168_20_15.json
+============================================================
+EMBB: 13 semantic documents retrieved (requested top_k=13).
+- eMBB_4k video (category=eMBB profiles, similarity=0.7519)
+- eMBB_AR (category=eMBB profiles, similarity=0.7461)
+- eMBB_live (category=eMBB profiles, similarity=0.7353)
+- eMBB_stadion (category=eMBB profiles, similarity=0.7180)
+- URLLC_remote (category=URLLC profiles, similarity=0.7076)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7003)
+- URLLC_sensor (category=URLLC profiles, similarity=0.6930)
+- embb_api (category=api, similarity=0.6928)
+- controlPlaneLatency (category=parameters, similarity=0.6769)
+- areaTrafficCap (category=eMBB_parameters, similarity=0.6749)
+- URLLC_AV (category=URLLC profiles, similarity=0.6675)
+- sst_value (category=parameters, similarity=0.6585)
+- sliceId (category=parameters, similarity=0.6574)
+
+RAG enabled
+Selected slice: eMBB
+Semantic top_k: 13
+Total retrieved documents: 13
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_predicted_slice",
+        "sst_value": 1,
+        "userLatency": 9204437.0,
+        "controlPlaneLatency": 9204437.0,
+        "peakDataRateUL": null,
+        "peakDataRateDL": null,
+        "userDataRateUL": null,
+        "userDataRateDL": null,
+        "areaTrafficCap": null
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_15_result.json
+Generation time: 6.81 seconds
+
+============================================================
+Processing: 192_168_20_18.json
+============================================================
+EMBB: 13 semantic documents retrieved (requested top_k=13).
+- eMBB_4k video (category=eMBB profiles, similarity=0.7519)
+- eMBB_AR (category=eMBB profiles, similarity=0.7461)
+- eMBB_live (category=eMBB profiles, similarity=0.7353)
+- eMBB_stadion (category=eMBB profiles, similarity=0.7180)
+- URLLC_remote (category=URLLC profiles, similarity=0.7076)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7003)
+- URLLC_sensor (category=URLLC profiles, similarity=0.6930)
+- embb_api (category=api, similarity=0.6928)
+- controlPlaneLatency (category=parameters, similarity=0.6769)
+- areaTrafficCap (category=eMBB_parameters, similarity=0.6749)
+- URLLC_AV (category=URLLC profiles, similarity=0.6675)
+- sst_value (category=parameters, similarity=0.6585)
+- sliceId (category=parameters, similarity=0.6574)
+
+RAG enabled
+Selected slice: eMBB
+Semantic top_k: 13
+Total retrieved documents: 13
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_predicted_001",
+        "sst_value": 1,
+        "userLatency": 3.0,
+        "controlPlaneLatency": 3071615.75,
+        "peakDataRateUL": null,
+        "peakDataRateDL": null,
+        "userDataRateUL": null,
+        "userDataRateDL": null,
+        "areaTrafficCap": null
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_18_result.json
+Generation time: 6.80 seconds
+
+============================================================
+Processing: 192_168_20_19.json
+============================================================
+EMBB: 13 semantic documents retrieved (requested top_k=13).
+- eMBB_4k video (category=eMBB profiles, similarity=0.7519)
+- eMBB_AR (category=eMBB profiles, similarity=0.7461)
+- eMBB_live (category=eMBB profiles, similarity=0.7353)
+- eMBB_stadion (category=eMBB profiles, similarity=0.7180)
+- URLLC_remote (category=URLLC profiles, similarity=0.7076)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7003)
+- URLLC_sensor (category=URLLC profiles, similarity=0.6930)
+- embb_api (category=api, similarity=0.6928)
+- controlPlaneLatency (category=parameters, similarity=0.6769)
+- areaTrafficCap (category=eMBB_parameters, similarity=0.6749)
+- URLLC_AV (category=URLLC profiles, similarity=0.6675)
+- sst_value (category=parameters, similarity=0.6585)
+- sliceId (category=parameters, similarity=0.6574)
+
+RAG enabled
+Selected slice: eMBB
+Semantic top_k: 13
+Total retrieved documents: 13
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_predicted_001",
+        "sst_value": 1,
+        "userLatency": 3.52123456789,
+        "controlPlaneLatency": 1802181.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 2.54123039246,
+        "userDataRateDL": 14.3777418137
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_19_result.json
+Generation time: 7.56 seconds
+
+============================================================
+Processing: 192_168_20_42.json
+============================================================
+EMBB: 13 semantic documents retrieved (requested top_k=13).
+- eMBB_4k video (category=eMBB profiles, similarity=0.7519)
+- eMBB_AR (category=eMBB profiles, similarity=0.7461)
+- eMBB_live (category=eMBB profiles, similarity=0.7353)
+- eMBB_stadion (category=eMBB profiles, similarity=0.7180)
+- URLLC_remote (category=URLLC profiles, similarity=0.7076)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7003)
+- URLLC_sensor (category=URLLC profiles, similarity=0.6930)
+- embb_api (category=api, similarity=0.6928)
+- controlPlaneLatency (category=parameters, similarity=0.6769)
+- areaTrafficCap (category=eMBB_parameters, similarity=0.6749)
+- URLLC_AV (category=URLLC profiles, similarity=0.6675)
+- sst_value (category=parameters, similarity=0.6585)
+- sliceId (category=parameters, similarity=0.6574)
+
+RAG enabled
+Selected slice: eMBB
+Semantic top_k: 13
+Total retrieved documents: 13
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_predicted_slice",
+        "sst_value": 1,
+        "userLatency": 0.7742498e6,
+        "controlPlaneLatency": 0.7742498e6,
+        "peakDataRateUL": null,
+        "peakDataRateDL": null,
+        "userDataRateUL": null,
+        "userDataRateDL": null,
+        "areaTrafficCap": null
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_42_result.json
+Generation time: 7.28 seconds
+
+============================================================
+Processing: 192_168_20_43.json
+============================================================
+EMBB: 13 semantic documents retrieved (requested top_k=13).
+- eMBB_4k video (category=eMBB profiles, similarity=0.7519)
+- eMBB_AR (category=eMBB profiles, similarity=0.7461)
+- eMBB_live (category=eMBB profiles, similarity=0.7353)
+- eMBB_stadion (category=eMBB profiles, similarity=0.7180)
+- URLLC_remote (category=URLLC profiles, similarity=0.7076)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7003)
+- URLLC_sensor (category=URLLC profiles, similarity=0.6930)
+- embb_api (category=api, similarity=0.6928)
+- controlPlaneLatency (category=parameters, similarity=0.6769)
+- areaTrafficCap (category=eMBB_parameters, similarity=0.6749)
+- URLLC_AV (category=URLLC profiles, similarity=0.6675)
+- sst_value (category=parameters, similarity=0.6585)
+- sliceId (category=parameters, similarity=0.6574)
+
+RAG enabled
+Selected slice: eMBB
+Semantic top_k: 13
+Total retrieved documents: 13
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_slice_001",
+        "sst_value": 1,
+        "userLatency": 3.5,
+        "controlPlaneLatency": 18.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 2.0,
+        "userDataRateDL": 25.0
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_43_result.json
+Generation time: 6.39 seconds
+
+============================================================
+Processing: 192_168_20_48.json
+============================================================
+EMBB: 13 semantic documents retrieved (requested top_k=13).
+- eMBB_4k video (category=eMBB profiles, similarity=0.7519)
+- eMBB_AR (category=eMBB profiles, similarity=0.7461)
+- eMBB_live (category=eMBB profiles, similarity=0.7353)
+- eMBB_stadion (category=eMBB profiles, similarity=0.7180)
+- URLLC_remote (category=URLLC profiles, similarity=0.7076)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7003)
+- URLLC_sensor (category=URLLC profiles, similarity=0.6930)
+- embb_api (category=api, similarity=0.6928)
+- controlPlaneLatency (category=parameters, similarity=0.6769)
+- areaTrafficCap (category=eMBB_parameters, similarity=0.6749)
+- URLLC_AV (category=URLLC profiles, similarity=0.6675)
+- sst_value (category=parameters, similarity=0.6585)
+- sliceId (category=parameters, similarity=0.6574)
+
+RAG enabled
+Selected slice: eMBB
+Semantic top_k: 13
+Total retrieved documents: 13
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "embb_slice_001",
+        "sst_value": 1,
+        "userLatency": 3.5,
+        "controlPlaneLatency": 18.0,
+        "peakDataRateUL": 10,
+        "peakDataRateDL": 20,
+        "userDataRateUL": 2.0,
+        "userDataRateDL": 25.0,
+        "areaTrafficCap": 2.0
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\192_168_20_48_result.json
+Generation time: 6.62 seconds
+
+============================================================
+Processing: 209_54_181_79.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 4288219.0,
+        "controlPlaneLatency": 0,
+        "Reliability": 0.6093
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\209_54_181_79_result.json
+Generation time: 3.59 seconds
+
+============================================================
+Processing: 216_58_209_234.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_recommended_slice",
+        "sst_value": 2,
+        "userLatency": 0.8,
+        "controlPlaneLatency": 12.0,
+        "Reliability": 99.9999
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\216_58_209_234_result.json
+Generation time: 3.72 seconds
+
+============================================================
+Processing: 216_58_214_170.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 3567832.5,
+        "controlPlaneLatency": 3003977.75,
+        "Reliability": 0.6485
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\216_58_214_170_result.json
+Generation time: 5.78 seconds
+
+============================================================
+Processing: 216_58_214_78.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 2.696702718734741,
+        "controlPlaneLatency": 2428511.0,
+        "Reliability": 99.999
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\216_58_214_78_result.json
+Generation time: 5.18 seconds
+
+============================================================
+Processing: 34_195_175_66.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_<slice_id>",
+        "sst_value": "<sst_value>",
+        "userLatency": "<user_latency>",
+        "controlPlaneLatency": "<control_plane_latency>",
+        "Reliability": "<reliability>"
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\34_195_175_66_result.json
+Generation time: 3.57 seconds
+
+============================================================
+Processing: 34_237_111_59.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 2.713456e-6,
+        "controlPlaneLatency": 2.023268875e-6,
+        "Reliability": 99.9999
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\34_237_111_59_result.json
+Generation time: 4.19 seconds
+
+============================================================
+Processing: 34_250_50_152.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_remote_003",
+        "sst_value": 2,
+        "userLatency": 0.8,
+        "controlPlaneLatency": 12.0,
+        "Reliability": 99.9999
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\34_250_50_152_result.json
+Generation time: 4.10 seconds
+
+============================================================
+Processing: 34_252_33_62.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 2.86969225e-6,
+        "controlPlaneLatency": 2.86969225e-6,
+        "Reliability": 99.9999
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\34_252_33_62_result.json
+Generation time: 4.12 seconds
+
+============================================================
+Processing: 3_140_228_75.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_recommended_slice",
+        "sst_value": 2,
+        "userLatency": 0.8,
+        "controlPlaneLatency": 12.0,
+        "Reliability": 99.9999
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\3_140_228_75_result.json
+Generation time: 3.07 seconds
+
+============================================================
+Processing: 3_215_85_16.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- urrlc_api (category=api, similarity=0.6849)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+Traceback (most recent call last):
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\main.py", line 16, in <module>
+    create_network_slice(
+    ~~~~~~~~~~~~~~~~~~~~^
+        user_query,
+        ^^^^^^^^^^^
+        use_rag=True,
+        ^^^^^^^^^^^^^
+        benchmark=True
+        ^^^^^^^^^^^^^^
+    )
+    ^
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\skill.py", line 53, in create_network_slice
+    request_json = generate_slice(
+        user_query=user_query,
+        traffic_data=traffic_prediction,
+        use_rag=use_rag
+    )
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\llm_test.py", line 124, in generate_slice
+    response_http = requests.post(
+        OLLAMA_URL,
+    ...<9 lines>...
+        timeout=120
+    )
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\requests\api.py", line 134, in post
+    return request("post", url, data=data, json=json, **kwargs)
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\requests\api.py", line 71, in request
+    return session.request(method=method, url=url, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\requests\sessions.py", line 651, in request
+    resp = self.send(prep, **send_kwargs)
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\requests\sessions.py", line 784, in send
+    r = adapter.send(request, **kwargs)
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\requests\adapters.py", line 696, in send
+    resp = conn.urlopen(
+        method=request.method,
+    ...<9 lines>...
+        chunked=chunked,
+    )
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\urllib3\connectionpool.py", line 788, in urlopen
+    response = self._make_request(
+        conn,
+    ...<10 lines>...
+        **response_kw,
+    )
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\urllib3\connectionpool.py", line 534, in _make_request
+    response = conn.getresponse()
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\urllib3\connection.py", line 571, in getresponse
+    httplib_response = super().getresponse()
+  File "C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\Lib\http\client.py", line 1459, in getresponse
+    response.begin()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\Lib\http\client.py", line 336, in begin
+    version, status, reason = self._read_status()
+                              ~~~~~~~~~~~~~~~~~^^
+  File "C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\Lib\http\client.py", line 297, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+               ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\Lib\socket.py", line 723, in readinto
+    return self._sock.recv_into(b)
+           ~~~~~~~~~~~~~~~~~~~~^^^
+KeyboardInterrupt

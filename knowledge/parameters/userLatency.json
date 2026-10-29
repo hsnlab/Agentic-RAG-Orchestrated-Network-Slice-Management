@@ -2,7 +2,7 @@
 {
   "parameter": "userLatency",
   "description": "User-plane latency reference for an IMT-2020 evaluation scenario.",
-  "data_type": "number",
+  "data_type": "integer",
   "unit": "ms",
   "applies_to": ["eMBB", "URLLC"],
   "reference_values": {

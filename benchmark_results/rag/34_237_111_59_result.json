@@ -1,22 +1,16 @@
 {
     "prediction_file": "34_237_111_59.json",
     "use_rag": true,
-    "generation_time_seconds": 7.165004000009503,
+    "generation_time_seconds": 4.648455299902707,
     "request": {
         "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
         "method": "POST",
         "body": {
-            "sliceId": "urllc_vehicle_002",
+            "sliceId": "URLLC_predicted",
             "sst_value": 2,
             "userLatency": 1.0,
             "controlPlaneLatency": 15.0,
-            "Reliability": 99.999,
-            "Mobility": 120.0,
-            "areaTrafficCap": "Not provided in the prediction",
-            "peakDataRateDL": "Not provided in the prediction",
-            "peakDataRateUL": "Not provided in the prediction",
-            "userDataRateDL": 7.446537971496582,
-            "userDataRateUL": 2.1297147274017334
+            "Reliability": 99.999
         }
     }
 }

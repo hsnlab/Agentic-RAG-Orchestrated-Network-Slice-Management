@@ -1,0 +1,32 @@
+Log file: logs\run_2026-10-28_11-59-00.txt
+Found 56 prediction files.
+RAG enabled: True
+Benchmark mode: True
+
+============================================================
+Processing: 100_21_0_103.json
+============================================================
+API schema documents: 0
+Traceback (most recent call last):
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\main.py", line 14, in <module>
+    create_network_slice(
+    ~~~~~~~~~~~~~~~~~~~~^
+        user_query,
+        ^^^^^^^^^^^
+        use_rag=True,
+        ^^^^^^^^^^^^^
+        benchmark=True
+        ^^^^^^^^^^^^^^
+    )
+    ^
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\skill.py", line 53, in create_network_slice
+    request_json = generate_slice(
+        user_query=user_query,
+        traffic_data=traffic_prediction,
+        use_rag=use_rag
+    )
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\llm_test.py", line 37, in generate_slice
+    parameter_docs = retriever.retrieve_parameters(recommended_slice)
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\retriever.py", line 199, in retrieve_parameters
+    raise ValueError(f"Unknown slice type: {slice_type}")
+ValueError: Unknown slice type: urllc

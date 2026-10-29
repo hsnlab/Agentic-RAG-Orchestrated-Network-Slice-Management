@@ -1,7 +1,6 @@
 
 {
   "profileName": "Industrial_Sensor_Actuator",
-  "description": "Ipari szenzorok és aktorok időkritikus üzenetváltása",
   "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
   "method": "POST",
   "body": {
@@ -9,8 +8,7 @@
     "sst_value": 2,
     "userLatency": 1.0,
     "controlPlaneLatency": 18.0,
-    "Reliability": 99.999,
-    "Mobility": 1.0
+    "Reliability": 99.999
   },
   "expected_traffic_profile": {
     "total_fwd_bytes": "low",
@@ -19,6 +17,7 @@
     "jitter_proxy": "low_to_medium",
     "packet_length_mean": "low",
     "packet_length_std": "low",
-    "packet_length_variance": "low"
+    "packet_length_variance": "low",
+    "important info":"You dont have to generate theese expected traffic profiles, only the body. Theese infos only help you to understand which traffic parameters matches wich profiles."
   }
 }

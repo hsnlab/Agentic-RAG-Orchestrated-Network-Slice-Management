@@ -1,6 +1,7 @@
 from pathlib import Path
 import json
 import os
+
 print(os.path.exists("../chroma_db/current_config.json"))
 
 KNOWLEDGE_DIR = Path(__file__).resolve().parent.parent / "knowledge"
@@ -8,7 +9,9 @@ KNOWLEDGE_DIR = Path(__file__).resolve().parent.parent / "knowledge"
 AVAILABLE_CATEGORIES = [
     "eMBB profiles",
     "URLLC profiles",
-    "parameters"
+    "parameters",
+    "eMBB_parameters",
+    "URLLC_parameters"
 ]
 
 
@@ -38,7 +41,16 @@ def load_documents(categories=None, include_files=None):
                 continue
 
             with open(file, "r", encoding="utf-8") as f:
-                data = json.load(f)
+                raw_data = json.load(f)
+
+            # --- BIZTONSÁGI JAVÍTÁS ---
+            # Ha a JSON-fájl belső tartalma is tartalmaz egy "data" kulcsot, 
+            # akkor kibontjuk, hogy elkerüljük a duplázódást (pl. api fájloknál).
+            if isinstance(raw_data, dict) and "data" in raw_data and isinstance(raw_data["data"], dict):
+                data = raw_data["data"]
+            else:
+                data = raw_data
+            # ---------------------------
 
             documents.append(
                 {
@@ -60,4 +72,5 @@ if __name__ == "__main__":
 
     for doc in docs:
         print(f"[{doc['category']}] {doc['filename']}")
+
 print(os.path.exists("../chroma_db/current_config.json"))

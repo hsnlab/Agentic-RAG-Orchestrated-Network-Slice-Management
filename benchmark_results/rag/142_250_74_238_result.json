@@ -1,22 +1,23 @@
 {
     "prediction_file": "142_250_74_238.json",
     "use_rag": true,
-    "generation_time_seconds": 31.239251099992543,
+    "generation_time_seconds": 7.833929399959743,
     "request": {
         "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
         "method": "POST",
         "body": {
-            "sliceId": "urllc_vehicle_002",
+            "sliceId": "URLLC_predicted_001",
             "sst_value": 2,
             "userLatency": 1.0,
             "controlPlaneLatency": 15.0,
-            "Reliability": 99.999,
-            "Mobility": 120.0,
-            "areaTrafficCap": 0,
-            "peakDataRateDL": 0,
-            "peakDataRateUL": 0,
-            "userDataRateDL": 0,
-            "userDataRateUL": 0
+            "Reliability": 99.9999,
+            "total_fwd_bytes": 7.0525054931640625,
+            "total_bwd_bytes": 2.358551263809204,
+            "latency_proxy": 2084132.625,
+            "jitter_proxy": 1458839.375,
+            "packet_length_mean": 3.9145898818969727,
+            "packet_length_std": 2.099261522293091,
+            "packet_length_variance": 7.934680938720703
         }
     }
 }

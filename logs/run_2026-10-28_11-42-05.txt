@@ -1,0 +1,63 @@
+Log file: logs\run_2026-10-28_11-42-05.txt
+Found 56 prediction files.
+RAG enabled: True
+Benchmark mode: True
+
+============================================================
+Processing: 100_21_0_103.json
+============================================================
+API schema documents: 0
+Parameter documents: 10
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 10
+Profile documents: 4
+- areaTrafficCap (category=parameters)
+- controlPlaneLatency (category=parameters)
+- peakDataRateDL (category=parameters)
+- peakDataRateUL (category=parameters)
+- Reliability (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userDataRateDL (category=parameters)
+- userDataRateUL (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+Traceback (most recent call last):
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\main.py", line 14, in <module>
+    create_network_slice(
+    ~~~~~~~~~~~~~~~~~~~~^
+        user_query,
+        ^^^^^^^^^^^
+        use_rag=True,
+        ^^^^^^^^^^^^^
+        benchmark=True
+        ^^^^^^^^^^^^^^
+    )
+    ^
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\skill.py", line 53, in create_network_slice
+    request_json = generate_slice(
+        user_query=user_query,
+        traffic_data=traffic_prediction,
+        use_rag=use_rag
+    )
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\llm_test.py", line 97, in generate_slice
+    prompt = builder.build(
+        forced_query,
+        retrieved_documents=docs,
+        predictions=traffic_data
+    )
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\prompt_builder.py", line 188, in build
+    prompt += self._section
+TypeError: can only concatenate str (not "method") to str

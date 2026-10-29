@@ -1,0 +1,28 @@
+{
+    "prediction_file": "192_168_20_18.json",
+    "use_rag": false,
+    "generation_time_seconds": 22.549740500049666,
+    "request": {
+        "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+        "method": "POST",
+        "body": {
+            "sliceId": "eMBB_slice_1",
+            "userLatency": 4,
+            "controlPlaneLatency": 1,
+            "peakDataRateUL": 10,
+            "peakDataRateDL": 20,
+            "userDataRateUL": 1,
+            "userDataRateDL": 1,
+            "areaTrafficCap": 10,
+            "targets": {
+                "total_fwd_bytes": 14290054321289062,
+                "total_bwd_bytes": 40362430572509766,
+                "latency_proxy": 3071615.75,
+                "jitter_proxy": 2973916.75,
+                "packet_length_mean": 36.47782897949219,
+                "packet_length_std": 19.02898406982422,
+                "packet_length_variance": 369.61065673828125
+            }
+        }
+    }
+}

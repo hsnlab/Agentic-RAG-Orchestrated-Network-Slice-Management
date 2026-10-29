@@ -146,8 +146,16 @@ collection = client.create_collection(
 ##########################################################################
 
 for doc in tqdm(documents):
-
-    text = json_to_text(doc)
+    try:
+        text = json_to_text(doc)
+    except (KeyError, TypeError) as e:
+        print("\n\nHibás JSON-dokumentum!")
+        print("Dokumentum ID:", doc.get("id"))
+        print("Kategória:", doc.get("category"))
+        print("Hiányzó vagy hibás mező:", repr(e))
+        print("Dokumentum tartalma:")
+        print(json.dumps(doc, indent=4, ensure_ascii=False))
+        raise
 
     embedding = model.encode(
         text,
@@ -178,6 +186,7 @@ for doc in tqdm(documents):
         embeddings=[embedding],
         metadatas=[metadata]
     )
+
 
 print()
 

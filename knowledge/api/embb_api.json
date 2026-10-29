@@ -1,0 +1,12 @@
+{
+    "id": "embb_api",
+    "filename": "embb_api.json",
+    "category": "api",
+    "data": {
+        "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+        "method": "POST",
+        "slice_type": "eMBB",
+        "description": "eMBB hálózati szelet konfigurációs API-végpontja.",
+        "fields": []
+    }
+}

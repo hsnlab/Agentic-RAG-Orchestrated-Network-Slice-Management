@@ -1,19 +1,16 @@
-from logging import config
-from unicodedata import category
 
+import json
+import numpy as np
 import chromadb
 from sentence_transformers import SentenceTransformer
-from embedding_models import choose_model
-from knowledge_profiles import choose_profile
-import json
+
 from config import CHROMA_PATH, CONFIG_PATH
 
 
 class KnowledgeRetriever:
 
     def __init__(self):
-
-        with open(CONFIG_PATH) as f:
+        with open(CONFIG_PATH, "r", encoding="utf-8") as f:
             config = json.load(f)
 
         self.model = SentenceTransformer(config["model"])
@@ -25,266 +22,198 @@ class KnowledgeRetriever:
         self.collection = self.client.get_collection(
             name=config["collection"]
         )
-        self.categories = None
+
         print("Collection:", self.collection.name)
         print("Document count:", self.collection.count())
-    ############################################################
 
-    def retrieve(
-        self,
-        query: str,
-        top_k: int = 5,
-        category: str | None = None,
-        categories: list | None = None
-    ):
+    @staticmethod
+    def _normalize_slice_type(slice_type: str) -> str:
+        value = slice_type.strip().lower()
 
-        query_embedding = self.model.encode(
-            query,
-            normalize_embeddings=True
-        ).tolist()
-
-        kwargs = {
-            "query_embeddings": [query_embedding],
-            "n_results": top_k
-        }
-
-        if category is not None:
-
-            kwargs["where"] = {
-                "category": category
-            }
-
-        elif categories is not None:
-
-            kwargs["where"] = {
-                "category": {
-                    "$in": categories
-                }
-            }
-        print(self.categories)
-        results = self.collection.query(**kwargs)
-        print("Found:", len(results["ids"][0]))
-
-        documents = []
-
-        ids = results["ids"][0]
-        docs = results["documents"][0]
-        metas = results["metadatas"][0]
-        distances = results["distances"][0]
-
-        for idx, doc, meta, dist in zip(
-            ids,
-            docs,
-            metas,
-            distances
-        ):
-
-            documents.append(
-                {
-                    "id": idx,
-                    "document": doc,
-                    "metadata": meta,
-                    "distance": dist
-                }
-            )
-
-        return documents
-
-    def retrieve_slice_docs(self, query: str):
-
-        query_lower = query.lower()
-
-        if "urllc" in query_lower:
-            slice_type = "urllc"
-        else:
-            slice_type = "embb"
-
-        query_embedding = self.model.encode(
-            query,
-            normalize_embeddings=True
-        ).tolist()
-
-        results = self.collection.query(
-            query_embeddings=[query_embedding],
-            where={"slice": slice_type}, 
-            n_results=100
-        )
-
-        documents = []
-
-        ids = results["ids"][0]
-        docs = results["documents"][0]
-        metas = results["metadatas"][0]
-        distances = results["distances"][0]
-
-        for idx, doc, meta, dist in zip(ids, docs, metas, distances):
-
-            documents.append({
-                "id": idx,
-                "document": doc,
-                "metadata": meta,
-                "distance": dist
-            })
-
-        print(f"Using {len(documents)} {slice_type.upper()} documents.")
-
-        return documents
-
-    ############################################################
-
-    def retrieve_api(self, query, top_k=2):
-
-        return self.retrieve(
-            query=query,
-            top_k=top_k,
-            category="api"
-        )
-
-    ############################################################
-
-    def retrieve_parameters(self, query, top_k=5):
-
-        return self.retrieve(
-            query=query,
-            top_k=top_k,
-            category="parameters"
-        )
-
-    ############################################################
-
-    def retrieve_standards(self, query, top_k=5):
-
-        return self.retrieve(
-            query=query,
-            top_k=top_k,
-            category="standards"
-        )
-
-    def retrieve_tdk(self, query, top_k=8):
-        return self.retrieve(
-            query=query,
-            top_k=top_k,
-            category="TDK"
-        )
-    def _format_documents(self, results):
-        documents = []
-
-        for idx, doc, meta in zip(
-            results["ids"],
-            results["documents"],
-            results["metadatas"]
-        ):
-            documents.append({
-                "id": idx,
-                "document": doc,
-                "metadata": meta
-            })
-
-        return documents
-
-
-    def retrieve_all_parameters(self):
-        results = self.collection.get(
-            where={"category": "parameters"},
-            include=["documents", "metadatas"]
-        )
-
-        documents = self._format_documents(results)
-        print(f"Parameter documents: {len(documents)}")
-        return documents
-    def retrieve_api_schemas(self):
-        results = self.collection.get(
-            where={"category": "api"},
-            include=["documents", "metadatas"]
-        )
-
-        documents = self._format_documents(results)
-        print(f"API schema documents: {len(documents)}")
-        return documents
-
-
-
-    def retrieve_profiles(self, slice_type: str):
-        slice_type = slice_type.strip().lower()
-
-        prefix_map = {
-            "embb": "embb_",
-            "urllc": "urllc_",
-        }
-
-        if slice_type not in prefix_map:
+        if value not in {"embb", "urllc"}:
             raise ValueError(
-                f"Invalid slice_type: {slice_type}. "
-                "Expected 'eMBB' or 'URLLC'."
+                f"Unknown slice type: {slice_type}"
             )
 
-        required_prefix = prefix_map[slice_type]
+        return value
 
+    def _get_all_documents(self):
+        """Lekéri a dokumentumokat és a már eltárolt embeddingeket."""
         results = self.collection.get(
-            include=["documents", "metadatas"]
+            include=["documents", "metadatas", "embeddings"]
         )
-
-        documents = []
 
         ids = results.get("ids") or []
         contents = results.get("documents") or []
         metadatas = results.get("metadatas") or []
+        embeddings = results.get("embeddings")
 
-        for idx, doc, meta in zip(ids, contents, metadatas):
-            doc_id_lower = idx.lower()
+        if embeddings is None:
+            raise RuntimeError(
+                "A ChromaDB nem adott vissza embeddingeket. "
+                "Ellenőrizd a collection állapotát."
+            )
 
-            # Kizárólag a kért szelettípus profiljai kerülnek be.
-            if not doc_id_lower.startswith(required_prefix):
-                continue
+        documents = []
 
+        for doc_id, content, metadata, embedding in zip(
+            ids, contents, metadatas, embeddings
+        ):
             documents.append({
-                "id": idx,
-                "document": doc or "",
-                "metadata": meta or {}
+                "id": doc_id,
+                "document": content or "",
+                "metadata": metadata or {},
+                "embedding": np.asarray(
+                    embedding, dtype=np.float32
+                )
             })
-
-        print(
-            f"{slice_type.upper()} profile documents: "
-            f"{len(documents)}"
-        )
-
-        for item in documents:
-            print(f"- {item['id']}")
 
         return documents
 
+    @staticmethod
+    def _is_relevant_to_slice(doc, slice_type):
+        """Eldönti, hogy egy dokumentum használható-e az adott slice-hoz."""
+        metadata = doc["metadata"]
+        category = str(
+            metadata.get("category", "")
+        ).strip().lower()
 
+        doc_id = doc["id"].lower()
+        slice_types = metadata.get("slice_types") or []
+        slice_types = {
+            str(value).strip().lower()
+            for value in slice_types
+        }
 
-##########################################################################
+        # Az általános API-sémák mindkét típushoz használhatók.
+        if category == "api":
+            return True
 
-if __name__ == "__main__":
+        # Általános paraméterdokumentumok.
+        if category == "parameters":
+            if not slice_types:
+                # Ha a dokumentum nem jelöl szelettípust,
+                # csak általános paraméterként használjuk.
+                return True
 
-    retriever = KnowledgeRetriever()
-    categories = choose_profile()
+            return slice_type in slice_types
 
-    query = "Create an eMBB slice for streaming."
+        # Szelettípus-specifikus paraméterkategóriák.
+        if category in {"embb_parameters", "urllc_parameters"}:
+            return category == f"{slice_type}_parameters"
 
-    print("=" * 80)
-    print(query)
-    print("=" * 80)
+        # Profilok kiválasztása az azonosító előtagja alapján.
+        if doc_id.startswith(f"{slice_type}_"):
+            return True
 
-    docs = retriever.retrieve_tdk(query)
+        # Az egyéb dokumentumok nem kerülnek automatikusan
+        # a szelettípushoz tartozó jelöltek közé.
+        return False
 
-    for d in docs:
+    def retrieve_for_slice(
+        self,
+        query: str,
+        slice_type: str,
+        top_k: int | None = None
+    ):
+        """
+        Kötelező API- és paraméterdokumentumok,
+        valamint top-k szemantikus találat.
+        """
+        slice_type = self._normalize_slice_type(slice_type)
 
-        print("\n")
-        print("-" * 80)
+        if top_k is None:
+            top_k = 13 if slice_type == "embb" else 9
 
-        print("ID:")
-        print(d["id"])
+        if top_k < 1:
+            raise ValueError("top_k must be at least 1")
 
-        print("\nCategory:")
-        print(d["metadata"]["category"])
+        all_documents = self._get_all_documents()
 
-        print("\nDistance:")
-        print(d["distance"])
+        candidates = [
+            doc for doc in all_documents
+            if self._is_relevant_to_slice(doc, slice_type)
+        ]
 
-        print("\nDocument:")
-        print(d["document"][:400])
+        if not candidates:
+            raise RuntimeError(
+                f"No documents available for {slice_type.upper()}."
+            )
 
-    
+        query_embedding = self.model.encode(
+            query,
+            normalize_embeddings=True
+        )
+
+        query_embedding = np.asarray(
+            query_embedding, dtype=np.float32
+        )
+
+        # A dokumentumok embeddingjei is normalizáltak.
+        # Normalizált vektoroknál a skalárszorzat koszinuszhasonlóság.
+        for doc in candidates:
+            doc["similarity"] = float(
+                np.dot(query_embedding, doc["embedding"])
+            )
+
+        # A kötelező dokumentumokat megőrizzük.
+        mandatory = []
+        optional = []
+
+        for doc in candidates:
+            metadata = doc["metadata"]
+            category = str(
+                metadata.get("category", "")
+            ).strip().lower()
+
+            doc_id = doc["id"].lower()
+
+            is_api_schema = category == "api"
+
+            is_parameter_doc = (
+                category in {
+                    "parameters",
+                    f"{slice_type}_parameters"
+                }
+            )
+
+            if is_api_schema or is_parameter_doc:
+                mandatory.append(doc)
+            else:
+                optional.append(doc)
+
+        # A további találatokat hasonlóság szerint rangsoroljuk.
+        optional.sort(
+            key=lambda item: item["similarity"],
+            reverse=True
+        )
+
+        # A top_k az opcionális szemantikus találatok száma.
+        selected = mandatory + optional[:top_k]
+
+        # Az embeddinget nem adjuk tovább a promptépítőnek.
+        output = []
+
+        for doc in selected:
+            output.append({
+                "id": doc["id"],
+                "document": doc["document"],
+                "metadata": doc["metadata"],
+                "similarity": doc["similarity"]
+            })
+
+        print(
+            f"{slice_type.upper()}: "
+            f"{len(mandatory)} mandatory documents, "
+            f"{min(top_k, len(optional))} semantic results, "
+            f"{len(output)} total documents."
+        )
+
+        for doc in output:
+            print(
+                f"- {doc['id']} "
+                f"(category={doc['metadata'].get('category')}, "
+                f"similarity={doc['similarity']:.4f})"
+            )
+
+        return output

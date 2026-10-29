@@ -1,7 +1,6 @@
 
 {
   "profileName": "Autonomous_Vehicle_Safety",
-  "description": "Járműbiztonsági és jármű-infrastruktúra közötti időkritikus kommunikáció",
   "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
   "method": "POST",
   "body": {
@@ -9,8 +8,7 @@
     "sst_value": 2,
     "userLatency": 1.0,
     "controlPlaneLatency": 15.0,
-    "Reliability": 99.999,
-    "Mobility": 120.0
+    "Reliability": 99.999
   },
   "expected_traffic_profile": {
     "total_fwd_bytes": "medium_to_high",
@@ -19,6 +17,7 @@
     "jitter_proxy": "low",
     "packet_length_mean": "medium",
     "packet_length_std": "medium",
-    "packet_length_variance": "medium"
+    "packet_length_variance": "medium",
+    "important info":"You dont have to generate theese expected traffic profiles, only the body. Theese infos only help you to understand which traffic parameters matches wich profiles."
   }
 }

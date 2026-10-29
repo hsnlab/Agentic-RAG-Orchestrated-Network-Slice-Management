@@ -1,0 +1,33 @@
+{
+    "prediction_file": "52_218_28_104.json",
+    "use_rag": false,
+    "generation_time_seconds": 14.651496800011955,
+    "request": {
+        "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+        "method": "POST",
+        "body": {
+            "sliceId": "URLLC-SLICE",
+            "userLatency": 1,
+            "controlPlaneLatency": 1,
+            "Reliability": 99.999,
+            "SliceQoS": {
+                "qci": 1,
+                "ambrUl": 0,
+                "ambrDl": 0,
+                "gbrUl": 0,
+                "gbrDl": 0,
+                "priorityLevel": 0
+            },
+            "SliceParameters": {
+                "targetDataRateUl": 0,
+                "targetDataRateDl": 0,
+                "maxDataRateUl": 0,
+                "maxDataRateDl": 0,
+                "targetLatency": 1,
+                "targetJitter": 0,
+                "targetPacketErrorRate": 0,
+                "targetServiceInterval": 0
+            }
+        }
+    }
+}

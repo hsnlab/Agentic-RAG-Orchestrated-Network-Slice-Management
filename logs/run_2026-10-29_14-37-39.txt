@@ -1,0 +1,360 @@
+Log file: logs\run_2026-10-29_14-37-39.txt
+Found 56 prediction files.
+RAG enabled: True
+Benchmark mode: True
+
+============================================================
+Processing: 100_21_0_103.json
+============================================================
+URLLC: 9 semantic documents retrieved (requested top_k=9).
+- URLLC_remote (category=URLLC profiles, similarity=0.7306)
+- URLLC_industrial_robot (category=URLLC profiles, similarity=0.7244)
+- eMBB_4k video (category=eMBB profiles, similarity=0.7205)
+- eMBB_AR (category=eMBB profiles, similarity=0.7201)
+- URLLC_sensor (category=URLLC profiles, similarity=0.7116)
+- eMBB_live (category=eMBB profiles, similarity=0.7108)
+- URLLC_AV (category=URLLC profiles, similarity=0.6925)
+- eMBB_stadion (category=eMBB profiles, similarity=0.6842)
+- controlPlaneLatency (category=parameters, similarity=0.6766)
+
+RAG enabled
+Selected slice: URLLC
+Semantic top_k: 9
+Total retrieved documents: 9
+
+Generation attempt: 1/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice_id",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 15.0,
+        "Reliability": 99.999
+    }
+}
+Generation/validation error: 3 validation errors for UrllcRequest
+endpoint
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+method
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+body
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+Generation attempt: 2/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice_id",
+        "Reliability": 99.999
+    }
+}
+Generation/validation error: 3 validation errors for UrllcRequest
+endpoint
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+method
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+body
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+Generation attempt: 3/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice",
+        "Reliability": 99.999
+    }
+}
+Generation/validation error: 3 validation errors for UrllcRequest
+endpoint
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+method
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+body
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+Generation attempt: 4/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice",
+        "Reliability": 99.999
+    }
+}
+Generation/validation error: 3 validation errors for UrllcRequest
+endpoint
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+method
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+body
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+Generation attempt: 5/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice",
+        "Reliability": 99.999
+    }
+}
+Generation/validation error: 3 validation errors for UrllcRequest
+endpoint
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+method
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+body
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+Generation attempt: 6/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice",
+        "Reliability": 99.999
+    }
+}
+Generation/validation error: 3 validation errors for UrllcRequest
+endpoint
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+method
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+body
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+Generation attempt: 7/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice",
+        "Reliability": 99.999
+    }
+}
+Generation/validation error: 3 validation errors for UrllcRequest
+endpoint
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+method
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+body
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+Generation attempt: 8/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice",
+        "Reliability": 99.999
+    }
+}
+Generation/validation error: 3 validation errors for UrllcRequest
+endpoint
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+method
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+body
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+Generation attempt: 9/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice",
+        "Reliability": 99.999,
+        "sst_value": 2,
+        "userLatency": 12.0,
+        "controlPlaneLatency": 12.0
+    }
+}
+Generation/validation error: 3 validation errors for UrllcRequest
+endpoint
+  Field required [type=missing, input_value={'sliceId': 'recommended_...trolPlaneLatency': 12.0}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+method
+  Field required [type=missing, input_value={'sliceId': 'recommended_...trolPlaneLatency': 12.0}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+body
+  Field required [type=missing, input_value={'sliceId': 'recommended_...trolPlaneLatency': 12.0}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+Generation attempt: 10/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice",
+        "controlPlaneLatency": 12.0,
+        "Reliability": 99.999
+    }
+}
+Generation/validation error: 3 validation errors for UrllcRequest
+endpoint
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+method
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+body
+  Field required [type=missing, input_value={'sliceId': 'recommended_..., 'Reliability': 99.999}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+Generation attempt: 11/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice",
+        "Reliability": 99.999,
+        "controlPlaneLatency": 12.0
+    }
+}
+Generation/validation error: 3 validation errors for UrllcRequest
+endpoint
+  Field required [type=missing, input_value={'sliceId': 'recommended_...trolPlaneLatency': 12.0}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+method
+  Field required [type=missing, input_value={'sliceId': 'recommended_...trolPlaneLatency': 12.0}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+body
+  Field required [type=missing, input_value={'sliceId': 'recommended_...trolPlaneLatency': 12.0}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+Generation attempt: 12/20
+
+LLM response:
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice",
+        "Reliability": 99.999,
+        "controlPlaneLatency": 12.0
+    }
+}
+Generation/validation error: 3 validation errors for UrllcRequest
+endpoint
+  Field required [type=missing, input_value={'sliceId': 'recommended_...trolPlaneLatency': 12.0}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+method
+  Field required [type=missing, input_value={'sliceId': 'recommended_...trolPlaneLatency': 12.0}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+body
+  Field required [type=missing, input_value={'sliceId': 'recommended_...trolPlaneLatency': 12.0}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.13/v/missing
+
+Generation attempt: 13/20
+Traceback (most recent call last):
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\main.py", line 16, in <module>
+    create_network_slice(
+    ~~~~~~~~~~~~~~~~~~~~^
+        user_query,
+        ^^^^^^^^^^^
+        use_rag=True,
+        ^^^^^^^^^^^^^
+        benchmark=True
+        ^^^^^^^^^^^^^^
+    )
+    ^
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\skill.py", line 53, in create_network_slice
+    request_json = generate_slice(
+        user_query=user_query,
+        traffic_data=traffic_prediction,
+        use_rag=use_rag
+    )
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\llm_test.py", line 124, in generate_slice
+    response_http = requests.post(
+        OLLAMA_URL,
+    ...<9 lines>...
+        timeout=120
+    )
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\requests\api.py", line 134, in post
+    return request("post", url, data=data, json=json, **kwargs)
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\requests\api.py", line 71, in request
+    return session.request(method=method, url=url, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\requests\sessions.py", line 651, in request
+    resp = self.send(prep, **send_kwargs)
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\requests\sessions.py", line 784, in send
+    r = adapter.send(request, **kwargs)
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\requests\adapters.py", line 696, in send
+    resp = conn.urlopen(
+        method=request.method,
+    ...<9 lines>...
+        chunked=chunked,
+    )
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\urllib3\connectionpool.py", line 788, in urlopen
+    response = self._make_request(
+        conn,
+    ...<10 lines>...
+        **response_kw,
+    )
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\urllib3\connectionpool.py", line 534, in _make_request
+    response = conn.getresponse()
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\urllib3\connection.py", line 571, in getresponse
+    httplib_response = super().getresponse()
+  File "C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\Lib\http\client.py", line 1459, in getresponse
+    response.begin()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\Lib\http\client.py", line 336, in begin
+    version, status, reason = self._read_status()
+                              ~~~~~~~~~~~~~~~~~^^
+  File "C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\Lib\http\client.py", line 297, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+               ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\Lib\socket.py", line 723, in readinto
+    return self._sock.recv_into(b)
+           ~~~~~~~~~~~~~~~~~~~~^^^
+KeyboardInterrupt

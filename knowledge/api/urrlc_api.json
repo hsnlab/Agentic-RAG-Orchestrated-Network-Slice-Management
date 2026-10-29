@@ -1,0 +1,13 @@
+
+{
+    "id": "urllc_api",
+    "filename": "urllc_api.json",
+    "category": "api",
+    "data": {
+        "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+        "method": "POST",
+        "slice_type": "URLLC",
+        "description": "URLLC hálózati szelet konfigurációs API-végpontja. A kérésmezőket a tényleges API-specifikáció alapján kell megadni.",
+        "fields": []
+    }
+}

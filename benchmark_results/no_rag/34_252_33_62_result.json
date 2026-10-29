@@ -1,0 +1,22 @@
+{
+    "prediction_file": "34_252_33_62.json",
+    "use_rag": false,
+    "generation_time_seconds": 20.451692800037563,
+    "request": {
+        "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+        "method": "POST",
+        "body": {
+            "sliceId": "generated_slice_id",
+            "userLatency": 1,
+            "controlPlaneLatency": 1,
+            "Reliability": 99.999,
+            "urllcSliceParameters": {
+                "latencyProxy": 2869692.25,
+                "jitterProxy": 2308731.5,
+                "packetLengthMean": 4.276341915130615,
+                "packetLengthStd": 2.1467065811157227,
+                "packetLengthVar": 8.750582695007324
+            }
+        }
+    }
+}

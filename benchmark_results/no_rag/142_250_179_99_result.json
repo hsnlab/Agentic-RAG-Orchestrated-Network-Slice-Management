@@ -1,0 +1,19 @@
+{
+    "prediction_file": "142_250_179_99.json",
+    "use_rag": false,
+    "generation_time_seconds": 16.758378300000913,
+    "request": {
+        "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+        "method": "POST",
+        "body": {
+            "sliceId": "URLLC_SLICE",
+            "userLatency": 1,
+            "controlPlaneLatency": 1,
+            "Reliability": 99.999,
+            "TrafficClass": "URLLC",
+            "TrafficClassPriority": 1,
+            "UrllcLatencyBudget": 2823981.5,
+            "UrllcReliability": 0.579
+        }
+    }
+}

@@ -1,7 +1,6 @@
 
 {
   "profileName": "Industrial_Robot_Control",
-  "description": "Ipari robotok és gépek valós idejű vezérlése",
   "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
   "method": "POST",
   "body": {
@@ -9,8 +8,7 @@
     "sst_value": 2,
     "userLatency": 0.5,
     "controlPlaneLatency": 10.0,
-    "Reliability": 99.9999,
-    "Mobility": 3.0
+    "Reliability": 99.9999
   },
   "expected_traffic_profile": {
     "total_fwd_bytes": "medium",
@@ -19,6 +17,7 @@
     "jitter_proxy": "very_low",
     "packet_length_mean": "low_to_medium",
     "packet_length_std": "low",
-    "packet_length_variance": "low"
+    "packet_length_variance": "low",
+    "important info":"You dont have to generate theese expected traffic profiles, only the body. Theese infos only help you to understand which traffic parameters matches wich profiles."
   }
 }

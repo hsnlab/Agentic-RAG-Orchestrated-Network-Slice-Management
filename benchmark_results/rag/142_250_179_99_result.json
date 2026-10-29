@@ -1,22 +1,16 @@
 {
     "prediction_file": "142_250_179_99.json",
     "use_rag": true,
-    "generation_time_seconds": 31.460952900000848,
+    "generation_time_seconds": 9.391814299975522,
     "request": {
         "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
         "method": "POST",
         "body": {
-            "sliceId": "urllc_vehicle_002",
+            "sliceId": "urllc_<slice_id>",
             "sst_value": 2,
             "userLatency": 1.0,
             "controlPlaneLatency": 15.0,
-            "Reliability": 99.999,
-            "Mobility": 120.0,
-            "areaTrafficCap": "<Area traffic capacity from network traffic predictions>",
-            "peakDataRateDL": "<Peak downlink data rate from network traffic predictions>",
-            "peakDataRateUL": "<Peak uplink data rate from network traffic predictions>",
-            "userDataRateDL": "<User-experienced downlink data rate from network traffic predictions>",
-            "userDataRateUL": "<User-experienced uplink data rate from network traffic predictions>"
+            "Reliability": 99.999
         }
     }
 }

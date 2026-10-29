@@ -1,0 +1,699 @@
+Log file: logs\run_2026-10-28_11-53-06.txt
+Found 56 prediction files.
+RAG enabled: True
+Benchmark mode: True
+
+============================================================
+Processing: 100_21_0_103.json
+============================================================
+API schema documents: 0
+URLLC parameter documents: 4
+- controlPlaneLatency
+- sliceId
+- sst_value
+- userLatency
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 4
+Profile documents: 4
+- controlPlaneLatency (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "Predicted_Slice_ID",
+        "sst_value": 2,
+        "userLatency": 3571396.75 / 1000,
+        "controlPlaneLatency": 3571396.75 / 1000,
+        "Reliability": 99.999
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 3571396.75/1000,
+        "controlPlaneLatency": 3324906.75/1000,
+        "Reliability": 0.9999
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_sensor_004",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 18.0,
+        "Reliability": 99.999
+    }
+}
+Valid configuration generated after 3 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\100_21_0_103_result.json
+Generation time: 9.26 seconds
+
+============================================================
+Processing: 13_225_31_129.json
+============================================================
+API schema documents: 0
+URLLC parameter documents: 4
+- controlPlaneLatency
+- sliceId
+- sst_value
+- userLatency
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 4
+Profile documents: 4
+- controlPlaneLatency (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice_value_from_input_JSON",
+        "sst_value": 2,
+        "userLatency": prediction.latency_proxy / 1000,
+        "controlPlaneLatency": prediction.latency_proxy / 1000,
+        "Reliability": 99.999
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice_id",
+        "sst_value": 2,
+        "userLatency": prediction.latency_proxy / 1000,
+        "controlPlaneLatency": prediction.latency_proxy / 1000,
+        "Reliability": 99.999
+    }
+}
+
+Note: I've used the recommended_slice.recommended_slice field's value (URLLC) to select the endpoint. The sliceId, sst_value, userLatency, controlPlaneLatency, and Reliability values were derived from the provided traffic prediction JSON. The sliceId was not provided in the traffic prediction JSON, so I have left it as "recommended_slice_id" to be replaced with the actual value.
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC_predicted",
+        "sst_value": 2,
+        "userLatency": 2.581126e6 / 1000000,
+        "controlPlaneLatency": 2581126,
+        "Reliability": 0.6603
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 2581126.0 / 1e6,
+        "controlPlaneLatency": 2581126.0 / 1e6,
+        "Reliability": 0.6603 * 1e6
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC_sensor_004",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 18.0,
+        "Reliability": 99.999
+    }
+}
+Valid configuration generated after 5 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\13_225_31_129_result.json
+Generation time: 14.98 seconds
+
+============================================================
+Processing: 142_250_179_99.json
+============================================================
+API schema documents: 0
+URLLC parameter documents: 4
+- controlPlaneLatency
+- sliceId
+- sst_value
+- userLatency
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 4
+Profile documents: 4
+- controlPlaneLatency (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice_value_from_JSON",
+        "sst_value": 2,
+        "userLatency": prediction.latency_proxy / 1000,
+        "controlPlaneLatency": prediction.latency_proxy / 1000,
+        "Reliability": 99.999
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_001",
+        "sst_value": 2,
+        "userLatency": 2823981.5/1000,
+        "controlPlaneLatency": 2823981.5/1000,
+        "Reliability": 0.579
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predict",
+        "sst_value": 2,
+        "userLatency": 2823981.5 / 1000,
+        "controlPlaneLatency": 2823981.5 / 1000,
+        "Reliability": 0.579
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "predicted_slice",
+        "sst_value": 2,
+        "userLatency": 2823981.5/1000,
+        "controlPlaneLatency": 2823981.5/1000,
+        "Reliability": 0.579
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC_sensor_004",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 18.0,
+        "Reliability": 99.999
+    }
+}
+Valid configuration generated after 5 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\142_250_179_99_result.json
+Generation time: 13.15 seconds
+
+============================================================
+Processing: 142_250_74_238.json
+============================================================
+API schema documents: 0
+URLLC parameter documents: 4
+- controlPlaneLatency
+- sliceId
+- sst_value
+- userLatency
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 4
+Profile documents: 4
+- controlPlaneLatency (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 0.8,
+        "controlPlaneLatency": 12.0,
+        "Reliability": 99.9999,
+        "total_fwd_bytes": 7.0525054931640625,
+        "total_bwd_bytes": 2.358551263809204,
+        "latency_proxy": 2084132.625,
+        "jitter_proxy": 1458839.375,
+        "packet_length_mean": 3.9145898818969727,
+        "packet_length_std": 2.099261522293091,
+        "packet_length_variance": 7.934680938720703
+    }
+}
+Valid configuration generated after 1 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\142_250_74_238_result.json
+Generation time: 7.39 seconds
+
+============================================================
+Processing: 16_16_59_238.json
+============================================================
+API schema documents: 0
+URLLC parameter documents: 4
+- controlPlaneLatency
+- sliceId
+- sst_value
+- userLatency
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 4
+Profile documents: 4
+- controlPlaneLatency (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "slice_id_generated_from_network_traffic_predictions",
+        "sst_value": 2,
+        "userLatency": 3.09295,
+        "controlPlaneLatency": 3060139.5,
+        "Reliability": 0.5923
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_recommended",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 3060139.5 / 1000, // Convert from microseconds to milliseconds
+        "Reliability": 99.999 // Round down to the nearest thousandth
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 3.09295,
+        "controlPlaneLatency": 3060139.5,
+        "Reliability": 0.5923
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 3,
+        "Reliability": 99.999
+    }
+}
+Valid configuration generated after 4 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\16_16_59_238_result.json
+Generation time: 11.24 seconds
+
+============================================================
+Processing: 18_140_188_91.json
+============================================================
+API schema documents: 0
+URLLC parameter documents: 4
+- controlPlaneLatency
+- sliceId
+- sst_value
+- userLatency
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 4
+Profile documents: 4
+- controlPlaneLatency (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_classifier_001",
+        "sst_value": 2,
+        "userLatency": 3092475.5 / 1000,
+        "controlPlaneLatency": 2162274.75 / 1000,
+        "Reliability": 99.999
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC_predicted",
+        "sst_value": 2,
+        "userLatency": 3092475.5/1000,
+        "controlPlaneLatency": 2162274.75/1000,
+        "Reliability": 0.5962
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted",
+        "sst_value": 2,
+        "userLatency": 3092475.5 / 1000,
+        "controlPlaneLatency": 3092475.5 / 1000,
+        "Reliability": 0.5962 * 100
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 3092475.5 / 1000,
+        "controlPlaneLatency": 2162274.75 / 1000,
+        "Reliability": 0.5962
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "predicted_slice_id",
+        "sst_value": 2,
+        "userLatency": 3092475.5,
+        "controlPlaneLatency": 2162274.75,
+        "Reliability": 0.5962
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_recommended",
+        "sst_value": 2,
+        "userLatency": 0.8,
+        "controlPlaneLatency": 12.0,
+        "Reliability": 99.999
+    }
+}
+Valid configuration generated after 6 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\18_140_188_91_result.json
+Generation time: 15.91 seconds
+
+============================================================
+Processing: 18_156_17_11.json
+============================================================
+API schema documents: 0
+URLLC parameter documents: 4
+- controlPlaneLatency
+- sliceId
+- sst_value
+- userLatency
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 4
+Profile documents: 4
+- controlPlaneLatency (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC_predict",
+        "sst_value": 2,
+        "userLatency": 1695663.125,
+        "controlPlaneLatency": 0.0,
+        "Reliability": 0.4611
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_ prediction_slice_id",
+        "sst_value": 2,
+        "userLatency": 1695663.125 / 1000,
+        "controlPlaneLatency": 0.0,
+        "Reliability": 0.4611 * 10000
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "recommended_slice_id",
+        "sst_value": 2,
+        "userLatency": 1695663.125,
+        "controlPlaneLatency": 0,
+        "Reliability": 0.4611
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_slice_id",
+        "sst_value": 2,
+        "userLatency": 1,
+        "controlPlaneLatency": 1695663.125,
+        "Reliability": 99.999
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 1.0,
+        "controlPlaneLatency": 1695663.125,
+        "Reliability": 99.999
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted",
+        "sst_value": 2,
+        "userLatency": 1,
+        "controlPlaneLatency": 20,
+        "Reliability": 99.999
+    }
+}
+Valid configuration generated after 6 attempt(s).
+Result saved to: C:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\benchmark_results\rag\18_156_17_11_result.json
+Generation time: 15.06 seconds
+
+============================================================
+Processing: 18_167_1_113.json
+============================================================
+API schema documents: 0
+URLLC parameter documents: 4
+- controlPlaneLatency
+- sliceId
+- sst_value
+- userLatency
+URLLC profile documents: 4
+- URLLC_AV
+- URLLC_industrial_robot
+- URLLC_remote
+- URLLC_sensor
+
+RAG enabled
+Selected slice: URLLC
+API schema documents: 0
+Parameter documents: 4
+Profile documents: 4
+- controlPlaneLatency (category=parameters)
+- sliceId (category=parameters)
+- sst_value (category=parameters)
+- userLatency (category=parameters)
+- URLLC_AV (category=URLLC profiles)
+- URLLC_industrial_robot (category=URLLC profiles)
+- URLLC_remote (category=URLLC profiles)
+- URLLC_sensor (category=URLLC profiles)
+
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC_predicted_slice",
+        "sst_value": 2,
+        "userLatency": 2559074.25 / 1000, // Convert microseconds to milliseconds
+        "controlPlaneLatency": 2244, // Taken from slice_classifier.normalized_features.latency_proxy
+        "Reliability": 0.7116 // Taken from slice_classifier.confidence
+    }
+}
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "urllc_predicted",
+        "sst_value": 2,
+        "userLatency": 2559074.25/1000,
+        "controlPlaneLatency": 1668518.0/1000,
+        "Reliability": 0.7116
+    }
+}
+Traceback (most recent call last):
+  File "C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\Lib\http\client.py", line 1459, in getresponse
+    response.begin()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\Lib\http\client.py", line 336, in begin
+    version, status, reason = self._read_status()
+                              ~~~~~~~~~~~~~~~~~^^
+  File "C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\Lib\http\client.py", line 297, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+               ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\Lib\socket.py", line 723, in readinto
+    return self._sock.recv_into(b)
+           ~~~~~~~~~~~~~~~~~~~~^^^
+TimeoutError: timed out
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\main.py", line 14, in <module>
+    create_network_slice(
+    ~~~~~~~~~~~~~~~~~~~~^
+        user_query,
+        ^^^^^^^^^^^
+        use_rag=True,
+        ^^^^^^^^^^^^^
+        benchmark=True
+        ^^^^^^^^^^^^^^
+    )
+    ^
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\skill.py", line 53, in create_network_slice
+    request_json = generate_slice(
+        user_query=user_query,
+        traffic_data=traffic_prediction,
+        use_rag=use_rag
+    )
+  File "c:\Users\bence\Desktop\RAG\Agentic-RAG-Orchestrated-Network-Slice-Management\functions\llm_test.py", line 106, in generate_slice
+    r = requests.post(
+        OLLAMA_URL,
+    ...<8 lines>...
+        timeout=120
+    )
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\requests\api.py", line 134, in post
+    return request("post", url, data=data, json=json, **kwargs)
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\requests\api.py", line 71, in request
+    return session.request(method=method, url=url, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\requests\sessions.py", line 651, in request
+    resp = self.send(prep, **send_kwargs)
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\requests\sessions.py", line 784, in send
+    r = adapter.send(request, **kwargs)
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\requests\adapters.py", line 696, in send
+    resp = conn.urlopen(
+        method=request.method,
+    ...<9 lines>...
+        chunked=chunked,
+    )
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\urllib3\connectionpool.py", line 788, in urlopen
+    response = self._make_request(
+        conn,
+    ...<10 lines>...
+        **response_kw,
+    )
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\urllib3\connectionpool.py", line 534, in _make_request
+    response = conn.getresponse()
+  File "C:\Users\bence\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\urllib3\connection.py", line 571, in getresponse
+    httplib_response = super().getresponse()
+  File "C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\Lib\http\client.py", line 1475, in getresponse
+    response.close()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.13_3.13.3824.0_x64__qbz5n2kfra8p0\Lib\http\client.py", line 435, in close
+    def close(self):
+    
+KeyboardInterrupt

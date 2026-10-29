@@ -11,6 +11,8 @@ user_query = (
     "section to configure the slice appropriately."
 )
 
+
+
 create_network_slice(
     user_query,
     use_rag=True,
@@ -22,5 +24,6 @@ create_network_slice(
     use_rag=False,
     benchmark=True
 )
+
 
 
