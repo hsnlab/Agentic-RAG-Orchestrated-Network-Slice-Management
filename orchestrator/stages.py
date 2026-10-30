@@ -88,7 +88,9 @@ class RagStage:
         # once per process, so lazily: predictions keep flowing even when
         # the RAG side can't load.
         import skill
-        if self.settings.slice_api == "mock":
+        # skill.py's own SliceAPI posts to a public echo service; it stays
+        # only with ORCH_SLICE_API=passthrough.
+        if self.settings.slice_api != "passthrough":
             skill.api = self.slice_api
         return skill
 

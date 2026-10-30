@@ -28,11 +28,14 @@ class RecordingSliceAPI:
             "mock": True,
             "request": request_json,
         }
+        self._keep(entry)
+        return entry
+
+    def _keep(self, entry: dict):
         with self._lock:
             self.requests.append(entry)
             with open(self.log_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(entry) + "\n")
-        return entry
 
     def recent(self, limit: int) -> list[dict]:
         with self._lock:

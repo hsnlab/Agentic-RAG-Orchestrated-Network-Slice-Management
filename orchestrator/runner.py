@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from .flow_buffer import FlowBuffer
 from .mock_slice_api import RecordingSliceAPI
 from .settings import Settings
+from .slice_manager import SliceManagerAPI
 from .sources import make_source
 from .stages import PredictionStage, RagStage
 
@@ -37,7 +38,9 @@ class Orchestrator:
         self.settings = settings
         settings.state_dir.mkdir(parents=True, exist_ok=True)
         self.buffer = FlowBuffer(settings.buffer_max_flows)
-        self.slice_api = RecordingSliceAPI(settings.state_dir / "slice_requests.jsonl")
+        requests_log = settings.state_dir / "slice_requests.jsonl"
+        self.slice_api = (SliceManagerAPI(requests_log) if settings.slice_api == "live"
+                          else RecordingSliceAPI(requests_log))
         self.prediction = PredictionStage(settings)
         self.rag = RagStage(settings, self.slice_api)
         self.source = make_source(settings)
@@ -60,6 +63,8 @@ class Orchestrator:
 
     def start(self):
         self.started_at = _now()
+        if self.settings.slice_api == "live":
+            log.info("Attach requests go to the slice manager at %s", self.slice_api.url)
         self._thread = threading.Thread(target=self._loop, name="orchestrator-loop", daemon=True)
         self._thread.start()
 
@@ -177,6 +182,7 @@ class Orchestrator:
     # ---------------- status ----------------
 
     def status(self) -> dict:
+        live = self.settings.rag_enabled and self.settings.slice_api == "live"
         return {
             "state": self.state,
             "started_at": self.started_at,
@@ -190,6 +196,7 @@ class Orchestrator:
             "model": {"path": str(self.settings.model_path), "window_size": self.prediction.window_size},
             "rag": {"enabled": self.settings.rag_enabled,
                     "slice_api": self.settings.slice_api,
-                    "llm": self.rag.llm_status() if self.settings.rag_enabled else None},
+                    "llm": self.rag.llm_status() if self.settings.rag_enabled else None,
+                    "slice_manager": self.slice_api.status() if live else None},
             "last_cycle": self.history[-1] if self.history else None,
         }

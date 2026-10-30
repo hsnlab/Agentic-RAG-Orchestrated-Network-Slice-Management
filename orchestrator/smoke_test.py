@@ -9,10 +9,11 @@ setting up a machine (e.g. the VM), before leaving the service running:
     python -m orchestrator.smoke_test --stub-llm  # no LLM on this machine
 
 Checks settings and model files, flow generation, GNN prediction, the LLM
-server and knowledge base, the RAG chain through to a slice request, and
-the REST API on a free local port with the loop running. --stub-llm
-replaces only the LLM's answer, so the rest of the RAG chain still runs -
-and says that the LLM call itself was not tested.
+server and knowledge base, the RAG chain through to a slice request, the
+slice manager's port (with ORCH_SLICE_API=live - no attach request is
+sent), and the REST API on a free local port with the loop running.
+--stub-llm replaces only the LLM's answer, so the rest of the RAG chain
+still runs - and says that the LLM call itself was not tested.
 
 Exit code 0 when nothing failed. Uses a temporary state dir, and puts
 GNN/outputs/jsonpredictions back the way it found it.
@@ -213,9 +214,23 @@ class SmokeTest:
         made = "; ".join(f"{r['recommended_slice']} ({r['source_flow_count']} nodes) -> "
                          f"UL {r['request']['usedDataRateUL']} / DL {r['request']['usedDataRateDL']}"
                          for r in recs)
-        where = (f"{len(api.recent(100))} recorded by the stand-in" if s.slice_api == "mock"
-                 else "sent to functions/slice_api.SliceAPI")
+        where = ("sent to functions/slice_api.SliceAPI" if s.slice_api == "passthrough"
+                 else f"{len(api.recent(100))} recorded by the stand-in, not sent")
         return f"{made}; {where}" + (" [LLM stubbed]" if self.stub else "")
+
+    def slice_manager(self):
+        self.need("settings")
+        s = self.ctx["settings"]
+        if not s.rag_enabled:
+            raise Skip("RAG disabled (ORCH_RAG_ENABLED=0)")
+        if s.slice_api != "live":
+            raise Skip(f"ORCH_SLICE_API={s.slice_api} - nothing goes to the slice manager")
+        from .slice_manager import SliceManagerAPI
+        reach = SliceManagerAPI(self.state_dir / "slice_manager.jsonl").status()
+        if not reach["reachable"]:
+            raise ConnectionError(f"not reachable at {reach['url']} ({reach['error']}) - "
+                                  f"check BASE_URL in .env")
+        return f"{reach['url']} takes connections (no attach request sent)"
 
     def rest_api(self):
         self.need("settings", "flows")
@@ -287,6 +302,7 @@ def main():
         test.check("LLM server", test.llm_server)
         test.check("knowledge base", test.knowledge_base)
         test.check("RAG + slice request", test.rag)
+        test.check("slice manager", test.slice_manager)
         test.check("REST API", test.rest_api)
     finally:
         shutil.rmtree(state_dir, ignore_errors=True)

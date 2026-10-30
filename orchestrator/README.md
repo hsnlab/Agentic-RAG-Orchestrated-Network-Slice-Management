@@ -29,12 +29,49 @@ A failing stage is recorded and the loop carries on; the next cycle tries again.
 The data system the project will eventually read from isn't set up yet, so by
 default the VAE generator (`Engine/flow_generator.py`) stands in for it, and a
 local stand-in records slice requests instead of sending them
-(`ORCH_SLICE_API=mock`).
+(`ORCH_SLICE_API=mock`). To send them to the slice manager, see
+[Connecting the slice manager](#connecting-the-slice-manager).
 
 ## Running it on the VM with Docker
 
-The VM needs Docker Engine with Compose v2, and the repository checked out on
-the `gnn` branch. From the project root:
+### On a fresh Ubuntu VM
+
+Install Docker Engine with the Compose plugin. Docker's install script also
+makes Docker start on every boot:
+
+```bash
+curl -fsSL https://get.docker.com -o get-docker.sh
+```
+
+```bash
+sudo sh get-docker.sh
+```
+
+Let your user run `docker` without `sudo` (log out and back in afterwards):
+
+```bash
+sudo usermod -aG docker $USER
+```
+
+Get the code. The repository is private, so git asks for your GitHub user name
+and a personal access token (GitHub > Settings > Developer settings) as the
+password:
+
+```bash
+git clone -b GNN https://github.com/hsnlab/Agentic-RAG-Orchestrated-Network-Slice-Management.git
+```
+
+```bash
+cd Agentic-RAG-Orchestrated-Network-Slice-Management
+```
+
+No `.env` is needed - every setting has a default (see Configuration below).
+Sending the attach requests to the slice manager takes two lines in it - see
+[Connecting the slice manager](#connecting-the-slice-manager).
+
+### Starting it
+
+From the project root (the `GNN` branch):
 
 ```bash
 docker compose -f Docker/orchestrator.compose.yml up -d --build
@@ -44,16 +81,23 @@ That starts two containers - the orchestrator and its LLM (the team's ollama
 image with mistral) - which restart on their own, also after a VM reboot as long
 as Docker starts on boot. The first build downloads the Python packages, the
 embedding model and mistral (several GB together); the knowledge base is built
-into the image, so after that nothing needs the internet. The two images take
-about 21 GB of disk (ollama with mistral 17 GB, the orchestrator 3.3 GB), so
-leave roughly 25 GB free.
+into the image, so after that nothing needs the internet.
 
-The LLM runs on the CPU by default. On a 6-core desktop CPU (i5-12400F) one
-LLM call takes about 30 s and a cycle about a minute. Only the first call after
-ollama starts runs past `functions/llm_test.py`'s 120 s timeout - it reads the
-whole prompt cold - and its retry finishes from ollama's cache. A VM with fewer
-or slower cores takes longer; if its log shows `Read timed out` on every
-attempt, it needs more cores or a GPU.
+What it needs: about 30 GB of disk for Docker (the images 21 GB - ollama with
+mistral 17 GB, the orchestrator 3.3 GB - mistral's copy in the model volume
+4.4 GB, plus the build cache) and about 6 GB of RAM (ollama 5.4 GB with mistral
+loaded, the orchestrator 0.4 GB). A VM with 4 vCPUs, 16 GB of RAM and a 60 GB
+disk is enough; container logs are capped, and the run history grows by under
+1 GB a year.
+
+The LLM runs on the CPU by default. In a test with both containers limited to
+4 vCPUs of an i5-12400F, a typical LLM call took about 30 s and a cycle 1-3
+minutes. Two things run past `functions/llm_test.py`'s 120 s timeout there: the
+first call after ollama starts, which reads the whole prompt cold, and the odd
+answer where mistral writes a long explanation. Both retries then finish from
+ollama's cache, though the first cycle after a start may fail. Slower vCPUs
+take longer; if the log shows `Read timed out` on most attempts, the VM needs
+more vCPUs or a GPU.
 
 If the machine has an NVIDIA GPU, run the LLM on it - a cycle then takes a few
 seconds. Add the GPU file to this and every later `up` or `run` command
@@ -108,7 +152,7 @@ docker compose -f Docker/orchestrator.compose.yml up -d
 
 ## Running it without Docker
 
-Python 3.11, the repository checked out on the `gnn` branch, from the project root:
+Python 3.11, the repository checked out on the `GNN` branch, from the project root:
 
 ```bash
 pip install -r orchestrator/requirements.txt
@@ -132,8 +176,10 @@ The RAG side needs two things the GNN doesn't:
 
 Before leaving it running, run the smoke test - one pass through every stage
 (model files, flow generation, GNN prediction, LLM server, knowledge base, the
-RAG chain through to a slice request, and the REST API), each reported PASS /
-WARN / FAIL / SKIP with what to fix. It exits non-zero if anything failed:
+RAG chain through to a slice request, the slice manager's port with
+`ORCH_SLICE_API=live`, and the REST API), each reported PASS / WARN / FAIL /
+SKIP with what to fix. It sends nothing to the slice manager, and exits
+non-zero if anything failed:
 
 ```bash
 python -m orchestrator.smoke_test
@@ -184,7 +230,8 @@ Environment variables, or lines in the project's `.env`:
 | `ORCH_LSTM_CHECKPOINT` | `GNN/outputs/lstm_weights.pt` | LSTM weights the GNN uses |
 | `ORCH_VAE_CHECKPOINT` | `Engine/vae_artifacts/vae_checkpoint.pt` | Generator model |
 | `ORCH_RAG_ENABLED` | `1` | `0` stops after prediction |
-| `ORCH_SLICE_API` | `mock` | `mock` records requests locally; `passthrough` uses `functions/slice_api.SliceAPI` |
+| `ORCH_SLICE_API` | `mock` | `mock` records requests locally; `live` sends them to the slice manager at `BASE_URL`; `passthrough` uses `functions/slice_api.SliceAPI`, which posts to a public echo service |
+| `BASE_URL` | - | The slice manager's address; required with `ORCH_SLICE_API=live` (see [Connecting the slice manager](#connecting-the-slice-manager)) |
 | `ORCH_USER_QUERY` | functions/main.py's query | What the RAG is asked for each slice |
 | `ORCH_STATE_DIR` | `orchestrator/runs` | History, log, recorded slice requests |
 | `ORCH_HOST` / `ORCH_PORT` | `0.0.0.0` / `8000` | Where the API listens |
@@ -198,7 +245,7 @@ Environment variables, or lines in the project's `.env`:
 | `GET /predictions/latest` | Newest GNN prediction (same JSON as `predict_fused.py`) |
 | `GET /recommendations/latest` | Newest slice recommendations: aggregated prediction, LLM data rates, slice API answer |
 | `GET /history?limit=20` | Recent cycle summaries |
-| `GET /slice-requests` | Attach requests received by the slice API stand-in |
+| `GET /slice-requests` | Attach requests: recorded by the stand-in, or with `live` sent to the slice manager, with its status code and answer |
 | `POST /flows` | Push flow records into the buffer |
 | `POST /control/run-now` | Start the next cycle immediately |
 | `POST /control/pause`, `/control/resume` | Stop / restart starting new cycles |
@@ -216,8 +263,49 @@ It's not known yet whether that system will push its data or serve it:
   returning a JSON list of records (or `{"flows": [...]}`); adapt
   `orchestrator/sources.py`'s `PullSource` if its format differs.
 
-Once the real slice-management API exists, `ORCH_SLICE_API=passthrough` hands the
-requests to `functions/slice_api.SliceAPI` instead of the stand-in.
+## Connecting the slice manager
+
+By default nothing reaches the slice manager: the stand-in only records the
+attach requests. To send them, put these two lines in the repository's `.env`
+on the VM (create the file if there is none):
+
+```
+ORCH_SLICE_API=live
+BASE_URL=http://10.10.10.35:8080
+```
+
+`10.10.10.35` is the slice manager's address OTE gave the team: the testbed's
+local Slice Plugin, which serves `/sliceUE/attach` according to the VITAL-5G
+multi-site slice inventory's API description. The addresses listed there,
+`172.28.18.101` (DEV) and `172.28.18.69` (PROD), belong to the Slice
+Inventory, not to the plugin. `functions/config.py` falls back to the DEV one,
+so `live` refuses to start without `BASE_URL`.
+
+Run the `up -d` command again, so the orchestrator container picks them up:
+
+```bash
+docker compose -f Docker/orchestrator.compose.yml up -d
+```
+
+Each cycle then sends `POST <BASE_URL>/sliceUE/attach` once per slice the RAG
+recommends, with the JSON body `knowledge/api/endpoint.json` describes: `imsi`,
+`sliceId`, and `usedDataRateUL` / `usedDataRateDL` in Mbps. The slice manager
+answers `200` when the UE is attached and `501` when not. The IMSI and slice
+ID are fixed in `functions/skill.py`, and have to exist on the slice manager's
+side: URLLC is `slice1` with IMSI `202031001004123`, eMBB is `slice2` with
+`202031001004122`. Every cycle sends them again, with that cycle's data rates.
+
+- `GET /status` shows under `rag.slice_manager` whether the slice manager's port
+  takes a connection from inside the container. Nothing is sent for this check.
+- The smoke test's `slice manager` line checks the same.
+- `GET /slice-requests` lists each request with the slice manager's status code
+  and answer. A refused or failed request ends that cycle's `rag` stage with
+  the error, and the next cycle tries again.
+
+`ORCH_SLICE_API=passthrough` doesn't reach the slice manager:
+`functions/slice_api.SliceAPI` ignores `BASE_URL` and posts to
+`https://postman-echo.com/post`, a public echo service. So does the RAG team's
+own stack (`Docker/stack.compose.yml`).
 
 ## If the RAG stage fails
 
@@ -245,10 +333,32 @@ docker compose -f Docker/orchestrator.compose.yml logs orchestrator
   `rag` stage.
 - **"LLM server not reachable"** - the ollama container is starting or stopped
   (`docker compose -f Docker/orchestrator.compose.yml ps`).
+- **`ConnectionError` or `HTTPError` for `/sliceUE/attach`** (with
+  `ORCH_SLICE_API=live`) - the slice manager didn't take the request;
+  `GET /slice-requests` has its answer, if there was one. `HTTPError: 501`
+  means it was reached but didn't attach the UE: check that it knows the slice
+  ID and IMSI from `functions/skill.py`. To see whether the VM reaches it at
+  all, run this on the VM:
+
+  ```bash
+  curl -sS --connect-timeout 5 -o /dev/null -w '%{http_code}\n' http://10.10.10.35:8080/
+  ```
+
+  A status code such as `200` or `404` means it does. `000` with `Failed to
+  connect` or `timed out` means a wrong address, or no route from the VM. If
+  the VM reaches it but the container
+  doesn't, a Docker network may be using the same addresses: Docker takes its
+  own from 172.17.x.x to 172.31.x.x. This lists them:
+
+  ```bash
+  docker network inspect $(docker network ls -q) --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}'
+  ```
 
 ## Good to know
 
 - The API has no authentication - keep the port reachable only through the VPN.
+  Docker opens published ports past `ufw`, so a `ufw` rule on the VM doesn't
+  close it.
 - The RAG chain consumes `GNN/outputs/jsonpredictions/*.json` every cycle, as it
   does in the Docker stack, so git shows changes in that folder while it runs.
 - The pipeline modules print to stdout; the orchestrator's own log is

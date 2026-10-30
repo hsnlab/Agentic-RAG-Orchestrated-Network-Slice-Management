@@ -20,7 +20,7 @@ from the traffic prediction and retrieved knowledge.
 """
 
 SOURCES = ("generator", "push", "pull")
-SLICE_API_MODES = ("mock", "passthrough")
+SLICE_API_MODES = ("mock", "live", "passthrough")
 
 
 @dataclass(frozen=True)
@@ -42,8 +42,10 @@ class Settings:
     lstm_checkpoint: Path
     vae_checkpoint: Path
     rag_enabled: bool
-    # "mock" records slice requests locally (the slice system isn't set up
-    # yet); "passthrough" leaves functions/slice_api.SliceAPI in charge.
+    # Where attach requests go: "mock" records them locally; "live" sends
+    # them to the slice manager at BASE_URL (read by functions/config.py);
+    # "passthrough" leaves functions/slice_api.SliceAPI in charge, which
+    # posts to a public echo service.
     slice_api: str
     user_query: str
     state_dir: Path
@@ -87,4 +89,10 @@ def load_settings() -> Settings:
         raise ValueError("ORCH_SOURCE=pull needs ORCH_PULL_URL - the endpoint to poll for flows")
     if settings.slice_api not in SLICE_API_MODES:
         raise ValueError(f"ORCH_SLICE_API must be one of {SLICE_API_MODES}, got {settings.slice_api!r}")
+    # functions/config.py falls back to the VITAL-5G Slice Inventory (DEV),
+    # but /sliceUE/attach is served by the testbed's local Slice Plugin.
+    if settings.slice_api == "live" and not env("BASE_URL"):
+        raise ValueError("ORCH_SLICE_API=live needs BASE_URL - the address of the testbed's slice "
+                         "manager (its local Slice Plugin, which serves /sliceUE/attach); on the "
+                         "OTE testbed BASE_URL=http://10.10.10.35:8080")
     return settings

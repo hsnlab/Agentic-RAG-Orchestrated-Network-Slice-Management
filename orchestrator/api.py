@@ -70,7 +70,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def history(limit: int = Query(20, ge=1, le=200)):
         return list(orch.history)[-limit:]
 
-    @app.get("/slice-requests", summary="Attach requests received by the stand-in slice API")
+    @app.get("/slice-requests", summary="Attach requests: recorded by the stand-in, or sent to the "
+                                        "slice manager with its answers (ORCH_SLICE_API=live)")
     def slice_requests(limit: int = Query(20, ge=1, le=500)):
         return orch.slice_api.recent(limit)
 
