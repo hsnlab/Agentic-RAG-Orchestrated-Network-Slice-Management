@@ -25,27 +25,38 @@ PREDICTIONS_DIR = ROOT / "GNN" / "outputs" / "jsonpredictions"
 
 
 class PredictionStage:
-    """GNN forecast (GNN/predict_fused.py) for every node active in the
-    newest window of buffered flows."""
+    """GNN forecast for every node active in the newest window of buffered
+    flows: GNN/predict_fused.py (ORCH_PREDICTOR=fused) or
+    GNN/predict_ahstgnn.py (ahstgnn). Both return the same result."""
 
     # Flows preprocessing may drop (duplicates, sparse rows) on top of the
     # model's window - predict_fused.py itself asks Influx for +100.
     MARGIN_FLOWS = 200
+    TRAIN_SCRIPTS = {"fused": "GNN/train_fused.py", "ahstgnn": "GNN/train_ahstgnn.py"}
 
     def __init__(self, settings: Settings):
         if not settings.model_path.exists():
             raise FileNotFoundError(f"No trained model at {settings.model_path} (ORCH_MODEL_PATH) - "
-                                    f"train one with GNN/train_fused.py")
+                                    f"train one with {self.TRAIN_SCRIPTS[settings.predictor]}")
         ckpt = torch.load(settings.model_path, map_location="cpu", weights_only=False)
+        kind = ckpt.get("predictor", "fused")
+        if kind != settings.predictor:
+            raise ValueError(f"{settings.model_path} is a {kind} checkpoint, but ORCH_PREDICTOR="
+                             f"{settings.predictor} - set ORCH_MODEL_PATH or ORCH_PREDICTOR to match")
         self.settings = settings
         self.window_size = int(ckpt["window_size"])
-        self.min_flows = self.window_size + self.MARGIN_FLOWS
+        # The fused model reads one window; AHSTGNN also the windows before it.
+        self.input_flows = int(ckpt.get("history_flows", self.window_size))
+        self.min_flows = self.input_flows + self.MARGIN_FLOWS
 
     def run(self, flows: pd.DataFrame) -> dict:
-        from predict_fused import predict
+        if self.settings.predictor == "ahstgnn":
+            from predict_ahstgnn import predict
+        else:
+            from predict_fused import predict
         # "Slice" is generator metadata, not a capture column - drop it so
         # the input looks exactly like a CSV export.
-        flows = flows.drop(columns=["Slice"], errors="ignore").tail(2 * self.window_size)
+        flows = flows.drop(columns=["Slice"], errors="ignore").tail(self.input_flows + self.window_size)
         return predict(save_path=str(self.settings.model_path),
                        lstm_checkpoint=str(self.settings.lstm_checkpoint), flows=flows)
 

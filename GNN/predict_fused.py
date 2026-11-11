@@ -458,6 +458,7 @@ def predict(
 
     window_size     = ckpt["window_size"]
     horizon_seconds  = ckpt["horizon_seconds"]
+    explicit_lstm    = lstm_checkpoint
     lstm_checkpoint  = lstm_checkpoint or ckpt["lstm_checkpoint"]
     lstm_lookback    = ckpt["lstm_lookback"]
     node_scaler      = ckpt["node_scaler"]
@@ -506,11 +507,16 @@ def predict(
         )
 
     # 2. Frozen LSTM, exact persisted Pn-pipeline calibration - no refit.
-    lstm_filename = Path(ckpt["lstm_checkpoint"]).name
-    local_lstm_path = gnn_config.OUTPUT_DIR / lstm_filename
-
-    # Ha a fájl nem létezik az OUTPUT_DIR-ben, fallbackként megpróbálhatja az eredeti változót is
-    target_lstm_path = str(local_lstm_path if local_lstm_path.exists() else lstm_checkpoint)
+    # An LSTM passed in (--lstm-checkpoint, ORCH_LSTM_CHECKPOINT) wins:
+    # every dataset's LSTM is named lstm_weights.pt (datasets.py), so the
+    # file of that name in OUTPUT_DIR may belong to another dataset. Without
+    # one, OUTPUT_DIR/<the stored file name>, else the stored path itself
+    # (absolute on the training machine).
+    local_lstm_path = gnn_config.OUTPUT_DIR / Path(ckpt["lstm_checkpoint"]).name
+    if explicit_lstm and Path(explicit_lstm).exists():
+        target_lstm_path = str(explicit_lstm)
+    else:
+        target_lstm_path = str(local_lstm_path if local_lstm_path.exists() else lstm_checkpoint)
 
     lstm_model = load_lstm(target_lstm_path, num_hidden=lstm_hidden, dropout=lstm_dropout)
     lstm_model.eval()

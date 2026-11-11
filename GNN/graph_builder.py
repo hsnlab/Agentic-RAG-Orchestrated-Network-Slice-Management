@@ -644,32 +644,41 @@ def split_window_pairs(df: pd.DataFrame, window_size: int,
             # than the 10%-wide val/test slices this dataset's flow count
             # currently supports - e.g. a live/growing Influx dataset that
             # hasn't accumulated as many flows as the CSV path yet. Rather
-            # than hard-failing the whole run, fall back to the same
-            # contiguous 80/10/10-by-pair-count split used when
-            # stride=None. This trades away the "overlapping windows"
-            # benefit ONLY for this run, on THIS dataset - it doesn't
-            # silently change window_size/horizon or otherwise touch
-            # anything about the requested training config, and a
-            # larger/denser dataset (e.g. once EngineFlow.py has written
-            # more flows) will naturally satisfy the purge math on a later
-            # run and go back to using the real overlapping split above
-            # without any code or flag changes.
+            # than hard-failing the whole run, fall back to a contiguous
+            # 80/10/10-by-pair-count split over windows that share no flow
+            # (features or target) with each other. Splitting the
+            # overlapping candidates themselves by count would put windows
+            # that share flows on both sides of a split boundary. This
+            # trades away the "overlapping windows" benefit ONLY for this
+            # run, on THIS dataset - it doesn't silently change
+            # window_size/horizon, and a larger/denser dataset (e.g. once
+            # EngineFlow.py has written more flows) will naturally satisfy
+            # the purge math on a later run and go back to using the real
+            # overlapping split above without any code or flag changes.
+            disjoint, last_end = [], -1
+            for k, (s, e) in enumerate(zip(starts, ends)):
+                if s >= last_end:
+                    disjoint.append(k)
+                    last_end = e
             print(
                 f"WARNING: purge gap ({purge} flows on each side of the "
                 f"80%/90% split points) left val or test with 0 windows "
                 f"(val={len(val_sel)}, test={len(test_sel)}) - this dataset "
                 f"({n} flows) is too small relative to window_size for an "
-                f"overlapping split at stride={step}. Falling back to the "
-                f"non-overlapping 80/10/10-by-pair-count split for this run "
-                f"(same as stride=None) instead of failing outright. To get "
-                f"real overlapping windows again: lower --window-size / "
+                f"overlapping split at stride={step}. Falling back to "
+                f"{len(disjoint)} of the {n_w} windows that share no flows, "
+                f"split 80/10/10 by count, instead of failing outright. To "
+                f"get real overlapping windows again: lower --window-size / "
                 f"--horizon-seconds, or let more data accumulate."
             )
-            train_end = int(n_w * 0.8)
-            val_end   = int(n_w * 0.9)
-            train_sel = list(range(0, train_end))
-            val_sel   = list(range(train_end, val_end))
-            test_sel  = list(range(val_end, n_w))
+            if len(disjoint) < 3:
+                raise ValueError("Not enough non-overlapping windows for train/val/test split.")
+            # At least one window each in val and test.
+            train_end = min(int(len(disjoint) * 0.8), len(disjoint) - 2)
+            val_end   = max(train_end + 1, min(int(len(disjoint) * 0.9), len(disjoint) - 1))
+            train_sel = disjoint[:train_end]
+            val_sel   = disjoint[train_end:val_end]
+            test_sel  = disjoint[val_end:]
 
     print(f"Train: {len(train_sel)} | Val: {len(val_sel)} | Test: {len(test_sel)}")
     return pairs, boundaries, (train_sel, val_sel, test_sel)

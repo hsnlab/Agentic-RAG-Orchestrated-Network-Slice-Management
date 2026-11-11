@@ -126,7 +126,15 @@ def load_from_csv(
     else:
         print("      No time_col specified - using original row order.")
 
-    series = np.clip(df[target_col].values.astype(np.float32), 0, None)
+    series = df[target_col].values.astype(np.float32)
+    # Without filter_outliers preprocess() keeps negative values, and log1p
+    # turns those below -1 into NaN (e.g. 2 flows with a negative duration
+    # in 5G-CGAD) - they would make every FCM centre NaN.
+    finite = np.isfinite(series)
+    if not finite.all():
+        print(f"      Dropping {int((~finite).sum())} non-finite values (negative before log1p)")
+        series = series[finite]
+    series = np.clip(series, 0, None)
     print(f"      Series length: {len(series)}  |  "
           f"Min: {series.min():.4f}  Max: {series.max():.4f}")
     return series

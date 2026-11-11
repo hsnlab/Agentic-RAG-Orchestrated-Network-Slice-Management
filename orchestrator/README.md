@@ -14,8 +14,9 @@ Every `ORCH_INTERVAL_SECONDS` one cycle:
 
 1. **Intake** - new flows from the configured source go into an in-memory buffer
    (no database to set up).
-2. **Prediction** - `GNN/predict_fused.py` forecasts the next horizon for every
-   node active in the newest window.
+2. **Prediction** - `GNN/predict_fused.py` (or `GNN/predict_ahstgnn.py`, see
+   [Other datasets and models](#other-datasets-and-models)) forecasts the next
+   horizon for every node active in the newest window.
 3. **Slice recommendation** - the RAG chain, run exactly as the RAG container
    runs it: `slice_classifier.py` labels each node URLLC/eMBB/Other,
    `slicefilter.py` drops "Other" and zero-valued ones, `functions/skill.py`
@@ -226,8 +227,9 @@ Environment variables, or lines in the project's `.env`:
 | `ORCH_FLOWS_PER_CYCLE` | `300` | Flows the generator adds per cycle |
 | `ORCH_WARMUP_FLOWS` | `0` | Flows generated before the first cycle; `0` = one prediction window |
 | `ORCH_BUFFER_MAX_FLOWS` | `20000` | Newest flows kept in memory |
-| `ORCH_MODEL_PATH` | `GNN/outputs/trained_fused_model.pt` | Trained GNN |
-| `ORCH_LSTM_CHECKPOINT` | `GNN/outputs/lstm_weights.pt` | LSTM weights the GNN uses |
+| `ORCH_PREDICTOR` | `fused` | `fused` (GNN+LSTM, `GNN/train_fused.py`) or `ahstgnn` (adapted AHSTGNN, `GNN/train_ahstgnn.py`; only predicts for the IPs it was trained on, reads `history_flows` flows per prediction). Both write the same prediction files for the RAG |
+| `ORCH_MODEL_PATH` | `GNN/outputs/trained_fused_model.pt` (`GNN/outputs/ahstgnn_model.pt` with `ahstgnn`) | Trained model |
+| `ORCH_LSTM_CHECKPOINT` | `GNN/outputs/lstm_weights.pt` | LSTM weights the fused GNN uses (ignored with `ahstgnn`) |
 | `ORCH_VAE_CHECKPOINT` | `Engine/vae_artifacts/vae_checkpoint.pt` | Generator model |
 | `ORCH_RAG_ENABLED` | `1` | `0` stops after prediction |
 | `ORCH_SLICE_API` | `mock` | `mock` records requests locally; `live` sends them to the slice manager at `BASE_URL`; `passthrough` uses `functions/slice_api.SliceAPI`, which posts to a public echo service |
@@ -236,6 +238,122 @@ Environment variables, or lines in the project's `.env`:
 | `ORCH_STATE_DIR` | `orchestrator/runs` | History, log, recorded slice requests |
 | `ORCH_HOST` / `ORCH_PORT` | `0.0.0.0` / `8000` | Where the API listens |
 | `OLLAMA_URL` / `OLLAMA_MODEL` | see `functions/config.py` | LLM server and model (with Docker, `OLLAMA_URL` is set to the ollama container) |
+
+## Other datasets and models
+
+By default the orchestrator runs the fused GNN+LSTM trained on VARIoT
+(`Engine/iot_flows.csv`). Any dataset in `GNN/datasets.py` can take its place,
+with either of two models:
+
+| `ORCH_PREDICTOR` | Model | Trained with | Needs an LSTM |
+|---|---|---|---|
+| `fused` | GNN+LSTM (ours) | `GNN/train_fused.py` | yes |
+| `ahstgnn` | AHSTGNN (Wang et al. 2023), adapted as in `GNN/benchmark_models.py` | `GNN/train_ahstgnn.py` | no |
+
+Both return the same prediction, so the RAG chain needs no change. The RAG
+reads the same per-IP files either way, with the same 7 fields and units.
+
+### The datasets
+
+| Name | CSV (repository root unless noted) | Window / horizon / stride |
+|---|---|---|
+| `variot` | `Engine/iot_flows.csv` | 1500 flows / 600 s / 250 |
+| `5g-cgad` | `benign_labeled.csv` | 60 flows / 20 s / 5 |
+| `5g-nidd` | `5g_nidd_benign.csv` (made by `GNN/prepare_5g_nidd.py` from the 5G-NIDD captures) | 60 flows / 20 s / 5 |
+
+`python datasets.py` (in `GNN/`) lists them with their LSTM commands. The CSVs
+are not in git; each machine that trains needs its own copy. To add a dataset,
+add an entry to `DATASETS` in `GNN/datasets.py`. It must be a CICFlowMeter
+export, in either column-naming scheme.
+
+### Training for a dataset
+
+Run these from `GNN/`, on the machine with the CSVs (training is not done on
+the VM). The examples use `5g-nidd`; for `5g-cgad` swap the name. For
+`variot`, the defaults (`GNN/outputs/lstm_weights.pt`,
+`trained_fused_model.pt`, `ahstgnn_model.pt`) are already that dataset.
+
+**Fused GNN+LSTM.** First export the dataset's flows after its filters (left-out
+captures, NAT duplicates):
+
+```bash
+python datasets.py export 5g-nidd outputs/5g-nidd/flows.csv
+```
+
+Train the LSTM on them:
+
+```bash
+python network_traffic_model.py --data outputs/5g-nidd/flows.csv --save-path outputs/5g-nidd/lstm_weights.pt
+```
+
+Then train the fused model, with the dataset's window settings from the table
+above (`train_fused.py` defaults to VARIoT's):
+
+```bash
+python train_fused.py --data-path outputs/5g-nidd/flows.csv --lstm-checkpoint outputs/5g-nidd/lstm_weights.pt --window-size 60 --horizon-seconds 20 --stride 5 --save-path outputs/5g-nidd/trained_fused_model.pt
+```
+
+**AHSTGNN.** One command. `--dataset` applies the dataset's filters and window
+settings:
+
+```bash
+python train_ahstgnn.py --dataset 5g-nidd --save-path outputs/5g-nidd/ahstgnn_model.pt
+```
+
+It prints the test MAE and how many flows each prediction reads (the newest
+window plus the windows before it: 160 flows for the 5G datasets, 6,500 for
+VARIoT).
+
+### Pointing the orchestrator at it
+
+Put the paths in the repository's `.env`. They are relative to the repository
+root. For the fused model:
+
+```
+ORCH_PREDICTOR=fused
+ORCH_MODEL_PATH=GNN/outputs/5g-nidd/trained_fused_model.pt
+ORCH_LSTM_CHECKPOINT=GNN/outputs/5g-nidd/lstm_weights.pt
+```
+
+For AHSTGNN:
+
+```
+ORCH_PREDICTOR=ahstgnn
+ORCH_MODEL_PATH=GNN/outputs/5g-nidd/ahstgnn_model.pt
+```
+
+With Docker the checkpoints are copied into the image, so rebuild after
+training (`up -d --build`). Then run the smoke test. It checks that the
+checkpoint matches `ORCH_PREDICTOR` and makes one prediction.
+
+### Where the flows come from
+
+The model has to see flows from the network it was trained on:
+
+- **`ORCH_SOURCE=generator` only fits VARIoT.** The VAE (`Engine/train_vae.py`)
+  is trained on `Engine/iot_flows.csv`, and generates those IoT devices'
+  traffic and IPs.
+  - A 5G model fed generated flows predicts on the wrong kind of traffic.
+  - AHSTGNN predicts nothing at all, because none of the generated IPs are
+    ones it was trained on.
+  - Retraining the VAE on another dataset means editing `train_vae.py`, whose
+    CSV and column names are hard-coded.
+- **With another dataset, use `push` or `pull`** (see
+  [Connecting the real data system later](#connecting-the-real-data-system-later)),
+  with flows from that network.
+
+### Differences between the two models
+
+- **AHSTGNN only predicts for the IPs it was trained on.** It learns one
+  embedding per node. Flows to or from other IPs are dropped before the
+  prediction, and `GET /predictions/latest` reports how many IPs that was
+  (`unknown_ips`). The fused model takes any IPs.
+- **AHSTGNN reads more flows per prediction.** The first cycle waits until the
+  buffer holds that many (`GET /status`, `buffer.needed_for_prediction`). Keep
+  `ORCH_BUFFER_MAX_FLOWS` above it: it is 6,700 with VARIoT, well under the
+  default 20,000.
+- **Neither model's slice label reaches the RAG.** `GNN/slice_classifier.py`
+  labels every prediction file, whichever model wrote it.
 
 ## API
 

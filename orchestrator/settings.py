@@ -20,6 +20,12 @@ from the traffic prediction and retrieved knowledge.
 """
 
 SOURCES = ("generator", "push", "pull")
+# The forecaster: "fused" (GNN/predict_fused.py, GNN+LSTM) or "ahstgnn"
+# (GNN/predict_ahstgnn.py, trained with GNN/train_ahstgnn.py). Both write
+# the same prediction files for the RAG.
+PREDICTORS = ("fused", "ahstgnn")
+DEFAULT_MODEL_PATHS = {"fused": "GNN/outputs/trained_fused_model.pt",
+                       "ahstgnn": "GNN/outputs/ahstgnn_model.pt"}
 SLICE_API_MODES = ("mock", "live", "passthrough")
 
 
@@ -38,6 +44,7 @@ class Settings:
     # prediction window right away.
     warmup_flows: int
     buffer_max_flows: int
+    predictor: str
     model_path: Path
     lstm_checkpoint: Path
     vae_checkpoint: Path
@@ -63,6 +70,9 @@ def _bool(value: str) -> bool:
 def load_settings() -> Settings:
     load_dotenv(ROOT / ".env")
     env = os.environ.get
+    predictor = env("ORCH_PREDICTOR", "fused").strip().lower()
+    if predictor not in PREDICTORS:
+        raise ValueError(f"ORCH_PREDICTOR must be one of {PREDICTORS}, got {predictor!r}")
 
     settings = Settings(
         host=env("ORCH_HOST", "0.0.0.0"),
@@ -74,7 +84,8 @@ def load_settings() -> Settings:
         flows_per_cycle=int(env("ORCH_FLOWS_PER_CYCLE", "300")),
         warmup_flows=int(env("ORCH_WARMUP_FLOWS", "0")),
         buffer_max_flows=int(env("ORCH_BUFFER_MAX_FLOWS", "20000")),
-        model_path=_path(env("ORCH_MODEL_PATH", "GNN/outputs/trained_fused_model.pt")),
+        predictor=predictor,
+        model_path=_path(env("ORCH_MODEL_PATH", DEFAULT_MODEL_PATHS[predictor])),
         lstm_checkpoint=_path(env("ORCH_LSTM_CHECKPOINT", "GNN/outputs/lstm_weights.pt")),
         vae_checkpoint=_path(env("ORCH_VAE_CHECKPOINT", "Engine/vae_artifacts/vae_checkpoint.pt")),
         rag_enabled=_bool(env("ORCH_RAG_ENABLED", "1")),

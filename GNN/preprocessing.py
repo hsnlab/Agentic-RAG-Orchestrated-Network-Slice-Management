@@ -342,6 +342,60 @@ def apply_log1p_target(df: pd.DataFrame,
     return df
 
 
+# CICFlowMeter writes two column naming schemes: the short one of iot_flows.csv
+# ("TotLen Fwd Pkts") and a long one ("Total Length of Fwd Packet", e.g. the
+# 5G-CGAD dataset). The pipeline's names are the short ones, except for the
+# four renamed in standardize_column_names.
+LONG_CICFLOWMETER_NAMES = {
+    "Total Fwd Packet": "Tot Fwd Pkts",
+    "Total Bwd packets": "Tot Bwd Pkts",
+    "Total Length of Fwd Packet": "TotLen Fwd Pkts",
+    "Total Length of Bwd Packet": "TotLen Bwd Pkts",
+    "Fwd Packet Length Max": "Fwd Pkt Len Max",
+    "Fwd Packet Length Min": "Fwd Pkt Len Min",
+    "Fwd Packet Length Mean": "Fwd Pkt Len Mean",
+    "Fwd Packet Length Std": "Fwd Pkt Len Std",
+    "Bwd Packet Length Max": "Bwd Pkt Len Max",
+    "Bwd Packet Length Min": "Bwd Pkt Len Min",
+    "Bwd Packet Length Mean": "Bwd Pkt Len Mean",
+    "Bwd Packet Length Std": "Bwd Pkt Len Std",
+    "Fwd IAT Total": "Fwd IAT Tot",
+    "Bwd IAT Total": "Bwd IAT Tot",
+    "Fwd Header Length": "Fwd Header Len",
+    "Bwd Header Length": "Bwd Header Len",
+    "Fwd Packets/s": "Fwd Pkts/s",
+    "Bwd Packets/s": "Bwd Pkts/s",
+    "Packet Length Min": "Pkt Len Min",
+    "Packet Length Max": "Pkt Len Max",
+    "Packet Length Mean": "Pkt Len Mean",
+    "Packet Length Std": "Pkt Len Std",
+    "Packet Length Variance": "Pkt Len Var",
+    "FIN Flag Count": "FIN Flag Cnt",
+    "SYN Flag Count": "SYN Flag Cnt",
+    "RST Flag Count": "RST Flag Cnt",
+    "PSH Flag Count": "PSH Flag Cnt",
+    "ACK Flag Count": "ACK Flag Cnt",
+    "URG Flag Count": "URG Flag Cnt",
+    "CWR Flag Count": "CWE Flag Count",  # sic: the short scheme's own spelling
+    "ECE Flag Count": "ECE Flag Cnt",
+    "Average Packet Size": "Pkt Size Avg",
+    "Fwd Segment Size Avg": "Fwd Seg Size Avg",
+    "Bwd Segment Size Avg": "Bwd Seg Size Avg",
+    "Fwd Bytes/Bulk Avg": "Fwd Byts/b Avg",
+    "Fwd Packet/Bulk Avg": "Fwd Pkts/b Avg",
+    "Fwd Bulk Rate Avg": "Fwd Blk Rate Avg",
+    "Bwd Bytes/Bulk Avg": "Bwd Byts/b Avg",
+    "Bwd Packet/Bulk Avg": "Bwd Pkts/b Avg",
+    "Bwd Bulk Rate Avg": "Bwd Blk Rate Avg",
+    "Subflow Fwd Packets": "Subflow Fwd Pkts",
+    "Subflow Fwd Bytes": "Subflow Fwd Byts",
+    "Subflow Bwd Packets": "Subflow Bwd Pkts",
+    "Subflow Bwd Bytes": "Subflow Bwd Byts",
+    "FWD Init Win Bytes": "Init Fwd Win Byts",
+    "Bwd Init Win Bytes": "Init Bwd Win Byts",
+}
+
+
 def standardize_column_names(df: pd.DataFrame) -> pd.DataFrame:
     """
     Rename common variations to the expected canonical names.
@@ -349,6 +403,7 @@ def standardize_column_names(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     df.columns = df.columns.str.strip()
     rename_map = {
+        **LONG_CICFLOWMETER_NAMES,
         "Flow Byts/s": "Flow Bytes/s",
         "Flow Pkts/s": "Flow Packets/s",
         "Src IP":      "Source IP",

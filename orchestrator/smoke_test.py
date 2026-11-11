@@ -124,12 +124,16 @@ class SmokeTest:
     def model_files(self):
         self.need("settings")
         s = self.ctx["settings"]
-        missing = [str(p) for p in (s.model_path, s.lstm_checkpoint, s.vae_checkpoint) if not p.exists()]
+        # AHSTGNN has no LSTM.
+        needed = (s.model_path, s.vae_checkpoint) + ((s.lstm_checkpoint,) if s.predictor == "fused" else ())
+        missing = [str(p) for p in needed if not p.exists()]
         if missing:
             raise FileNotFoundError(f"missing: {missing}")
         from .stages import PredictionStage
         self.ctx["prediction"] = PredictionStage(s)
-        return f"GNN, LSTM and VAE checkpoints present (GNN window {self.ctx['prediction'].window_size} flows)"
+        models = "GNN, LSTM" if s.predictor == "fused" else "AHSTGNN"
+        return (f"{models} and VAE checkpoints present (window {self.ctx['prediction'].window_size} "
+                f"flows, reads {self.ctx['prediction'].min_flows})")
 
     def generation(self):
         self.need("settings", "prediction")
