@@ -700,7 +700,8 @@ def train_two_stage(model, train_graphs, val_graphs, scaler, device=None, **trai
       2. train_slice_head: the slice head alone, on the frozen model.
 
     Why: training the slice head jointly cost ~20% regression accuracy
-    (served MAE 0.308 vs 0.254 without the slice loss, ablation_fusion.py).
+    (served MAE 0.308 vs 0.254 without the slice loss - the fusion
+    ablation, ablation_fusion.py in git history).
     The cross-entropy competed with the 7 regression losses, and early
     stopping on their average halted training ~100 epochs before the
     regression had converged. train_kwargs go to train_model (fused is

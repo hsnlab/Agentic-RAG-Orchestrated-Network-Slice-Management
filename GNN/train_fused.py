@@ -16,7 +16,8 @@ Training
 4. Train FusedGraphSAGEModel in two stages (train_gnn.train_two_stage):
    the GNN + fusion layer on the regression loss only, then the slice head
    alone on the frozen model - training both jointly cost ~20% regression
-   accuracy (ablation_fusion.py); --joint restores it. The LSTM is frozen
+   accuracy (the fusion ablation, ablation_fusion.py in git history);
+   --joint restores it. The LSTM is frozen
    throughout (see note below).
 
 Inference
@@ -272,7 +273,7 @@ if __name__ == "__main__":
     parser.add_argument("--joint", action="store_true",
                          help="Train the slice head jointly with the regression, as before "
                               "two-stage training. Costs ~20%% regression accuracy "
-                              "(ablation_fusion.py); kept for comparison.")
+                              "(the fusion ablation); kept for comparison.")
     parser.add_argument("--save-path", default=str(gnn_config.OUTPUT_DIR / "trained_fused_model.pt"),
                          help="Where to write the trained fused checkpoint "
                               "(default: gnn/output/trained_fused_model.pt).")
