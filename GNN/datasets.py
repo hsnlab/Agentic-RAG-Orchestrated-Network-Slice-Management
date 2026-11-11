@@ -45,6 +45,11 @@ class Dataset:
     ue_prefix: str | None = None
     # Values of the CSV's "Capture" column whose flows are dropped.
     exclude_captures: tuple = field(default=())
+    # Share of raw flows preprocessing keeps (duplicates, sparse rows,
+    # outliers go), a little under the worst 120-flow stretch of the test
+    # period. The orchestrator reads window / keep_ratio raw flows, so a
+    # window survives preprocessing.
+    keep_ratio: float = 0.9
 
     @property
     def filters_flows(self) -> bool:
@@ -134,6 +139,8 @@ DATASETS = {
             # coalesced segments (multiples of 1348 B, up to 10.8 kB), hence
             # load()'s per-capture packet bound instead of 1460.
             nat_ip="10.42.0.64", ue_prefix="10.45.",
+            # Many exact repeats (UERANSIM sessions): 42-60% kept, mean 52%.
+            keep_ratio=0.35,
         ),
         Dataset(
             name="5g-nidd",
@@ -154,6 +161,8 @@ DATASETS = {
             # with other UE addresses (10.155.7.x): kept, they'd be 60% of the
             # test split, all users never seen in training.
             exclude_captures=("SSH_BS1_nogtp", "SSH_BS2_nogtp"),
+            # 82-100% kept, mean 91%.
+            keep_ratio=0.75,
         ),
     ]
 }
@@ -164,6 +173,60 @@ def get(name: str) -> Dataset:
         return DATASETS[name]
     except KeyError:
         raise KeyError(f"unknown dataset {name!r} - one of {sorted(DATASETS)}") from None
+
+
+def training_windows(dataset: str | None = None, data_path: str | None = None,
+                     window_size: int | None = None, horizon_seconds: float | None = None,
+                     stride: int | None = None) -> dict:
+    """The windowed graphs a standalone model (train_ahstgnn.py,
+    train_mgae.py) trains on, no LSTM: a DATASETS entry's flows and
+    windowing, or a CSV (data_path, default gnn_config's) with
+    train_fused.py's windowing. Explicit window settings win. Returns a dict:
+    source, window_size, horizon_seconds, stride, train/val/test (graphs),
+    frames ((feature_df, target_df) per window, per split), ip_to_idx,
+    node/edge/target scalers."""
+    from fusion import load_canonical_df
+    from graph_builder import build_windowed_graphs_from_df, split_window_pairs
+
+    if dataset:
+        d = get(dataset)
+        df, _ = d.load()
+        defaults, source = (d.window_size, d.horizon_seconds, d.stride), f"dataset {d.name}"
+    else:
+        df = load_canonical_df(data_path, filter_outliers=True)
+        # Just the file name: the checkpoint stores it, and a full path
+        # would carry the training machine's folders.
+        defaults, source = (1500, 600.0, 250), Path(data_path or gnn_config.DATA_PATH).name
+    window_size = window_size or defaults[0]
+    horizon_seconds = horizon_seconds or defaults[1]
+    stride = stride or defaults[2]
+    print(f"=== {source}: window {window_size} flows, horizon {horizon_seconds:g} s, stride {stride}")
+
+    train_g, val_g, test_g, ip_to_idx, ns, es, ts = build_windowed_graphs_from_df(
+        df, window_size=window_size, horizon_seconds=horizon_seconds, stride=stride)
+    pairs, _, splits = split_window_pairs(df, window_size, horizon_seconds=horizon_seconds, stride=stride)
+    return dict(source=source, window_size=window_size, horizon_seconds=horizon_seconds, stride=stride,
+                train=train_g, val=val_g, test=test_g,
+                frames=tuple([pairs[k] for k in sel] for sel in splits),
+                ip_to_idx=ip_to_idx, node_scaler=ns, edge_scaler=es, target_scaler=ts)
+
+
+def model_dir(dataset: str | None):
+    """Where a dataset's trained models go - and where the orchestrator
+    looks for them (ORCH_DATASET): outputs/ for VARIoT (and gnn_config's
+    CSV), outputs/<dataset>/ for the others."""
+    return gnn_config.OUTPUT_DIR if dataset in (None, "variot") else gnn_config.OUTPUT_DIR / dataset
+
+
+def add_window_args(parser):
+    """The data and windowing options train_ahstgnn.py / train_mgae.py share."""
+    parser.add_argument("--dataset", choices=sorted(DATASETS), default=None,
+                        help="A datasets.py entry (its CSV, filters and windowing). "
+                             "Default: --data-path, or gnn_config's CSV.")
+    parser.add_argument("--data-path", default=None)
+    parser.add_argument("--window-size", type=int, default=None, help="default: the dataset's, else 1500")
+    parser.add_argument("--horizon-seconds", type=float, default=None, help="default: the dataset's, else 600")
+    parser.add_argument("--stride", type=int, default=None, help="default: the dataset's, else 250")
 
 
 def lstm_commands(dataset: Dataset, lstm_checkpoint) -> str:

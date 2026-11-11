@@ -32,7 +32,7 @@ import benchmark_models as bm
 import gnn_config
 from fusion import load_canonical_df
 from graph_builder import window_to_graph, inverse_target_scaler
-from predict_fused import CLAMP_BOUNDS, _target_meta, check_input_ranges, split_predictions
+from predict_fused import check_input_ranges, format_result, split_predictions
 from preprocessing import preprocess_df
 from train_gnn import get_device
 
@@ -97,37 +97,13 @@ def predict(data_path: str = None, save_path: str = str(DEFAULT_SAVE_PATH),
 
     pred_scaled = bm.ahstgnn_forward(model, steps, torch.tensor([len(steps) - 1]), device)[0].cpu()
     pred_real = inverse_target_scaler(pred_scaled, ts, apply_expm1=True)
-    for i, col in enumerate(target_cols):  # same clamps as predict_fused.py
-        lo, hi = CLAMP_BOUNDS.get(col, (0.0, None))
-        if hi is not None:
-            pred_real[:, i].clamp_(lo, hi)
-        else:
-            pred_real[:, i].clamp_(min=lo)
-
-    idx_to_ip = {v: k for k, v in ip_to_idx.items()}
-    metas = [_target_meta(col) for col in target_cols]
-    predictions = []
-    for node_idx in np.nonzero(newest.train_mask.cpu().numpy())[0]:
-        entry = {"ip": idx_to_ip[int(node_idx)]}
-        for i, meta in enumerate(metas):
-            entry[meta["key"]] = float(pred_real[node_idx, i])
-        predictions.append(entry)
-
-    print(f"\nAHSTGNN: predicted the next {horizon_seconds:g} seconds of "
-          f"{', '.join(m['key'] for m in metas)} for {len(predictions)} nodes "
-          f"({len(steps)} windows of history).")
-    return {
-        "horizon_seconds": horizon_seconds,
-        "window_size": window_size,
-        "targets": {m["key"]: {"source_column": col, "unit": m["unit"], "description": m["description"]}
-                    for col, m in zip(target_cols, metas)},
-        "predictions": predictions,
-        "input_warnings": input_warnings,
-        # Not in the RAG's files (split_predictions writes only the keys above).
-        "predictor": "ahstgnn",
-        "history_windows": len(steps),
-        "unknown_ips": len(unknown_ips),
-    }
+    result = format_result(pred_real, np.nonzero(newest.train_mask.cpu().numpy())[0],
+                           {v: k for k, v in ip_to_idx.items()}, target_cols, horizon_seconds,
+                           window_size, input_warnings,
+                           predictor="ahstgnn", history_windows=len(steps), unknown_ips=len(unknown_ips))
+    print(f"\nAHSTGNN: predicted the next {horizon_seconds:g} seconds for "
+          f"{len(result['predictions'])} nodes ({len(steps)} windows of history).")
+    return result
 
 
 if __name__ == "__main__":

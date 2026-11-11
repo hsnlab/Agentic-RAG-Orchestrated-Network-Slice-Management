@@ -118,34 +118,47 @@ class SmokeTest:
     def settings(self):
         s = dataclasses.replace(load_settings(), state_dir=self.state_dir)
         self.ctx["settings"] = s
-        return (f"source={s.source}, RAG {'on' if s.rag_enabled else 'off'}, "
-                f"slice API={s.slice_api}")
+        detail = (f"predictor={s.predictor}, dataset={s.dataset}, source={s.source}, "
+                  f"RAG {'on' if s.rag_enabled else 'off'}, slice API={s.slice_api}")
+        from .settings import GENERATOR_DATASET
+        if s.source == "generator" and s.dataset != GENERATOR_DATASET:
+            return Warn(f"{detail} - the generator makes {GENERATOR_DATASET} traffic, not "
+                        f"{s.dataset}'s; ORCH_SOURCE=replay (the default for {s.dataset}), "
+                        f"push or pull feed it that network's flows")
+        return detail
 
     def model_files(self):
         self.need("settings")
         s = self.ctx["settings"]
-        # AHSTGNN has no LSTM.
+        # Only the fused model has an LSTM.
         needed = (s.model_path, s.vae_checkpoint) + ((s.lstm_checkpoint,) if s.predictor == "fused" else ())
         missing = [str(p) for p in needed if not p.exists()]
-        if missing:
-            raise FileNotFoundError(f"missing: {missing}")
         from .stages import PredictionStage
+        if missing:
+            hint = f" - {PredictionStage.train_hint(s)}" if str(s.model_path) in missing else ""
+            raise FileNotFoundError(f"missing: {missing}{hint}")
         self.ctx["prediction"] = PredictionStage(s)
-        models = "GNN, LSTM" if s.predictor == "fused" else "AHSTGNN"
+        models = {"fused": "GNN, LSTM", "ahstgnn": "AHSTGNN", "mgae": "NetFlow MGAE"}[s.predictor]
         return (f"{models} and VAE checkpoints present (window {self.ctx['prediction'].window_size} "
                 f"flows, reads {self.ctx['prediction'].min_flows})")
 
     def generation(self):
         self.need("settings", "prediction")
         from .api import _missing_columns
-        from .sources import GeneratorSource
+        from .sources import GeneratorSource, ReplaySource
+        s = self.ctx["settings"]
+        # The replay when it is the source; the generator for every other
+        # source (push and pull have no flows of their own to test with).
+        source = ReplaySource(s) if s.source == "replay" else GeneratorSource(s)
         n = self.ctx["prediction"].min_flows
-        flows = GeneratorSource(self.ctx["settings"]).fetch(n)
+        flows = source.fetch(n)
         missing = _missing_columns(flows)
         if len(flows) != n or missing:
             raise ValueError(f"{len(flows)} of {n} flows, missing columns {missing}")
         self.ctx["flows"] = flows
-        return f"{n} flows from {flows['Src IP'].nunique()} source IPs"
+        ip = "Src IP" if "Src IP" in flows else "Source IP"
+        origin = f"replayed from {source.label}" if source.name == "replay" else "generated"
+        return f"{n} flows {origin}, from {flows[ip].nunique()} source IPs"
 
     def prediction(self):
         self.need("prediction", "flows")
@@ -211,6 +224,11 @@ class SmokeTest:
         with preserved(PREDICTIONS_DIR):
             summary = rag.run(self.ctx["result"])
         recs = summary["recommendations"]
+        if not recs and summary["kept_after_filter"] == 0 and summary["predicted_nodes"]:
+            # The chain ran; the classifier just found no URLLC/eMBB node
+            # worth a slice in these flows (common in short 5G windows).
+            return Warn(f"classified {summary['classified']}, none left after slicefilter - so no "
+                        f"slice request this time; retrieval, LLM and slice request NOT exercised")
         if not recs:
             raise RuntimeError(f"no slice request made: {summary['kept_after_filter']} of "
                                f"{summary['predicted_nodes']} nodes left after slicefilter "
@@ -261,7 +279,10 @@ class SmokeTest:
             preds = requests.get(f"{base}/predictions/latest", timeout=10)
             if preds.status_code != 200 or not preds.json()["predictions"]:
                 raise RuntimeError(f"GET /predictions/latest -> {preds.status_code}")
-            records = self.ctx["flows"].head(2).drop(columns=["Timestamp", "Slice"]).to_dict(orient="records")
+            # Replayed captures can hold inf/NaN, which JSON can't carry.
+            records = (self.ctx["flows"].head(2).drop(columns=["Timestamp", "Slice"], errors="ignore")
+                       .replace([float("inf"), float("-inf")], float("nan")).astype(object)
+                       .where(lambda f: f.notna(), None).to_dict(orient="records"))
             ok = requests.post(f"{base}/flows", json=records, timeout=10).status_code
             bad = requests.post(f"{base}/flows", json=[{"Src IP": "10.0.0.1"}], timeout=10).status_code
             if (ok, bad) != (200, 422):

@@ -668,6 +668,37 @@ def predict(
           f"{' + slice recommendation' if slice_ready else ''} for {len(predictions)} nodes.")
     return result
 
+def format_result(pred_real, node_indices, idx_to_ip, target_cols, horizon_seconds, window_size,
+                  input_warnings, **extra):
+    """predict()'s result for another predictor (predict_ahstgnn.py,
+    predict_mgae.py): real-unit predictions (n_nodes, n_targets) clamped
+    as above, one entry per node in node_indices, the same keys and target
+    metadata. extra keys go at the end (split_predictions leaves them out of
+    the RAG's files)."""
+    for i, col in enumerate(target_cols):
+        lo, hi = CLAMP_BOUNDS.get(col, (0.0, None))
+        if hi is not None:
+            pred_real[:, i].clamp_(lo, hi)
+        else:
+            pred_real[:, i].clamp_(min=lo)
+    metas = [_target_meta(col) for col in target_cols]
+    predictions = []
+    for node_idx in node_indices:
+        entry = {"ip": idx_to_ip[int(node_idx)]}
+        for i, meta in enumerate(metas):
+            entry[meta["key"]] = float(pred_real[node_idx, i])
+        predictions.append(entry)
+    return {
+        "horizon_seconds": horizon_seconds,
+        "window_size": window_size,
+        "targets": {m["key"]: {"source_column": col, "unit": m["unit"], "description": m["description"]}
+                    for col, m in zip(target_cols, metas)},
+        "predictions": predictions,
+        "input_warnings": input_warnings,
+        **extra,
+    }
+
+
 def split_predictions(result, output_dir):
 
     output_dir = Path(output_dir)

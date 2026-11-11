@@ -267,26 +267,37 @@ def train_ahstgnn(ctx, seed, max_epochs=None):
 MGAE_EDGE_TYPES = [("ip", "src", "conn"), ("ip", "dst", "conn"),
                    ("port", "sport", "conn"), ("port", "dport", "conn")]
 MGAE_N_PORTS = 3  # preprocessing.categorize_port's categories
+MGAE_NOT_FEATURES = ("Source IP", "Destination IP", "Timestamp", "Slice", "Source Port",
+                     "Destination Port")
 
 
-def _mgae_graph(g, feat, tgt, ip_to_idx):
+def mgae_columns(feat):
+    """(numeric, protocol one-hot) columns of a connection node's features.
+    The one-hots depend on which protocols the data has, so a saved model
+    keeps its training columns (predict_mgae.py reindexes to them)."""
+    proto = [c for c in feat.columns if c.startswith("Protocol_")]
+    numeric = [c for c in feat.columns if c not in proto and c not in MGAE_NOT_FEATURES]
+    return numeric, proto
+
+
+def _mgae_graph(g, feat, tgt, ip_to_idx, columns=None):
     """One window's heterogeneous graph; the targets, masks and next-horizon
-    IP pairs ride along on the IP nodes."""
+    IP pairs ride along on the IP nodes. columns: mgae_columns() of the
+    training data (default: this window's)."""
     h = HeteroData()
     n = g.num_nodes
-    proto = [c for c in feat.columns if c.startswith("Protocol_")]
-    numeric = [c for c in feat.columns if c not in proto and c not in
-               ("Source IP", "Destination IP", "Timestamp", "Slice", "Source Port", "Destination Port")]
-    x = feat[numeric].to_numpy(np.float32)
+    numeric, proto = columns or mgae_columns(feat)
+    x = feat.reindex(columns=numeric, fill_value=0).to_numpy(np.float32)
     x = x / np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-12)
-    h["conn"].x = torch.from_numpy(np.hstack([x, feat[proto].to_numpy(np.float32)]))
+    onehot = feat.reindex(columns=proto, fill_value=0).to_numpy(np.float32)
+    h["conn"].x = torch.from_numpy(np.hstack([x, onehot]))
     h["ip"].x = torch.ones(n, 1)
     h["port"].x = torch.ones(MGAE_N_PORTS, 1)
     conn = torch.arange(len(feat))
     ends = {"src": feat["Source IP"].map(ip_to_idx), "dst": feat["Destination IP"].map(ip_to_idx),
             "sport": feat["Source Port"], "dport": feat["Destination Port"]}
     for s, rel, d in MGAE_EDGE_TYPES:
-        e = torch.stack([torch.as_tensor(ends[rel].to_numpy(), dtype=torch.long), conn])
+        e = torch.stack([torch.from_numpy(ends[rel].to_numpy(dtype=np.int64, copy=True)), conn])
         h[s, rel, d].edge_index = e
         h[d, f"rev_{rel}", s].edge_index = e.flip(0)
 
@@ -345,33 +356,39 @@ def _negative_pairs(pos, batch, ptr):
     return torch.stack([pos[0], other])
 
 
-def train_mgae(ctx, seed, epochs=75, batch_size=64, accumulate=2, alpha=0.5):
-    """Returns (pred_reg, pred_served) for the test windows, log1p."""
-    if "mgae" not in ctx.cache:
-        ctx.cache["mgae"] = [[_mgae_graph(g, feat, tgt, ctx.ip_to_idx) for g, (feat, tgt) in zip(gs, fs)]
-                             for gs, fs in zip((ctx.train_g, ctx.val_g, ctx.test_g), ctx.frames)]
-    train_h, val_h, test_h = ctx.cache["mgae"]
+def mgae_graphs(graphs, frames, ip_to_idx, columns=None):
+    return [_mgae_graph(g, feat, tgt, ip_to_idx, columns) for g, (feat, tgt) in zip(graphs, frames)]
+
+
+@torch.no_grad()
+def mgae_predict(model, graphs, mask_name, device, batch_size=64):
+    """Predictions (target-scaler space) of the IP nodes in each graph's
+    mask_name mask, concatenated in graph order."""
+    model.eval()
+    out = []
+    for b in DataLoader(graphs, batch_size=batch_size):
+        b = b.to(device)
+        out.append(model(b)[0][b["ip"][mask_name]])
+    return torch.cat(out)
+
+
+def fit_mgae(train_h, val_h, seed, device, epochs=75, batch_size=64, accumulate=2, alpha=0.5):
+    """Trains on train_h; keeps the epoch with the best validation MAE.
+    Returns (model, best val MAE scaled)."""
     seed_everything(seed)
-    dev = ctx.device
+    dev = device
     model = MaskedGraphAutoencoder(train_h[0]["conn"].x.shape[1], train_h[0].metadata()).to(dev)
     opt = torch.optim.Adam(model.parameters(), lr=1e-3)
     loader = DataLoader(train_h, batch_size=batch_size, shuffle=True)
 
-    @torch.no_grad()
     def predict(graphs, mask_name):
-        model.eval()
-        out = []
-        for b in DataLoader(graphs, batch_size=batch_size):
-            b = b.to(dev)
-            out.append(model(b)[0][b["ip"][mask_name]])
-        return torch.cat(out)
+        return mgae_predict(model, graphs, mask_name, dev, batch_size)
 
     val_y = torch.cat([h["ip"].y[h["ip"].reg_mask] for h in val_h]).to(dev)
-    print(f"NetFlow MGAE: {len(train_h)} train / {len(val_h)} val windows, "
-          f"{min(epochs, ctx.epochs)} epochs", flush=True)
+    print(f"NetFlow MGAE: {len(train_h)} train / {len(val_h)} val windows, {epochs} epochs", flush=True)
     t0 = time.time()
     best, best_state = float("inf"), None
-    for epoch in range(min(epochs, ctx.epochs)):
+    for epoch in range(epochs):
         model.train()
         opt.zero_grad()
         for step, b in enumerate(loader, 1):
@@ -395,5 +412,17 @@ def train_mgae(ctx, seed, epochs=75, batch_size=64, accumulate=2, alpha=0.5):
         _progress("NetFlow MGAE", epoch, mae, best, None, t0)
     print(f"NetFlow MGAE: best val MAE (scaled) {best:.4f} over {epoch + 1} epochs")
     model.load_state_dict(best_state)
-    return (to_log1p(predict(test_h, "reg_mask"), ctx.scaler),
-            to_log1p(predict(test_h, "served_mask"), ctx.scaler))
+    model.eval()
+    return model, best
+
+
+def train_mgae(ctx, seed, epochs=75, batch_size=64, accumulate=2, alpha=0.5):
+    """Returns (pred_reg, pred_served) for the test windows, log1p."""
+    if "mgae" not in ctx.cache:
+        ctx.cache["mgae"] = [mgae_graphs(gs, fs, ctx.ip_to_idx)
+                             for gs, fs in zip((ctx.train_g, ctx.val_g, ctx.test_g), ctx.frames)]
+    train_h, val_h, test_h = ctx.cache["mgae"]
+    model, _ = fit_mgae(train_h, val_h, seed, ctx.device, min(epochs, ctx.epochs), batch_size,
+                        accumulate, alpha)
+    return (to_log1p(mgae_predict(model, test_h, "reg_mask", ctx.device, batch_size), ctx.scaler),
+            to_log1p(mgae_predict(model, test_h, "served_mask", ctx.device, batch_size), ctx.scaler))

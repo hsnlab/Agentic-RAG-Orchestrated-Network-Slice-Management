@@ -5,6 +5,7 @@ container runs it (Docker/rag.entrypoint.sh) - without changing it.
 """
 
 import json
+import math
 import os
 import subprocess
 import sys
@@ -26,18 +27,29 @@ PREDICTIONS_DIR = ROOT / "GNN" / "outputs" / "jsonpredictions"
 
 class PredictionStage:
     """GNN forecast for every node active in the newest window of buffered
-    flows: GNN/predict_fused.py (ORCH_PREDICTOR=fused) or
-    GNN/predict_ahstgnn.py (ahstgnn). Both return the same result."""
+    flows: GNN/predict_fused.py (ORCH_PREDICTOR=fused), GNN/predict_ahstgnn.py
+    (ahstgnn) or GNN/predict_mgae.py (mgae). All return the same result."""
 
-    # Flows preprocessing may drop (duplicates, sparse rows) on top of the
-    # model's window - predict_fused.py itself asks Influx for +100.
+    # Preprocessing drops flows (duplicates, sparse rows, outliers) - how
+    # many depends on the capture: the dataset's keep_ratio (GNN/datasets.py)
+    # scales the read up, and this margin goes on top.
     MARGIN_FLOWS = 200
-    TRAIN_SCRIPTS = {"fused": "GNN/train_fused.py", "ahstgnn": "GNN/train_ahstgnn.py"}
+    # For a CSV that isn't a known dataset (ORCH_REPLAY_CSV): cautious.
+    UNKNOWN_KEEP_RATIO = 0.5
+
+    @staticmethod
+    def train_hint(settings: Settings) -> str:
+        """How to make the model file this predictor and dataset need."""
+        if settings.predictor == "fused":
+            return ("train it with GNN/train_fused.py - see orchestrator/README.md, "
+                    "'Training for a dataset'")
+        flag = "" if settings.dataset == "variot" else f" --dataset {settings.dataset}"
+        return f"train it with: cd GNN && python train_{settings.predictor}.py{flag}"
 
     def __init__(self, settings: Settings):
         if not settings.model_path.exists():
-            raise FileNotFoundError(f"No trained model at {settings.model_path} (ORCH_MODEL_PATH) - "
-                                    f"train one with {self.TRAIN_SCRIPTS[settings.predictor]}")
+            raise FileNotFoundError(f"No {settings.predictor} model for {settings.dataset} at "
+                                    f"{settings.model_path} - {self.train_hint(settings)}")
         ckpt = torch.load(settings.model_path, map_location="cpu", weights_only=False)
         kind = ckpt.get("predictor", "fused")
         if kind != settings.predictor:
@@ -45,18 +57,27 @@ class PredictionStage:
                              f"{settings.predictor} - set ORCH_MODEL_PATH or ORCH_PREDICTOR to match")
         self.settings = settings
         self.window_size = int(ckpt["window_size"])
-        # The fused model reads one window; AHSTGNN also the windows before it.
+        # The fused model and the MGAE read one window; AHSTGNN also the
+        # windows before it. That many must survive preprocessing.
         self.input_flows = int(ckpt.get("history_flows", self.window_size))
-        self.min_flows = self.input_flows + self.MARGIN_FLOWS
+        import datasets
+        known = datasets.DATASETS.get(settings.dataset)
+        self.keep_ratio = (known.keep_ratio if known and not settings.replay_csv
+                           else self.UNKNOWN_KEEP_RATIO)
+        # Raw flows to hand the predictor (and to wait for before the first cycle).
+        self.min_flows = math.ceil(self.input_flows / self.keep_ratio) + self.MARGIN_FLOWS
 
     def run(self, flows: pd.DataFrame) -> dict:
         if self.settings.predictor == "ahstgnn":
             from predict_ahstgnn import predict
+        elif self.settings.predictor == "mgae":
+            from predict_mgae import predict
         else:
             from predict_fused import predict
         # "Slice" is generator metadata, not a capture column - drop it so
         # the input looks exactly like a CSV export.
-        flows = flows.drop(columns=["Slice"], errors="ignore").tail(self.input_flows + self.window_size)
+        flows = flows.drop(columns=["Slice"], errors="ignore").tail(
+            max(self.min_flows, self.input_flows + self.window_size))
         return predict(save_path=str(self.settings.model_path),
                        lstm_checkpoint=str(self.settings.lstm_checkpoint), flows=flows)
 

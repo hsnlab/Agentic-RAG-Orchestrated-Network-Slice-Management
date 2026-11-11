@@ -10,6 +10,10 @@
 .env
 # Datasets and outputs: the generator runs from the VAE checkpoint, not CSVs.
 **/*.csv
+# Except the 5G datasets the replay source streams (ORCH_SOURCE=replay, the
+# default for ORCH_DATASET=5g-nidd / 5g-cgad): 9 MB and 5 MB.
+!5g_nidd_benign.csv
+!benign_labeled.csv
 **/*.ipynb
 # Rebuilt inside the image from knowledge/.
 chroma_db/

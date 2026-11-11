@@ -111,6 +111,7 @@ def run_fused_training(
                                       # and ablation_consistency.py for why 0.1.
     two_stage: bool = True,  # False = slice head trained jointly (the old behaviour)
     save_path: str = str(gnn_config.OUTPUT_DIR / "trained_fused_model.pt"),
+    pkt_len_max: float | None = None,  # the capture's largest packet; None = 1460 B
 ):
     device = get_device()
 
@@ -137,6 +138,14 @@ def run_fused_training(
             lstm_model=lstm_model, lstm_series=series, lstm_lookback=lstm_lookback,
             lstm_device=device, horizon_seconds=horizon_seconds, stride=stride,
         )
+
+    # The consistency constraints bound packet lengths by the flow meter's
+    # largest packet (train_gnn.consistency_gaps reads it off the target
+    # scaler, as benchmark.run sets it). 1460 B unless the capture has larger
+    # ones, e.g. 5G-CGAD's coalesced NAT segments.
+    if pkt_len_max:
+        target_scaler.pkt_len_max = float(pkt_len_max)
+        print(f"Consistency constraints: packets up to {pkt_len_max:g} B")
 
     ctx_dim = train_graphs[0].context.shape[1]
     out_channels = train_graphs[0].y.shape[1]  # len(TARGET_COLS)
@@ -277,6 +286,10 @@ if __name__ == "__main__":
     parser.add_argument("--save-path", default=str(gnn_config.OUTPUT_DIR / "trained_fused_model.pt"),
                          help="Where to write the trained fused checkpoint "
                               "(default: gnn/output/trained_fused_model.pt).")
+    parser.add_argument("--pkt-len-max", type=float, default=None,
+                        help="Largest packet (bytes) the consistency constraints allow; default "
+                             "1460. Captures with larger packets need theirs - `python datasets.py` "
+                             "prints it per dataset (5G-CGAD's coalesced NAT segments).")
     args = parser.parse_args()
 
     run_fused_training(
@@ -302,4 +315,5 @@ if __name__ == "__main__":
         consistency_weight = args.consistency_weight,
         two_stage        = not args.joint,
         save_path        = args.save_path,
+        pkt_len_max      = args.pkt_len_max,
     )
