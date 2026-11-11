@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 from .flow_buffer import FlowBuffer
 from .mock_slice_api import RecordingSliceAPI
-from .settings import Settings
+from .settings import GENERATOR_DATASET, Settings
 from .slice_manager import SliceManagerAPI
 from .sources import make_source
 from .stages import PredictionStage, RagStage
@@ -63,6 +63,15 @@ class Orchestrator:
 
     def start(self):
         self.started_at = _now()
+        log.info("Predictor %s, trained on %s (%s)", self.settings.predictor, self.settings.dataset,
+                 self.settings.model_path)
+        if self.source.name == "generator" and self.settings.dataset != GENERATOR_DATASET:
+            log.warning("ORCH_SOURCE=generator replays %s traffic, but the model was trained on %s - "
+                        "its predictions won't mean much; feed it that network's flows "
+                        "(ORCH_SOURCE=replay, push or pull)", GENERATOR_DATASET, self.settings.dataset)
+        if self.source.name == "replay":
+            log.info("Replaying %s from flow %d of %d", self.source.label, self.source.start,
+                     len(self.source.flows))
         if self.settings.slice_api == "live":
             log.info("Attach requests go to the slice manager at %s", self.slice_api.url)
         self._thread = threading.Thread(target=self._loop, name="orchestrator-loop", daemon=True)
@@ -99,13 +108,14 @@ class Orchestrator:
 
     def _warm_up(self):
         """Generate one prediction window up front, so the first cycle
-        doesn't wait several intervals for flows. Other sources start empty."""
-        if self.source.name != "generator":
+        doesn't wait several intervals for flows - from the generator or the
+        replay. Other sources start empty."""
+        if self.source.name not in ("generator", "replay"):
             return
         n = self.settings.warmup_flows or self.prediction.min_flows
         try:
             self.buffer.append(self.source.fetch(n))
-            log.info("Warm-up: generated %d flows", n)
+            log.info("Warm-up: %d flows from the %s", n, self.source.name)
         except Exception:
             log.exception("Warm-up generation failed - cycles will fill the buffer instead")
 
@@ -193,7 +203,9 @@ class Orchestrator:
                        "max_flows": self.buffer.max_flows,
                        "total_received": self.buffer.total_received,
                        "needed_for_prediction": self.prediction.min_flows},
-            "model": {"path": str(self.settings.model_path), "window_size": self.prediction.window_size},
+            "model": {"predictor": self.settings.predictor, "dataset": self.settings.dataset,
+                      "path": str(self.settings.model_path),
+                      "window_size": self.prediction.window_size},
             "rag": {"enabled": self.settings.rag_enabled,
                     "slice_api": self.settings.slice_api,
                     "llm": self.rag.llm_status() if self.settings.rag_enabled else None,

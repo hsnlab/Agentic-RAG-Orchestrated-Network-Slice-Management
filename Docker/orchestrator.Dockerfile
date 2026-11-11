@@ -65,6 +65,10 @@ ENV HF_HUB_OFFLINE=1 \
 COPY GNN/ /app/GNN/
 COPY Engine/ /app/Engine/
 COPY orchestrator/ /app/orchestrator/
+# The 5G datasets' flows, for ORCH_SOURCE=replay (GNN/datasets.py reads them
+# from the repo root). VARIoT's CSV isn't in git - its traffic comes from the
+# generator.
+COPY 5g_nidd_benign.csv benign_labeled.csv /app/
 
 COPY Docker/orchestrator.entrypoint.sh /app/entrypoint.sh
 # Strip CRLF in case the script was checked out on Windows.

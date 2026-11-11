@@ -297,8 +297,8 @@ def variance_hull(pkt_len_max=PKT_LEN_MAX_BYTES, kappa=CONSISTENCY_KAPPA):
 
 
 def consistency_gaps(pred, scaler,
-                     pkt_len_max=PKT_LEN_MAX_BYTES,
-                     flow_timeout=FLOW_TIMEOUT_US,
+                     pkt_len_max=None,
+                     flow_timeout=None,
                      kappa=CONSISTENCY_KAPPA):
     """
     Gaps g of the constraints every real target vector satisfies, with u
@@ -351,7 +351,16 @@ def consistency_gaps(pred, scaler,
     target StandardScaler from graph_builder.fit_target_scaler. C1a is
     convex in pred and the other gaps affine, so the squared-hinge penalty
     is convex in it.
+
+    pkt_len_max / flow_timeout default to the scaler's own (a capture whose
+    flow meter differs, e.g. one that coalesces segments, sets them on the
+    target scaler of its data - see benchmark.run), else PKT_LEN_MAX_BYTES /
+    FLOW_TIMEOUT_US.
     """
+    if pkt_len_max is None:
+        pkt_len_max = getattr(scaler, "pkt_len_max", PKT_LEN_MAX_BYTES)
+    if flow_timeout is None:
+        flow_timeout = getattr(scaler, "flow_timeout_us", FLOW_TIMEOUT_US)
     mean  = torch.as_tensor(scaler.mean_,  dtype=pred.dtype, device=pred.device)
     scale = torch.as_tensor(scaler.scale_, dtype=pred.dtype, device=pred.device)
     u = pred * scale + mean  # log1p space, same as the unscaled targets
@@ -691,7 +700,8 @@ def train_two_stage(model, train_graphs, val_graphs, scaler, device=None, **trai
       2. train_slice_head: the slice head alone, on the frozen model.
 
     Why: training the slice head jointly cost ~20% regression accuracy
-    (served MAE 0.308 vs 0.254 without the slice loss, ablation_fusion.py).
+    (served MAE 0.308 vs 0.254 without the slice loss - the fusion
+    ablation, ablation_fusion.py in git history).
     The cross-entropy competed with the 7 regression losses, and early
     stopping on their average halted training ~100 epochs before the
     regression had converged. train_kwargs go to train_model (fused is

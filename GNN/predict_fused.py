@@ -458,6 +458,7 @@ def predict(
 
     window_size     = ckpt["window_size"]
     horizon_seconds  = ckpt["horizon_seconds"]
+    explicit_lstm    = lstm_checkpoint
     lstm_checkpoint  = lstm_checkpoint or ckpt["lstm_checkpoint"]
     lstm_lookback    = ckpt["lstm_lookback"]
     node_scaler      = ckpt["node_scaler"]
@@ -506,11 +507,16 @@ def predict(
         )
 
     # 2. Frozen LSTM, exact persisted Pn-pipeline calibration - no refit.
-    lstm_filename = Path(ckpt["lstm_checkpoint"]).name
-    local_lstm_path = gnn_config.OUTPUT_DIR / lstm_filename
-
-    # Ha a fájl nem létezik az OUTPUT_DIR-ben, fallbackként megpróbálhatja az eredeti változót is
-    target_lstm_path = str(local_lstm_path if local_lstm_path.exists() else lstm_checkpoint)
+    # An LSTM passed in (--lstm-checkpoint, ORCH_LSTM_CHECKPOINT) wins:
+    # every dataset's LSTM is named lstm_weights.pt (datasets.py), so the
+    # file of that name in OUTPUT_DIR may belong to another dataset. Without
+    # one, OUTPUT_DIR/<the stored file name>, else the stored path itself
+    # (absolute on the training machine).
+    local_lstm_path = gnn_config.OUTPUT_DIR / Path(ckpt["lstm_checkpoint"]).name
+    if explicit_lstm and Path(explicit_lstm).exists():
+        target_lstm_path = str(explicit_lstm)
+    else:
+        target_lstm_path = str(local_lstm_path if local_lstm_path.exists() else lstm_checkpoint)
 
     lstm_model = load_lstm(target_lstm_path, num_hidden=lstm_hidden, dropout=lstm_dropout)
     lstm_model.eval()
@@ -661,6 +667,37 @@ def predict(
           f"{', '.join(m['key'] for m in metas)}"
           f"{' + slice recommendation' if slice_ready else ''} for {len(predictions)} nodes.")
     return result
+
+def format_result(pred_real, node_indices, idx_to_ip, target_cols, horizon_seconds, window_size,
+                  input_warnings, **extra):
+    """predict()'s result for another predictor (predict_ahstgnn.py,
+    predict_mgae.py): real-unit predictions (n_nodes, n_targets) clamped
+    as above, one entry per node in node_indices, the same keys and target
+    metadata. extra keys go at the end (split_predictions leaves them out of
+    the RAG's files)."""
+    for i, col in enumerate(target_cols):
+        lo, hi = CLAMP_BOUNDS.get(col, (0.0, None))
+        if hi is not None:
+            pred_real[:, i].clamp_(lo, hi)
+        else:
+            pred_real[:, i].clamp_(min=lo)
+    metas = [_target_meta(col) for col in target_cols]
+    predictions = []
+    for node_idx in node_indices:
+        entry = {"ip": idx_to_ip[int(node_idx)]}
+        for i, meta in enumerate(metas):
+            entry[meta["key"]] = float(pred_real[node_idx, i])
+        predictions.append(entry)
+    return {
+        "horizon_seconds": horizon_seconds,
+        "window_size": window_size,
+        "targets": {m["key"]: {"source_column": col, "unit": m["unit"], "description": m["description"]}
+                    for col, m in zip(target_cols, metas)},
+        "predictions": predictions,
+        "input_warnings": input_warnings,
+        **extra,
+    }
+
 
 def split_predictions(result, output_dir):
 

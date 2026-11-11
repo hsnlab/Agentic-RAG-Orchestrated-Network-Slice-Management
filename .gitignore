@@ -1,3 +1,10 @@
 ./testbed/results
 # orchestrator run history, logs and recorded slice requests
 orchestrator/runs/
+# Python caches and local environments - rebuilt on every machine
+__pycache__/
+*.pyc
+venv/
+.venv/
+# secrets (API keys, slice manager address)
+.env
