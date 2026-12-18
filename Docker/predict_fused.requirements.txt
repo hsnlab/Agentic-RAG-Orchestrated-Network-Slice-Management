@@ -1,0 +1,14 @@
+# Pinned dependencies for running GNN/predict_fused.py (CPU inference).
+# torch / torch_geometric are installed from the CPU wheel index in the
+# Dockerfile (see --extra-index-url), so no CUDA layers are pulled in.
+torch==2.3.1
+torch_geometric==2.5.3
+numpy==1.26.4
+pandas==2.2.2
+scikit-learn==1.5.1
+scipy==1.13.1
+scikit-fuzzy==0.4.2
+matplotlib==3.9.1
+# Only needed when DATA_SOURCE=="influx" (imported lazily); harmless otherwise.
+influxdb-client==1.44.0
+python-dotenv==1.0.1

@@ -1,0 +1,8 @@
+{
+    "parameter": "usedDataRateUL",
+    "standard_name": "Experienced Data Rate Uplink",
+    "description": "The Experienced Data Rate in the uplink defines the actual, usable uplink data rate that a typical user can expect to achieve during a standard session. It represents the effective rate at which data can be transmitted from the user equipment towards the network, rather than the theoretical peak transmission speed. This parameter is an important indicator of the actual end-user experience for uplink-intensive applications such as video uploads, industrial data transmission, telemetry, real-time sensing, and other services that generate significant upstream traffic. It can be used for assessing service quality, configuring Service Level Agreements (SLAs), and benchmarking the actual uplink performance across different coverage zones and network conditions. Typical values are measured in Mbit/s and may range from a few Mbit/s under poor radio conditions to several hundred Mbit/s or higher under favorable network conditions. Higher values indicate greater available uplink throughput and generally better uplink performance.",
+    "type": "integer",
+    "unit": "Mbps",
+    "recommended": "0-20"
+}

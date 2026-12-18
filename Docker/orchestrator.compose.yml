@@ -1,0 +1,86 @@
+# The orchestrator and the LLM it calls, as two containers that restart on
+# their own (also after a VM reboot, as long as Docker starts on boot).
+#
+#   docker compose -f Docker/orchestrator.compose.yml up -d --build
+#
+# With an NVIDIA GPU, add -f Docker/orchestrator.gpu.yml after the first -f.
+#
+# Then the API is at http://<host>:8000/docs. Check every stage once:
+#   docker compose -f Docker/orchestrator.compose.yml run --rm orchestrator -m orchestrator.smoke_test
+#
+# Settings: ORCH_* lines in the repo's .env (and OLLAMA_MODEL, and BASE_URL -
+# the slice manager's address) are passed in - see orchestrator/README.md.
+# The first build downloads the Python
+# packages, the embedding model and mistral; after that nothing needs the
+# internet.
+
+services:
+
+  # LLM - the team's ollama image with mistral baked in (Docker/Dockerfile,
+  # also used by Docker/stack.compose.yml).
+  ollama:
+    build:
+      context: ..
+      dockerfile: Docker/Dockerfile
+    image: ollama-mistral:latest
+    command: ["serve"]
+    environment:
+      # Keep mistral loaded between cycles (ollama unloads it after 5 idle
+      # minutes by default). Its prompt cache then holds the RAG prompt's
+      # unchanging start, so on a CPU a call takes ~30 s instead of running
+      # past llm_test.py's 120 s timeout.
+      OLLAMA_KEEP_ALIVE: "-1"
+    expose:
+      - "11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+    # Docker keeps a container's output without limit by default; cap it so
+    # months of unattended cycles can't fill the disk.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  orchestrator:
+    build:
+      context: ..
+      dockerfile: Docker/orchestrator.Dockerfile
+    image: orchestrator:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      # Reach the LLM container by its service name (overrides .env).
+      OLLAMA_URL: "http://ollama:11434/api/generate"
+    ports:
+      - "8000:8000"
+    volumes:
+      # Run history, log and recorded slice requests, readable on the host.
+      - ../orchestrator/runs:/app/orchestrator/runs
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+    restart: unless-stopped
+    # Same cap as for ollama; the RAG chain prints every LLM answer.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  ollama_models:

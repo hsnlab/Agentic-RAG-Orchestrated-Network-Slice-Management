@@ -1,0 +1,1 @@
+Create an URLLC slice for industrial robots, where the traffic type is a transport protocol and without explanation.

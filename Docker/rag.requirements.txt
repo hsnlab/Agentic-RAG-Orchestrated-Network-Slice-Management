@@ -1,0 +1,14 @@
+# Dependencies for the RAG service (functions/main.py) and the
+# GNN/slice_classifier.py pre-step it depends on.
+#
+# sentence-transformers pulls torch; the CPU wheel index is used in the
+# Dockerfile so no CUDA layers are installed.
+requests==2.32.3
+pydantic==2.8.2
+# The persisted chroma_db/ was written by chromadb 1.x (new schema_str /
+# embedding_metadata_array layout); 0.5.x fails to read it with
+# KeyError: '_type'. Pin to the 1.x line to match the on-disk DB.
+chromadb==1.0.21
+sentence-transformers==3.0.1
+numpy==1.26.4
+tqdm==4.66.4

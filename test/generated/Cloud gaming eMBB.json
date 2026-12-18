@@ -1,0 +1,16 @@
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "Gaming_SLICE",
+        "site": "CentralSite",
+        "expDataRateUL": 50,
+        "expDataRateDL": 100,
+        "areaTrafficCapUL": 10,
+        "areaTrafficCapDL": 100,
+        "userDensity": 20,
+        "userSpeed": 20,
+        "trafficType": ["UDP"],
+        "imsi": ["1234567890", "0987654321"]
+    }
+}

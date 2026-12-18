@@ -1,0 +1,7 @@
+# Everything the orchestrator runs in one process: the GNN predictor, the RAG
+# chain and the REST API. From the project root:
+#   pip install -r orchestrator/requirements.txt
+-r ../Docker/predict_fused.requirements.txt
+-r ../Docker/rag.requirements.txt
+fastapi>=0.110,<0.116
+uvicorn>=0.29

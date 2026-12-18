@@ -1,0 +1,14 @@
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "URLLC-SmartFactorySensors",
+        "site": "Site-1",
+        "latency": 1,
+        "jitter": 0.5,
+        "expDataRateUL": 1,
+        "expDataRateDL": 0.5,
+        "trafficType": ["udp"],
+        "imsi": ["IMSI-1", "IMSI-2"]
+    }
+}

@@ -1,0 +1,23 @@
+# Convenience compose for running GNN/predict_fused.py in a container.
+#
+#   docker compose -f Docker/predict_fused.compose.yml run --rm predict-fused
+#
+# Predictions are written to ./GNN/outputs on the host via the bind mount.
+# Append flags after the service name to override, e.g.:
+#   ... run --rm predict-fused --out ''                 # print only
+#   ... run --rm predict-fused --save-path /app/GNN/outputs/other_model.pt
+services:
+  predict-fused:
+    build:
+      context: ..
+      dockerfile: Docker/predict_fused.Dockerfile
+    image: predict-fused:latest
+    # The default CSV is baked into the image at /app/data/iot_flows.csv.
+    # Mount outputs back to the host so predictions.json / jsonpredictions
+    # survive the container.
+    volumes:
+      - ../GNN/outputs:/app/GNN/outputs
+    # Optional: only needed if you switch gnn_config.DATA_SOURCE to "influx".
+    # The repo-root .env carries the INFLUX_* connection settings.
+    env_file:
+      - ../.env

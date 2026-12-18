@@ -1,0 +1,16 @@
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "my-embb-8k-video-streaming-slice",
+        "site": "BS123",
+        "expDataRateUL": 50,
+        "expDataRateDL": 500,
+        "areaTrafficCapUL": 100,
+        "areaTrafficCapDL": 5000,
+        "userDensity": 50,
+        "userSpeed": 25,
+        "trafficType": ["udp"],
+        "imsi": ["1234567890", "0987654321"]
+    }
+}

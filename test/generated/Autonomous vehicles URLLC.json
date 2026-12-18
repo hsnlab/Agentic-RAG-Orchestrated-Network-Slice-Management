@@ -1,0 +1,14 @@
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+        "sliceId": "vehicle_autonomous",
+        "site": "site_123",
+        "latency": 1,
+        "jitter": 0.1,
+        "expDataRateUL": 10,
+        "expDataRateDL": 50,
+        "trafficType": ["udp"],
+        "imsi": ["1234567890"]
+    }
+}

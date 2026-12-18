@@ -1,0 +1,16 @@
+ {
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/embb",
+    "method": "POST",
+    "body": {
+        "sliceId": "",
+        "site": "",
+        "expDataRateUL": 0,
+        "expDataRateDL": 0,
+        "areaTrafficCapUL": 1,
+        "areaTrafficCapDL": 1,
+        "userDensity": 0,
+        "userSpeed": 0,
+        "trafficType": ["UDP"],
+        "imsi": []
+    }
+}

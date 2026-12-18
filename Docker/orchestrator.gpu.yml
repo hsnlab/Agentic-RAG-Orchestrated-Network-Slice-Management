@@ -1,0 +1,18 @@
+# Optional: run the LLM on an NVIDIA GPU instead of the CPU - one LLM call
+# then takes seconds instead of minutes. Needs the NVIDIA driver on the host
+# and the NVIDIA Container Toolkit (Docker Desktop on Windows: the driver is
+# enough). Add it on top of the main file:
+#
+#   docker compose -f Docker/orchestrator.compose.yml -f Docker/orchestrator.gpu.yml up -d
+#
+# On a VM without a GPU, leave it out.
+
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

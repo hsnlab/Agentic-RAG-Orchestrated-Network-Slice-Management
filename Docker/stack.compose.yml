@@ -1,0 +1,90 @@
+# Full stack: LLM (ollama) + RAG + GNN prediction.
+#
+#   # bring up the LLM and RAG (the common case):
+#   docker compose -f Docker/stack.compose.yml up --build ollama rag
+#
+#   # (re)generate predictions first, then enrich+consume them:
+#   docker compose -f Docker/stack.compose.yml run --rm predict-fused
+#   docker compose -f Docker/stack.compose.yml up --build ollama rag
+#
+# Data flow between containers:
+#   predict-fused  --writes-->  GNN/outputs/jsonpredictions/*.json  (shared)
+#   rag (slice_classifier.py)  --enriches in place-->  same files
+#   rag (main.py)  --reads, then deletes-->  same files
+#   rag  --HTTP-->  ollama (LLM, service name "ollama")
+#
+# The jsonpredictions directory is a HOST bind mount so every container and
+# the host see the same files.
+
+services:
+
+  # ----------------------------------------------------------
+  # LLM service (already containerized - Docker/Dockerfile).
+  # Pulls the mistral model at build time and serves the ollama API.
+  # ----------------------------------------------------------
+  ollama:
+    build:
+      context: ..
+      dockerfile: Docker/Dockerfile
+    image: ollama-mistral:latest
+    # ollama's own image entrypoint is "ollama"; CMD "serve" starts the API.
+    command: ["serve"]
+    expose:
+      - "11434"
+    # Uncomment to reach the LLM from the host as well:
+    # ports:
+    #   - "11434:11434"
+    volumes:
+      # Persist pulled models across restarts.
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # ----------------------------------------------------------
+  # RAG service (functions/main.py). Runs slice_classifier.py first to
+  # enrich the shared prediction JSONs, then the RAG pipeline.
+  # ----------------------------------------------------------
+  rag:
+    build:
+      context: ..
+      dockerfile: Docker/rag.Dockerfile
+    image: rag-service:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      # Reach the LLM container by its compose service name.
+      OLLAMA_URL: "http://ollama:11434/api/generate"
+      OLLAMA_MODEL: "mistral"
+    volumes:
+      # SHARED volume: the prediction JSONs produced by predict-fused and
+      # consumed (and deleted) by the RAG. Bind-mounted so predict-fused,
+      # rag and the host all see the same files.
+      - ../GNN/outputs/jsonpredictions:/app/GNN/outputs/jsonpredictions
+      # Persist the downloaded embedding model between runs.
+      - hf_cache:/app/.cache/huggingface
+    # Only needed if the slice API / other hosts come from the root .env.
+    env_file:
+      - ../.env
+
+  # ----------------------------------------------------------
+  # GNN prediction service (GNN/predict_fused.py). Writes the prediction
+  # JSONs the RAG consumes. Run on demand with `run --rm predict-fused`.
+  # ----------------------------------------------------------
+  predict-fused:
+    build:
+      context: ..
+      dockerfile: Docker/predict_fused.Dockerfile
+    image: predict-fused:latest
+    volumes:
+      # Same shared jsonpredictions dir (the split per-IP files land here),
+      # plus the rest of outputs for predictions.json / checkpoints.
+      - ../GNN/outputs:/app/GNN/outputs
+
+volumes:
+  ollama_models:
+  hf_cache:

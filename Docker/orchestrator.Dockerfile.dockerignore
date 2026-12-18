@@ -1,0 +1,35 @@
+# Build-context ignore for Docker/orchestrator.Dockerfile only - Docker uses
+# this file instead of the shared .dockerignore, which excludes Engine/.
+# Keep everything the Dockerfile COPYs: Docker/*.requirements.txt,
+# orchestrator/, functions/, knowledge/, GNN/, Engine/.
+**/__pycache__/
+**/*.pyc
+**/venv/
+**/.venv/
+.git/
+.env
+# Datasets and outputs: the generator runs from the VAE checkpoint, not CSVs.
+**/*.csv
+# Except the 5G datasets the replay source streams (ORCH_SOURCE=replay, the
+# default for ORCH_DATASET=5g-nidd / 5g-cgad): 9 MB and 5 MB.
+!5g_nidd_benign.csv
+!benign_labeled.csv
+**/*.ipynb
+# Rebuilt inside the image from knowledge/.
+chroma_db/
+testbed/
+monitoring/
+other/
+test/
+config/
+logs/
+GNN_models/
+benchmark_results/
+GNN/data/
+GNN/data_csv/
+GNN/notebooks/
+GNN/outputs/plots/
+GNN/outputs/jsonpredictions/
+Engine/data/
+Engine/data_ns3/
+orchestrator/runs/

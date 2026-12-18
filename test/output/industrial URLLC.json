@@ -1,0 +1,33 @@
+{
+    "endpoint": "/api/v1/sliceInventory/SB/reportSliceParameters/urllc",
+    "method": "POST",
+    "body": {
+      "sliceId": "*",
+      "site": "*",
+
+      "latency": {
+        "min": 1,
+        "max": 5
+      },
+
+      "jitter": {
+        "max": 1
+      },
+
+      "expDataRateDL": {
+        "min": 20,
+        "max": 100
+      },
+
+      "expDataRateUL": {
+        "min": 20,
+        "max": 100
+      },
+
+      "trafficType": [
+        "UDP"
+      ],
+
+      "imsi": "*"
+    }
+  }
